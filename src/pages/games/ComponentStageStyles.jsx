@@ -155,6 +155,24 @@ export const StageHistoryList = styled.ol`
     margin: 0.25rem 0;
   }
 `;
+/** The publish message form under the stage toolbar. */
+export const StagePublishForm = styled.form`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  label {
+    display: grid;
+    gap: 0.25rem;
+    flex: 1 1 18rem;
+  }
+  input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+`;
 /** Padding inside a details tab card. */
 export const StageTab = styled.div`
   padding: 0.75rem;

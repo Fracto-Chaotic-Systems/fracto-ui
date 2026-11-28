@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import AppText from "../../AppText.jsx";
 import { PLAY_GRASS_TEXT } from "../../text/GamesText.jsx";
+import { load_component_runtime } from "../../utils/render/ComponentRuntimePackage.js";
 import {
-  component_runtime_manifest_url,
-  load_component_runtime,
-} from "../../utils/render/ComponentRuntimePackage.js";
-import { PLAY_GRASS_RELEASE } from "./GamesPlayGrassRelease.js";
+  PLAY_GRASS_RELEASE,
+  load_play_grass_publication,
+} from "./GamesPlayGrassRelease.js";
 import { create_play_grass_scene } from "./GamesPlayGrassScene.js";
 import { load_path_motion } from "../../utils/render/TopDownPathCamera.js";
 import {
@@ -14,7 +14,7 @@ import {
   visible_play_traversal_starts,
 } from "./GamesPlayTraversalStart.js";
 import {
-  PLAY_GRASS_VARIANT,
+  play_grass_variant,
   play_grass_variant_document,
 } from "./GamesPlayGrassVariant.js";
 
@@ -66,12 +66,16 @@ export default function GamesPlayGrass({
     const controller = new AbortController();
     let scene;
     Promise.all([
-      load_component_runtime(
-        component_runtime_manifest_url(
-          PLAY_GRASS_RELEASE.key,
-          PLAY_GRASS_RELEASE.release,
-        ),
-        controller.signal,
+      load_play_grass_publication(controller.signal).then(
+        async ({ entry, manifest_url }) => {
+          const runtime_package = await load_component_runtime(
+            manifest_url,
+            controller.signal,
+          );
+          if (runtime_package.source_revision !== entry.source_revision)
+            throw new Error("runtime_publication_mismatch");
+          return { ...runtime_package, entry };
+        },
       ),
       load_path_motion(
         `${import.meta.env.BASE_URL}motions/slow-strip-patrol.json`,
@@ -79,11 +83,11 @@ export default function GamesPlayGrass({
       ),
     ])
       .then(
-        ([{ document, source_revision, resolve_materials }, path_motion]) => {
+        ([{ document, entry, resolve_materials }, path_motion]) => {
           if (controller.signal.aborted) return;
           const playback_document = play_grass_variant_document(
             document,
-            source_revision,
+            entry,
             PLAY_GRASS_RELEASE.variant,
           );
           if (traversal_start.current === null)
@@ -93,7 +97,8 @@ export default function GamesPlayGrass({
                 path_motion,
                 size.current.width,
                 size.current.height,
-                PLAY_GRASS_VARIANT.role_groups.walking_insects,
+                play_grass_variant(entry, PLAY_GRASS_RELEASE.variant)
+                  .role_groups.walking_insects,
               ),
             });
           scene = create_play_grass_scene(host.current, {

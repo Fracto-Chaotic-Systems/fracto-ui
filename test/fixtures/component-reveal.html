@@ -38,8 +38,10 @@
     <div id="view"></div>
     <script type="module">
       import * as THREE from "three";
-      import { load_component_runtime } from "/src/utils/render/ComponentRuntimePackage.js";
-      import { PLAY_GRASS_RELEASE } from "/src/pages/games/GamesPlayGrassRelease.js";
+      import {
+        load_component_runtime,
+        load_current_publication,
+      } from "/src/utils/render/ComponentRuntimePackage.js";
       import { create_component_section_content } from "/src/pages/games/ComponentSectionContent.js";
       import { create_component_reveal } from "/src/pages/games/ComponentStageReveal.js";
       import {
@@ -53,7 +55,8 @@
       try {
         const base = new URLSearchParams(location.hash.slice(1)).get("base");
         const package_ = await load_component_runtime(
-          `${base}/grass-strip/${PLAY_GRASS_RELEASE.release}/manifest.json`,
+          (await load_current_publication(`${base}/grass-strip/publications.json`))
+            .manifest_url,
         );
         const doc = package_.document,
           scene = new THREE.Scene();

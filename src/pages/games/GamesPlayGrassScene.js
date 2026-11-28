@@ -40,11 +40,9 @@ export function create_play_grass_scene(
   const scene = new THREE.Scene();
   const light = new THREE.DirectionalLight(0xfff4e5, 3);
   configure_component_shadows(renderer, light);
-  scene.add(
-    new THREE.HemisphereLight(0xffffff, 0x657565, 2),
-    light,
-    light.target,
-  );
+  // Sky light; the component's optional lighting `ambient` sets its intensity.
+  const skylight = new THREE.HemisphereLight(0xffffff, 0x657565, 2);
+  scene.add(skylight, light, light.target);
   const camera = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.001, 100);
   camera.up.set(0, 0, -1);
   let component = null,
@@ -179,7 +177,7 @@ export function create_play_grass_scene(
       )
         throw new Error("path_motion_outside_floor");
       component = document;
-      update_component_lighting(light, document);
+      update_component_lighting(light, document, skylight);
       resize(width, height);
       await content.update(document, motion.pose, view_radius());
       if (!disposed) {

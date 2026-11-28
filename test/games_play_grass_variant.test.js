@@ -6,10 +6,40 @@ import { sample_component_motion } from "@fracto/sdk/FractoComponentMotion.js";
 import * as THREE from "three";
 import { create_component_animation } from "../src/pages/games/ComponentStageAnimation.js";
 import {
-  PLAY_GRASS_VARIANT,
+  play_grass_variant,
   play_grass_variant_document,
 } from "../src/pages/games/GamesPlayGrassVariant.js";
 import { PLAY_GRASS_RELEASE } from "../src/pages/games/GamesPlayGrassRelease.js";
+
+// The Ladybug zoomies delta as a publication carries it, rebased onto scene 20.
+const PLAY_GRASS_VARIANT = {
+  key: "ladybug-zoomies",
+  name: "Ladybug zoomies",
+  revision: 9,
+  base: {
+    component_id: "0bb37175-0459-49bf-b5fc-f918bf090563",
+    scene_revision: 20,
+  },
+  role_groups: { walking_insects: "854b759b-83ed-42fc-929a-5b460126651e" },
+  overrides: [
+    {
+      target: { role: "walking_insects", property: "motion.algorithm" },
+      operation: "replace",
+      value: "facing-wander-v1",
+    },
+    {
+      target: { role: "walking_insects", property: "motion.speed_mps" },
+      operation: "multiply",
+      value: 8,
+    },
+    {
+      target: { role: "walking_insects", property: "walk_clip.playback_rate" },
+      operation: "multiply",
+      value: 8,
+    },
+  ],
+};
+const entry = { source_revision: 20, variants: [PLAY_GRASS_VARIANT] };
 
 function base_document() {
   const doc = create_component_document(
@@ -45,7 +75,7 @@ test("playback selects saved zoomies delta and changes exactly insect movement a
     snapshot = structuredClone(base);
   const variant = play_grass_variant_document(
     base,
-    17,
+    entry,
     PLAY_GRASS_RELEASE.variant,
   );
   assert.equal(PLAY_GRASS_RELEASE.variant, "ladybug-zoomies");
@@ -84,16 +114,26 @@ test("playback selects saved zoomies delta and changes exactly insect movement a
   assert.deepEqual(variant.objects[20], base.objects[20]);
   assert.deepEqual({ ...variant, objects: [] }, { ...base, objects: [] });
   assert.throws(
-    () => play_grass_variant_document(base, 18, PLAY_GRASS_RELEASE.variant),
+    () =>
+      play_grass_variant_document(
+        base,
+        { ...entry, source_revision: 18 },
+        PLAY_GRASS_RELEASE.variant,
+      ),
     /invalid_component_variant/,
   );
+  assert.throws(
+    () => play_grass_variant_document(base, entry, "other"),
+    /unknown_play_grass_variant/,
+  );
+  assert.equal(play_grass_variant(entry, "ladybug-zoomies"), PLAY_GRASS_VARIANT);
 });
 
 test("resolved zoomies clip clocks animate eight times faster without speeding up grass", () => {
   const base = base_document();
   const variant = play_grass_variant_document(
     base,
-    17,
+    entry,
     PLAY_GRASS_RELEASE.variant,
   );
   const source = new THREE.Group();

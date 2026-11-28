@@ -5,6 +5,11 @@ import {
   component_runtime_json,
 } from "@fracto/sdk/FractoComponentRuntime.js";
 import { component_reference_key } from "@fracto/sdk/FractoComponentTools.js";
+import {
+  current_publication,
+  validate_publication_key,
+  validate_publication_log,
+} from "@fracto/sdk/FractoComponentPublication.js";
 import { uses_same_origin_proxy_for_port } from "../service_ports_mode.js";
 
 export function component_runtime_manifest_url(
@@ -23,6 +28,37 @@ export function component_runtime_manifest_url(
     : `${base}api/component-runtime/`;
   return new URL(`${prefix}${key}/${release}/manifest.json`, location.origin)
     .href;
+}
+
+// The game's release pointer: the component's publication log, newest first.
+export function component_publication_log_url(
+  key,
+  location = window.location,
+  base = import.meta.env.BASE_URL,
+) {
+  validate_publication_key(key);
+  const prefix = uses_same_origin_proxy_for_port(location.port)
+    ? "/api/asset/component-runtime/"
+    : `${base}api/component-runtime/`;
+  return new URL(`${prefix}${key}/publications.json`, location.origin).href;
+}
+
+// Latest publication and its manifest URL (a sibling of the log).
+export async function load_current_publication(url, signal, request = fetch) {
+  const response = await request(url, {
+    cache: "no-cache",
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
+      : AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw new Error("runtime_release_unavailable");
+  const log = validate_publication_log(await response.json());
+  const entry = current_publication(log);
+  return {
+    log,
+    entry,
+    manifest_url: new URL(`${entry.release}/manifest.json`, url).href,
+  };
 }
 
 export async function load_component_runtime(url, signal, request = fetch) {

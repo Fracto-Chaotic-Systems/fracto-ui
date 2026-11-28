@@ -1,5 +1,9 @@
 # UI data preparation
 
+`component_publications_proxy.js` forwards `/api/component-publications` (publish a
+saved component for play, read its publication log) to the asset service with a
+300-second timeout, because packaging takes about a minute.
+
 `component_runtime_proxy.js` is a transport-only mount for direct UI ports,
 forwarding `/api/component-runtime` to asset-owned immutable published files.
 Lab/public origins use the established canonical `/api/asset/component-runtime`

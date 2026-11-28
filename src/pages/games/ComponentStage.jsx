@@ -23,6 +23,9 @@ import { construction_text } from "./ComponentToolFields.jsx";
 import ComponentConstructionDocument from "./ComponentConstructionDocument.jsx";
 import ComponentMaterialsTab from "./ComponentMaterialsTab.jsx";
 import ComponentHistoryTab from "./ComponentHistoryTab.jsx";
+import ComponentPublish from "./ComponentPublish.jsx";
+import ComponentPublicationsTab from "./ComponentPublicationsTab.jsx";
+import useComponentPublications from "./useComponentPublications.js";
 import ComponentVariants from "./ComponentVariants.jsx";
 import ComponentNameEdit from "./ComponentNameEdit.jsx";
 import ComponentStageLightingControls from "./ComponentStageLightingControls.jsx";
@@ -54,6 +57,13 @@ export default function ComponentStage({
     animation: true,
   });
   const [info, set_info] = useState(null);
+  // The game release log; reloaded after each save and each publish.
+  const [published_version, set_published_version] = useState(0);
+  const publications = useComponentPublications(
+    draft.id,
+    editor.revision,
+    published_version,
+  );
   const selected =
     selection?.component_id === draft.id ? selection.variant : null;
   const preview = useMemo(() => {
@@ -142,6 +152,11 @@ export default function ComponentStage({
             {text("reload")}
           </button>
         )}
+        <ComponentPublish
+          editor={editor}
+          publications={publications}
+          on_published={() => set_published_version((value) => value + 1)}
+        />
         <span role="status">
           {text(editor.busy ? "working" : editor.dirty ? "unsaved" : "saved")}
         </span>
@@ -208,12 +223,18 @@ export default function ComponentStage({
                 text("tab_construction"),
                 text("tab_materials"),
                 text("tab_history"),
+                text("tab_published"),
               ]}
               tab_index={details_tab}
               on_tab_select={set_details_tab}
               selected_content={
                 <StageTab>
-                  {details_tab === 2 ? (
+                  {details_tab === 3 ? (
+                    <ComponentPublicationsTab
+                      revision={editor.revision}
+                      publications={publications}
+                    />
+                  ) : details_tab === 2 ? (
                     <ComponentHistoryTab
                       id={draft.id}
                       revision={editor.revision}

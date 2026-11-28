@@ -43,11 +43,8 @@
       import { create_play_grass_scene } from "/src/pages/games/GamesPlayGrassScene.js";
       import { load_path_motion } from "/src/utils/render/TopDownPathCamera.js";
       import { create_path_motion_controller } from "@fracto/sdk/FractoPathMotion.js";
-      import {
-        component_runtime_manifest_url,
-        load_component_runtime,
-      } from "/src/utils/render/ComponentRuntimePackage.js";
-      import { PLAY_GRASS_RELEASE } from "/src/pages/games/GamesPlayGrassRelease.js";
+      import { load_component_runtime } from "/src/utils/render/ComponentRuntimePackage.js";
+      import { load_play_grass_publication } from "/src/pages/games/GamesPlayGrassRelease.js";
       const host = document.querySelector("#view"),
         status = document.querySelector("#status");
       try {
@@ -56,10 +53,7 @@
             load_component_runtime(
               new URLSearchParams(location.hash.slice(1)).get("manifest") ||
                 new URLSearchParams(location.search).get("manifest") ||
-                component_runtime_manifest_url(
-                  PLAY_GRASS_RELEASE.key,
-                  PLAY_GRASS_RELEASE.release,
-                ),
+                (await load_play_grass_publication()).manifest_url,
             ),
             load_path_motion("/motions/slow-strip-patrol.json"),
           ]);

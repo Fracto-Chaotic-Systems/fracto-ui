@@ -197,22 +197,30 @@ test("background unmount aborts loading and prevents late renderer creation; loa
       styled: { div: () => "div" },
       AppText: { get: (v) => v },
       PLAY_GRASS_TEXT: {},
-      PLAY_GRASS_VARIANT: { role_groups: { walking_insects: "bugs" } },
+      play_grass_variant: (entry, key) => {
+        assert.equal(key, "ladybug-zoomies");
+        return entry.variants[0];
+      },
       visible_play_traversal_starts: () => [0.3, 0.6],
       random_play_traversal_start: ({ candidates }) => candidates[0],
-      PLAY_GRASS_RELEASE: {
-        key: "grass-strip",
-        release: "a".repeat(64),
-        variant: "ladybug-zoomies",
+      PLAY_GRASS_RELEASE: { key: "grass-strip", variant: "ladybug-zoomies" },
+      load_play_grass_publication: async (request_signal) => {
+        calls.push("publication");
+        assert.ok(request_signal);
+        return {
+          entry: {
+            source_revision: 17,
+            variants: [{ role_groups: { walking_insects: "bugs" } }],
+          },
+          manifest_url: "http://runtime.invalid/grass-strip/manifest.json",
+        };
       },
-      play_grass_variant_document: (document, revision, key) => {
-        assert.equal(revision, 17);
+      play_grass_variant_document: (document, entry, key) => {
+        assert.equal(entry.source_revision, 17);
         assert.equal(key, "ladybug-zoomies");
         calls.push("zoomies");
         return document;
       },
-      component_runtime_manifest_url: () =>
-        "http://runtime.invalid/grass-strip/manifest.json",
       load_path_motion: async () => path_motion,
       load_component_runtime: (path, request_signal) => {
         calls.push(path);

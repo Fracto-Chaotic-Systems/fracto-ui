@@ -236,7 +236,12 @@ It gives the play pane full height so GamesPlay's flex content area can fill the
 space below the title without clipping the gear or drawer to a zero-height box.
 `GamesPlayGrass` fills that content area behind the flight scene, TV, scroll map,
 instruments and controls with an explicitly published grass-strip base release.
-`GamesPlayGrassRelease.js` pins the content-addressed manifest. The runtime
+`GamesPlayGrassRelease.js` follows the grass strip's latest publish decision: it reads
+`grass-strip/publications.json` (no-cache) and loads that entry's content-addressed
+manifest; the entry's carried-forward Ladybug zoomies variant is applied to it
+(`GamesPlayGrassVariant.js`). A missing or broken log fails visibly rather than
+guessing a release. The play scene applies the
+component's lighting, including its optional `ambient` sky-light intensity. The runtime
 loader reads the packaged component, calibration and files; it makes no component
 database or authoring material-catalog requests and has no fallback to them. The runtime
 reuses the stage's calibrated geometry, animation clocks, motion and view-focused
@@ -249,8 +254,8 @@ The parent passes its measured dimensions; the renderer resizes without reloadin
 assets, pauses while the document is hidden and disposes on unmount. Load/context
 failure offers a localized retry. The previous brushed-metal background is removed.
 
-The play binding selects **Ladybug zoomies**, authored variant revision 7 against
-base scene 17. `GamesPlayGrassVariant.js` pins its three walking-insect deltas
+The play binding selects **Ladybug zoomies**, authored variant revision 9 against
+base scene 20. `GamesPlayGrassVariant.js` pins its three walking-insect deltas
 and resolves them with the shared SDK: a bounded varied-heading route,
 8× movement speed and matching 8× walk rate.
 For the section player, the semantic walk rate becomes an insect-specific animation
@@ -279,12 +284,21 @@ Shadows follow the moving camera, reusing cached component bounds. The runtime's
 or saved component; the live fixture tests complete turns without a half-hour wait.
 
 The asset service owns explicit publication and the complete release directory.
-Authoring saves never change an existing release. Publish the accepted scene,
-deploy that directory with the asset service, then update the UI release binding.
+Authoring saves never change an existing release. **publish to game** on the
+components stage (`ComponentPublish.jsx`) publishes the saved revision: after the
+click the user writes and confirms a one-line, commit-like message (up to 200
+characters). There is no further confirmation, because publishing is a lab step;
+public deployment is where consequences are assessed. The button is enabled when
+the saved revision is newer than the game's; the asset service rejects an unchanged
+scene and a variant that no longer applies. The fourth details tab, "published"
+(`ComponentPublicationsTab.jsx`), lists the publish decisions newest first (date,
+revision, release, message, variants carried); the first is what the game plays.
+`useComponentPublications.js` loads the log via `/api/component-publications`
+(`ComponentPublicationApi.js`).
 Public/lab origins use the existing `/api/asset/component-runtime` route; direct
 UI ports use a thin `/api/component-runtime` proxy. Neither path queries an
 authoring registry. Files are immutable and browser-cacheable; the optimized
-release totals about 41 MB, with visible sections and their nearby resources
+release totals about 38 MB, with visible sections and their nearby resources
 loaded first.
 Sidebar order is Overview, separator, worlds, music, play, models group (materials, components, areas), separator, wordnet, Settings, Status.
 The models group uses the same labeled sidebar separator as Study’s bailiwicks group.

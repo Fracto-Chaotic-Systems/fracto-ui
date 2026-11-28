@@ -1,6 +1,18 @@
-// Deliberate release binding. Authoring saves never move this game dependency.
+import {
+  component_publication_log_url,
+  load_current_publication,
+} from "../../utils/render/ComponentRuntimePackage.js";
+
+// Play follows the grass strip's latest publish decision (its publication log on
+// the asset server). Authoring saves never move it; publishing does.
 export const PLAY_GRASS_RELEASE = {
   key: "grass-strip",
-  release: "bd9af53adc6de4a1be2b1bf8a789ef99fa5bd6399dcedf35b0db1d5a655caf69",
   variant: "ladybug-zoomies",
 };
+
+export const load_play_grass_publication = (signal, request) =>
+  load_current_publication(
+    component_publication_log_url(PLAY_GRASS_RELEASE.key),
+    signal,
+    request,
+  );
