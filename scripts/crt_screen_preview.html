@@ -36,7 +36,14 @@
       import GamesCrt from "/src/pages/games/GamesCrt.jsx";
       import AppText from "/src/AppText.jsx";
       import { APP_GAMES_TEXT } from "/src/text/GamesText.jsx";
-      import screen_media from "virtual:crt-screen-media";
+      import {
+        load_media_feed,
+        media_feed_url,
+      } from "/src/utils/render/MediaFeed.js";
+      // The TV's media feed (media catalog folder "tv screens"); empty if unavailable.
+      const screen_media = await load_media_feed(media_feed_url("tv-screens")).catch(
+        () => [],
+      );
       AppText.initialize(APP_GAMES_TEXT);
       const h = React.createElement;
       function Preview() {
@@ -116,7 +123,13 @@
           if (mode === "portrait")
             return {
               layers: [
-                { type: "image", source: "/screens/58.jpg", pan_duration: 6 },
+                {
+                  type: "image",
+                  source:
+                    screen_media.find((item) => item.id === "screen-flyer-58")
+                      ?.source ?? "",
+                  pan_duration: 6,
+                },
               ],
             };
           if (mode === "playlist") return { playlist: screen_media };

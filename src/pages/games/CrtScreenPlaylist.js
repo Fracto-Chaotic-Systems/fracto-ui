@@ -33,9 +33,9 @@ export function create_crt_playlist(media, { random = Math.random } = {}) {
     }
     const item = bag.pop();
     last_source = item.source;
-    const face_reveal =
-      item.type === "image" &&
-      item.source.toLowerCase() === "/screens/image3.jpg";
+    // A `zoom_out` display hint (from the media feed) slowly reveals the image
+    // from that focal region to the whole frame.
+    const face_reveal = item.type === "image" && Boolean(item.zoom_out);
     const dwell = face_reveal
       ? duration(18, 24)
       : item.type === "video"
@@ -44,11 +44,12 @@ export function create_crt_playlist(media, { random = Math.random } = {}) {
     content = {
       layers: [
         {
-          ...item,
+          type: item.type,
+          source: item.source,
           fit: "contain",
           loop: true,
           ...(item.type === "image" ? { pan_duration: dwell } : {}),
-          ...(face_reveal ? { zoom_out: { x: 0.4, y: 0.2, width: 0.25 } } : {}),
+          ...(face_reveal ? { zoom_out: item.zoom_out } : {}),
         },
       ],
       interference: true,

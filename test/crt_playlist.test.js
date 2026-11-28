@@ -1,19 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  mkdtempSync,
-  writeFileSync,
-  mkdirSync,
-  rmSync,
-  unlinkSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { EventEmitter } from "node:events";
-import {
-  scan_crt_screen_media,
-  crt_screen_media_plugin,
-} from "../scripts/crt_screen_media_plugin.js";
 import { create_crt_playlist } from "../src/pages/games/CrtScreenPlaylist.js";
 
 const media = [
@@ -22,9 +8,16 @@ const media = [
   { type: "image", source: "/screens/c.jpg" },
 ];
 
-test("Image3 receives a slow face-to-full-image reveal", () => {
+test("a feed zoom_out hint gives an image a slow face-to-full-image reveal", () => {
   const playlist = create_crt_playlist(
-    [{ type: "image", source: "/screens/Image3.jpg" }],
+    [
+      {
+        id: "screen-are-we-not-mad",
+        type: "image",
+        source: "/files/a.jpg",
+        zoom_out: { x: 0.4, y: 0.2, width: 0.25 },
+      },
+    ],
     { random: () => 0 },
   );
   playlist.advance(3);
@@ -33,6 +26,13 @@ test("Image3 receives a slow face-to-full-image reveal", () => {
   assert.equal(layer.pan_duration, 18);
   playlist.advance(15);
   assert.equal(playlist.content.layers[0], layer);
+  assert.equal(layer.id, undefined, "layers carry only display fields");
+  const plain = create_crt_playlist([{ type: "image", source: "/files/b.jpg" }], {
+    random: () => 0,
+  });
+  plain.advance(3);
+  assert.equal(plain.content.layers[0].zoom_out, undefined);
+  assert.equal(plain.content.layers[0].pan_duration, 9);
 });
 
 test("playlist covers every file, avoids boundary repeats, and inserts face interludes", () => {
@@ -88,123 +88,4 @@ test("playlist holds its current frame under reduced motion and tolerates empty/
   playlist.advance(playlist.remaining + 0.001);
   playlist.advance(playlist.remaining + 0.001);
   assert.equal(playlist.content.layers[0].source, media[0].source);
-});
-
-function directory(t) {
-  const root = mkdtempSync(path.join(tmpdir(), "fracto-crt-media-"));
-  assert.equal(path.dirname(root), path.resolve(tmpdir()));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  return root;
-}
-
-test("media catalog includes browser images and MP4s with encoded public URLs only", (t) => {
-  const root = directory(t);
-  for (const name of [
-    "Poster 1.jpg",
-    "Movie.MP4",
-    "a#b.png",
-    "README.md",
-    "legacy.avi",
-  ])
-    writeFileSync(path.join(root, name), "");
-  mkdirSync(path.join(root, "folder.jpg"));
-  assert.deepEqual(scan_crt_screen_media(root), [
-    { type: "video", source: "/screens/Movie.MP4" },
-    { type: "image", source: "/screens/Poster%201.jpg" },
-    { type: "image", source: "/screens/a%23b.png" },
-  ]);
-  assert.deepEqual(scan_crt_screen_media(path.join(root, "absent")), []);
-});
-
-test("browser-compatible copies replace legacy MP4s without duplicate playlist entries", (t) => {
-  const root = directory(t);
-  for (const name of ["clip.mp4", "clip.browser.mp4", "Other.MP4"])
-    writeFileSync(path.join(root, name), "");
-  const catalog = scan_crt_screen_media(root);
-  assert.equal(catalog.length, 2);
-  assert.ok(
-    catalog.some((item) => item.source === "/screens/clip.browser.mp4"),
-  );
-  assert.ok(!catalog.some((item) => item.source === "/screens/clip.mp4"));
-});
-
-test("Vite catalog updates on add/remove and unregisters its watcher on close", (t) => {
-  const root = directory(t),
-    screens = path.join(root, "screens");
-  mkdirSync(screens);
-  const plugin = crt_screen_media_plugin(),
-    watcher = new EventEmitter(),
-    httpServer = new EventEmitter(),
-    sent = [],
-    invalidated = [];
-  const module = {};
-  watcher.add = () => {};
-  plugin.configResolved({ publicDir: root });
-  const id = plugin.resolveId("virtual:crt-screen-media");
-  plugin.configureServer({
-    watcher,
-    httpServer,
-    ws: { send: (value) => sent.push(value) },
-    moduleGraph: {
-      getModuleById: () => module,
-      invalidateModule: (value) => invalidated.push(value),
-    },
-  });
-  writeFileSync(path.join(screens, "new.mp4"), "");
-  watcher.emit("add", path.join(screens, "new.mp4"));
-  assert.equal(sent.length, 1);
-  assert.equal(invalidated[0], module);
-  assert.ok(plugin.load(id).includes("/screens/new.mp4"));
-  watcher.emit("add", path.join(screens, "notes.md"));
-  assert.equal(sent.length, 1);
-  unlinkSync(path.join(screens, "new.mp4"));
-  watcher.emit("unlink", path.join(screens, "new.mp4"));
-  assert.equal(sent.length, 2);
-  assert.ok(!plugin.load(id).includes("/screens/new.mp4"));
-  httpServer.emit("close");
-  assert.equal(watcher.listenerCount("add"), 0);
-  assert.equal(watcher.listenerCount("unlink"), 0);
-});
-
-test("catalog polling detects new files when filesystem events are missed", (t) => {
-  const root = directory(t),
-    screens = path.join(root, "screens");
-  mkdirSync(screens);
-  let poll,
-    stopped = false;
-  const token = {},
-    sent = [],
-    watcher = new EventEmitter(),
-    httpServer = new EventEmitter();
-  watcher.add = () => {};
-  const plugin = crt_screen_media_plugin({
-    schedule(callback, interval) {
-      assert.equal(interval, 3000);
-      poll = callback;
-      return token;
-    },
-    unschedule(timer) {
-      assert.equal(timer, token);
-      stopped = true;
-    },
-  });
-  plugin.configResolved({ publicDir: root });
-  plugin.configureServer({
-    watcher,
-    httpServer,
-    moduleGraph: { getModuleById: () => undefined },
-    ws: { send: (message) => sent.push(message) },
-  });
-  writeFileSync(path.join(screens, "pong.mp4"), "");
-  poll();
-  assert.equal(sent.length, 1);
-  assert.ok(
-    plugin
-      .load(plugin.resolveId("virtual:crt-screen-media"))
-      .includes("/screens/pong.mp4"),
-  );
-  poll();
-  assert.equal(sent.length, 1, "unchanged catalogs do not reload the game");
-  httpServer.emit("close");
-  assert.equal(stopped, true);
 });

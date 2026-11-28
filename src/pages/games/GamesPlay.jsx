@@ -29,7 +29,7 @@ import GamesPlayTv from "./GamesPlayTv.jsx";
 import { INITIAL_PLAY_FLOW, play_flow_reducer } from "./GamesPlayFlow.js";
 import { create_prelude_soundtrack } from "./GamesPlayPreludeAudio.js";
 import GamesPlayGrass from "./GamesPlayGrass.jsx";
-import screen_media from "virtual:crt-screen-media";
+import useCrtMediaFeed from "./useCrtMediaFeed.js";
 import {
   MAX_SETTINGS_POSITION,
   MIN_SETTINGS_POSITION,
@@ -55,8 +55,6 @@ const PlayPanel = styled.div`
     flex-shrink: 0;
   }
 `;
-
-const DEFAULT_CRT_CONTENT = { playlist: screen_media };
 
 const PlayContent = styled.div`
   position: relative;
@@ -166,6 +164,9 @@ export default function GamesPlay({
     INITIAL_PLAY_FLOW,
   );
   const [settings_open, set_settings_open] = useState(false);
+  // The TV plays the media catalog's "tv screens" folder unless a context
+  // supplies its own content.
+  const feed_content = useCrtMediaFeed();
   const content_ref = useRef(null);
   const gear_ref = useRef(null);
   const audio_ref = useRef(null);
@@ -319,7 +320,7 @@ export default function GamesPlay({
         )}
         <GamesPlayTv
           key="tv"
-          crt_content={crt_content ?? DEFAULT_CRT_CONTENT}
+          crt_content={crt_content ?? feed_content}
           visible={flow.tv_visible}
           prelude={flow.phase !== "interactive"}
         />

@@ -534,8 +534,8 @@ the preceding crawl's language and text direction, with centered text fitted
 inside the strip. Language selection never resets or waits for the media playlist.
 
 `CrtImageReveal.js` calculates focal-point zoom-out framing for image layers.
-The playlist gives `Image3.jpg` an 18–24 second reveal from its upper blank face
-to the entire image, with brief holds at the start and finish. Other images keep
+The feed's `zoom_out` hint gives `screen-are-we-not-mad` an 18–24 second reveal from
+its upper blank face to the entire image, with brief holds at the start and finish. Other images keep
 their existing framing and portrait scans.
 
 `GamesPlay.jsx` places `GamesCrt.jsx` in the upper-left corner of `PlayContent`,
@@ -591,7 +591,8 @@ once and disposed with the scene; corroded patches have reduced metallic shine.
 The screen has a context-driven compositor for images, video, custom canvas
 animation, face/static layers and combinations. The default blinking face briefly
 changes to static at irregular intervals. Game Play defaults to a shuffled
-playlist of images and MP4s in `public/screens`, with face interludes and brief
+playlist of the images and MP4s in the media catalog's `tv screens` folder (the
+`tv-screens` media feed), with face interludes and brief
 static. Every source shares the moving glass's
 texture/UV mapping. Portrait images zoom into the top and smoothly pan to the
 bottom across their display slot, with brief holds at either end. See

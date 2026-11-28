@@ -28,17 +28,16 @@ within the strip width while retaining the same font height and blink timing.
 
 ## Default Game Play playlist
 
-`crt_screen_media_plugin.js` discovers browser images and MP4 files directly in
-`public/screens` and exposes their encoded public URLs as a virtual module.
-Adding/removing supported files refreshes the catalog in development; rebuild
-the production UI to include catalog changes there. AVI files and documentation
-are excluded. The files stay in public storage rather than becoming JS imports.
-The dev server also checks the directory every three seconds, so missed Windows/
-Docker watcher events do not require a manual restart. A changed catalog refreshes
-the page and starts a fresh shuffled bag containing the newly added media.
-For a legacy MP4 codec, a same-stem `.browser.mp4` copy takes precedence over
-the original in the catalog. `rbFlight.browser.mp4` supplies H.264 playback for
-the original MPEG-4 Part 2 clip without duplicating its playlist entry.
+Game Play's TV plays the `tv-screens` media feed (`useCrtMediaFeed.js`), served
+read-only by the asset service at `/media-runtime/feeds/tv-screens`. The feed is the
+media catalog's `tv screens` folder and its subfolders, as defined in the asset
+server's `models/media/feeds.json`, so media catalogued into that folder (or moved
+there on the media page) joins the playlist with no code change and no rebuild.
+Images and MP4 video are played; audio records are skipped. The page loads the feed
+on entry and reloads it every five minutes; the shuffled bag restarts only when the
+feed's membership or file contents change. File URLs carry each file's content hash,
+so they are cached immutably. If the feed is unavailable the TV shows its face and
+static. Per-record display hints in `feeds.json` (currently `zoom_out`) are data.
 
 `CrtScreenPlaylist.js` shuffles all media into a bag, visits every file before
 reshuffling, and avoids repeating the last file at a bag boundary. The face
@@ -57,8 +56,8 @@ Custom game content still overrides the playlist:
 <GamesPlay crt_content={{ layers: [{ type: "face" }], interference: true }} />
 ```
 
-Alternatively supply `{playlist: [{type: "image", source: "/screens/Logo.jpg"},
-{type: "video", source: "/screens/rbFlight.mp4"}]}` for a contextual subset.
+Alternatively supply `{playlist: [{type: "image", source: "<image URL>"},
+{type: "video", source: "<MP4 URL>"}]}` for a contextual subset.
 
 All content is painted into the existing 512 by 384 CanvasTexture, shared by the
 curved glass mesh's color and emissive maps. UV mapping and the head hierarchy
@@ -121,8 +120,9 @@ are a normalized source focal point and `width` is the initial visible fraction
 of the source width. This overrides portrait scrolling, holds the close-up for
 one second, then eases out to contain the entire image with a two-second final
 hold. It shares `pan_duration` and the content clock. Reduced motion shows the
-whole image immediately. The playlist gives `/screens/Image3.jpg` an 18–24 second
-reveal focused on its upper blank face at `(0.4, 0.2)`, starting at 25% width.
+whole image immediately. A playlist entry's `zoom_out` hint
+gives it an 18–24 second reveal; the feed sets one for `screen-are-we-not-mad`
+(focused on its upper blank face at `(0.4, 0.2)`, starting at 25% width).
 
 URL media is loaded with anonymous CORS; URL video is muted, inline and looping
 unless `loop:false` is specified. Use same-origin URLs or servers allowing CORS.
@@ -160,6 +160,7 @@ the interference schedule, and `CrtScreenMedia.js` owns source fitting/loading.
 Run `npm run test:crt` (or the matching `node --test` command) from the UI root.
 `/scripts/crt_screen_preview.html` mounts the production TV with image, local live
 video, animation, static, mixed, playlist, portrait and library-video modes; no backend or
-remote media is required. Library video uses an actual MP4 from `public/screens`.
+remote media is required for the local modes; playlist, portrait and library-video
+modes use the `tv-screens` media feed.
 Use its selector, move the pointer and click the glass to inspect tracking in
 both poses. The default mode on the actual Game Play page uses the same compositor.

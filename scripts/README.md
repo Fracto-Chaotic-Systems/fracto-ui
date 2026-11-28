@@ -37,27 +37,25 @@ rather than in the root. None of these modules opens asset files or MySQL.
 
 ## Pong screen clip
 
-`render_pong.py` creates an original 16-second, silent Pong-style video at
-`public/screens/pong.mp4`. It draws RGB frames using Python's standard library
+`render_pong.py` creates an original 16-second, silent Pong-style video
+(`pong.mp4` in the current directory by default). It draws RGB frames using Python's standard library
 and pipes them to FFmpeg for H.264 encoding. Pass `--ffmpeg <executable>` when
 FFmpeg is not on PATH. Optional `--output`, `--seconds`, and `--fps` control the
 render. It refuses existing output, stages an unsupported `.part` file while
 encoding, fully decodes the result for verification, then publishes the finished
-MP4 for automatic playlist discovery.
+MP4. Add a clip to the TV by cataloguing it into the media catalog's `tv screens`
+folder with the asset server's `scripts/catalogue_media.py`.
 
 ## Corner CRT preview
 
-`crt_screen_media_plugin.js` scans `public/screens` into the
-`virtual:crt-screen-media` catalog for Game Play's default shuffled playlist.
-It preserves public URLs (encoding spaces) and refreshes the dev catalog when
-supported images/MP4s are added or removed. Production scans happen at build time.
-A three-second catalog poll catches file additions missed by Docker bind-mount
-watchers. It reloads the page only if the set of eligible files actually changes,
-and its timer and watchers stop with the dev server.
+`media_runtime_proxy.js` forwards `/api/media-runtime` (read-only media feeds and
+their files) to the asset service. Game Play's TV plays the `tv-screens` feed,
+which is the media catalog's `tv screens` folder; the former `public/screens`
+folder and its Vite scanning plugin are gone.
 
 `crt_screen_preview.html` exercises the same production component with selectable
 face, static, image, locally generated video, animation, mixed-layer, playlist,
-portrait and library-video modes. The latter plays an actual MP4 from the public catalog.
+portrait and library-video modes. The playlist, portrait and library-video modes use the `tv-screens` media feed.
 Portrait mode uses a real vertical image to inspect the top-to-bottom crop/pan.
 It owns and releases its demonstration video stream. Move the pointer and click
 the glass to check mapping at different angles and in both arm poses.
@@ -153,7 +151,8 @@ Format reference: https://wordnet.princeton.edu/documentation/wndb5wn
 
 ## Feature catalog checks
 
-`render_chaotic_bars.py` reads `public/screens/smpte-color-bars.png` and generates
+`render_chaotic_bars.py` reads `smpte-color-bars.png` (current directory by default;
+recreate it with FFmpeg's smptebars source) and generates
 `smpte-color-bars-chaos.mp4`, preserving the pattern geometry while shuffling
 colors at irregular intervals. It uses Python's standard library and FFmpeg,
 refuses to overwrite output, and verifies a full decode before publishing it.

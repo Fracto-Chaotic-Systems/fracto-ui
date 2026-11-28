@@ -104,7 +104,7 @@ test("development launch, Reset to prelude, explicit completion, repeated reset 
     AppSettings: { get: () => 0.7 },
     AppText: { get: (key) => key },
     styles: { SectionTitle: "h1" },
-    screen_media: [],
+    useCrtMediaFeed: () => ({ playlist: [] }),
     KEY_GAMES_PLAY_SETTINGS_POSITION: "position",
     KEY_GAMES_PLAY_TITLE: "play",
     KEY_GAMES_PLAY_SETTINGS: "settings",

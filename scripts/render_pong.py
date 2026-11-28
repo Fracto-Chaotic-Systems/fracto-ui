@@ -133,7 +133,7 @@ def render(output, ffmpeg, seconds=16, fps=30):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent.parent / "public/screens/pong.mp4")
+    parser.add_argument("--output", type=Path, default=Path("pong.mp4"))
     parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg"))
     parser.add_argument("--seconds", type=float, default=16)
     parser.add_argument("--fps", type=int, default=30)

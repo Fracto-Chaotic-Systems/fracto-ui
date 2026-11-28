@@ -2,7 +2,6 @@ import { defineConfig } from "vite";
 import plugin from "@vitejs/plugin-react";
 import process from "node:process";
 import { knowledge_bundle_plugin } from "./scripts/knowledge_bundle_plugin.js";
-import { crt_screen_media_plugin } from "./scripts/crt_screen_media_plugin.js";
 import { environment_catalog_plugin } from "./scripts/environment_catalog_plugin.js";
 const FRACTO_UI_PORT = Number(
   process.env.VITE_FRACTO_UI_PORT || process.env.FRACTO_UI_PORT || 3006,
@@ -13,7 +12,6 @@ export default defineConfig({
   plugins: [
     plugin(),
     knowledge_bundle_plugin(),
-    crt_screen_media_plugin(),
     environment_catalog_plugin(),
   ],
   // The development container runs Vite as the `node` user while dependency

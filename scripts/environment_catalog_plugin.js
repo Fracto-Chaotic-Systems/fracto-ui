@@ -3,6 +3,7 @@ import { create_component_documents_proxy } from "./component_documents_proxy.js
 import { create_component_planner_proxy } from "./component_planner_proxy.js";
 import { create_component_runtime_proxy } from "./component_runtime_proxy.js";
 import { create_component_publications_proxy } from "./component_publications_proxy.js";
+import { create_media_runtime_proxy } from "./media_runtime_proxy.js";
 
 export function environment_catalog_plugin() {
   return {
@@ -12,6 +13,7 @@ export function environment_catalog_plugin() {
         "/api/component-runtime",
         create_component_runtime_proxy(),
       );
+      server.middlewares.use("/api/media-runtime", create_media_runtime_proxy());
       server.middlewares.use(
         "/api/component-publications",
         create_component_publications_proxy(),

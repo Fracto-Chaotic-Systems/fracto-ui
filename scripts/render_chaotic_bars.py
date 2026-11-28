@@ -62,11 +62,10 @@ def render(source, output, ffmpeg):
 
 
 if __name__ == "__main__":
-    screens = Path(__file__).resolve().parents[1] / "public" / "screens"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg"))
-    parser.add_argument("--source", type=Path, default=screens / "smpte-color-bars.png")
-    parser.add_argument("--output", type=Path, default=screens / "smpte-color-bars-chaos.mp4")
+    parser.add_argument("--source", type=Path, default=Path("smpte-color-bars.png"))
+    parser.add_argument("--output", type=Path, default=Path("smpte-color-bars-chaos.mp4"))
     args = parser.parse_args()
     if not args.ffmpeg:
         parser.error("Provide --ffmpeg or install FFmpeg on PATH")
