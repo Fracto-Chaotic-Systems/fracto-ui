@@ -43,3 +43,8 @@ TV playlist. The development server refreshes the catalog on additions/removals,
 including a three-second polling fallback for missed Docker/Windows file events.
 New media joins the refreshed playlist without editing a code list. Production
 catalog changes require a new UI build. Non-media files are ignored.
+
+These files are also catalogued as media records (folder `tv screens`) in the
+asset server's `models/media/`, with provenance notes; 15 of them have unknown sources
+listed in the deployment checklist. This folder remains the TV's playlist source until
+the playlist moves to published media.

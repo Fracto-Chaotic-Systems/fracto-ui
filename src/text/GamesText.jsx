@@ -352,10 +352,16 @@ export const KEY_GAMES_INVENTORY_TITLE = `${GAMES_FOLDER}/inventory_title`;
 export const KEY_GAMES_MODELS = `${GAMES_FOLDER}/models`;
 export const KEY_GAMES_COMPOSITES = `${GAMES_FOLDER}/composites`;
 export const KEY_GAMES_COMPOSITES_TITLE = `${GAMES_FOLDER}/composites_title`;
+export const KEY_GAMES_MEDIA = `${GAMES_FOLDER}/media`;
+export const KEY_GAMES_MEDIA_TITLE = `${GAMES_FOLDER}/media_title`;
 export const KEY_GAMES_ENVIRONMENTS = `${GAMES_FOLDER}/environments`;
 export const KEY_GAMES_ENVIRONMENTS_TITLE = `${GAMES_FOLDER}/environments_title`;
 export const INVENTORY_CATALOG_TEXT = Object.fromEntries(
   [
+    "root_media",
+    "root_material",
+    "root_component",
+    "root_area",
     "loading",
     "load_error",
     "reload",
@@ -460,6 +466,16 @@ export const INVENTORY_TEXT = Object.fromEntries(
     "flame_saved",
     "flame_help",
     "flame_pattern",
+    "media_loading",
+    "media_error",
+    "media_view",
+    "media_image",
+    "media_video",
+    "media_audio",
+    "media_audio_codec",
+    "media_silent",
+    "media_add_help",
+    "media_note",
   ].map((key) => [key, `${GAMES_FOLDER}/inventory_${key}`]),
 );
 export const PARCHMENT_PLATE_TEXT = Object.fromEntries(
@@ -1351,6 +1367,10 @@ export const APP_GAMES_TEXT = {
     "Folders could not be loaded or saved. Check the folder path and server, then retry.",
   [INVENTORY_CATALOG_TEXT.folder_path]: "Folder path",
   [INVENTORY_CATALOG_TEXT.folder_root]: "Category root",
+  [INVENTORY_CATALOG_TEXT.root_media]: "media root",
+  [INVENTORY_CATALOG_TEXT.root_material]: "materials root",
+  [INVENTORY_CATALOG_TEXT.root_component]: "components root",
+  [INVENTORY_CATALOG_TEXT.root_area]: "areas root",
   [INVENTORY_CATALOG_TEXT.folder_help]:
     "Use / for nested folders, for example Vegetation/Grasses. Leave blank for the category root.",
   [INVENTORY_CATALOG_TEXT.invalid_folder]:
@@ -1361,11 +1381,13 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_CATALOG_TEXT.tab_sources]: "source files",
   [INVENTORY_CATALOG_TEXT.tab_history]: "history",
   [INVENTORY_CATALOG_TEXT.tab_metadata]: "metadata",
-  [KEY_GAMES_MODELS]: "models",
+  [KEY_GAMES_MODELS]: "assets",
   [KEY_GAMES_INVENTORY]: "materials",
   [KEY_GAMES_INVENTORY_TITLE]: "all materials",
   [KEY_GAMES_COMPOSITES]: "components",
   [KEY_GAMES_COMPOSITES_TITLE]: "all components",
+  [KEY_GAMES_MEDIA]: "media",
+  [KEY_GAMES_MEDIA_TITLE]: "all media",
   [KEY_GAMES_ENVIRONMENTS]: "areas",
   [KEY_GAMES_ENVIRONMENTS_TITLE]: "all areas",
   [INVENTORY_TEXT.asset]: "Environment asset",
@@ -1383,6 +1405,16 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_TEXT.help]:
     "Drag to orbit · scroll or pinch to zoom · right-drag to pan. Focus the preview and use arrow keys to pan.",
   [INVENTORY_TEXT.loading]: "Loading grass patch…",
+  [INVENTORY_TEXT.media_loading]: "Loading media…",
+  [INVENTORY_TEXT.media_error]: "The media file could not be shown. Retry, or check that the file is in the catalog record.",
+  [INVENTORY_TEXT.media_view]: "Preview of {name}",
+  [INVENTORY_TEXT.media_image]: "Image",
+  [INVENTORY_TEXT.media_video]: "Video",
+  [INVENTORY_TEXT.media_audio]: "Audio",
+  [INVENTORY_TEXT.media_audio_codec]: "sound: {codec}",
+  [INVENTORY_TEXT.media_silent]: "silent",
+  [INVENTORY_TEXT.media_add_help]: "Media are catalogued with the asset server's catalogue_media.py, which records each file's source and measurements.",
+  [INVENTORY_TEXT.media_note]: "Media records share the catalog's folders, provenance and history with 3D models. Previews never change the files.",
   [INVENTORY_TEXT.error]:
     "The 3D preview could not load. Check WebGL support and retry.",
   [INVENTORY_TEXT.retry]: "Retry preview",

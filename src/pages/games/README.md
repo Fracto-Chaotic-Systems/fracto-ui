@@ -300,8 +300,8 @@ UI ports use a thin `/api/component-runtime` proxy. Neither path queries an
 authoring registry. Files are immutable and browser-cacheable; the optimized
 release totals about 38 MB, with visible sections and their nearby resources
 loaded first.
-Sidebar order is Overview, separator, worlds, music, play, models group (materials, components, areas), separator, wordnet, Settings, Status.
-The models group uses the same labeled sidebar separator as Study’s bailiwicks group.
+Sidebar order is Overview, separator, worlds, music, play, assets group (media, materials, components, areas), separator, wordnet, Settings, Status.
+The assets group (text key `KEY_GAMES_MODELS`) uses the same labeled sidebar separator as Study’s bailiwicks group.
 Overview, Settings, and Status intentionally remain blank.
 
 ## Inventory
@@ -323,9 +323,12 @@ editing and attribution/rename actions are coordinated to avoid replacing drafts
 `MaterialSearchStyles.jsx` owns the compact stage browser's styling. See the
 asset service's `environment/MATERIAL_SEARCH.md` for fields and HTTP contracts.
 
-The three dedicated pages are **materials**, **components**, and **areas**,
-with matching **all materials**, **all components**, and
-**all areas** titles. `GamesIngredients.jsx`, `GamesComposites.jsx`
+The four dedicated pages are **media**, **materials**, **components** and
+**areas**, with matching **all materials**, **all components**, **all areas**
+and **all media** titles. `GamesMedia.jsx` shows the shared catalog's media
+category: the same tree, folders, catalog panel and naming, with
+`InventoryMediaPreview.jsx` (image, video or audio element and measured facts) in
+place of the 3D preview and its controls, chosen by the SDK's category kind. `GamesIngredients.jsx`, `GamesComposites.jsx`
 and `GamesEnvironments.jsx` provide their headings around the shared
 `GamesInventory.jsx` scaffold. Distinct page components unmount the previous
 preview and own independent inventory state. Each page requests one database
@@ -1254,12 +1257,17 @@ checked and recorded in modification history. Folder names are bounded to eight
 levels, 64 characters each, 512 characters overall; absolute/traversal-style,
 empty-segment and control-character paths are rejected.
 
-New folder above each tree creates a root-level folder of the category. It
-uses the same inline row as the details panel (below), and the same single-name
-rules, so it no longer accepts slash-separated paths. Subfolders are created
-from a selected folder's details panel. Definitions live in the data service, accessed through the asset
+Each tree has one root element labeled for its catalog type ("media root",
+"materials root", "components root", "areas root"; `InventoryRoot.js`). Selecting it
+opens the details panel with only the label and New folder, which creates a top-level
+folder; the root cannot be renamed, moved or deleted. Its selection is the reserved
+path "/", which no catalog folder can have. Subfolders are created from a selected
+folder's details panel, with the same inline row and single-name rules.
+Open and closed folders, the root included, are remembered per catalog category in the
+browser-local setting `games/catalog_tree_state` (`InventoryTreeState.js`); folders are
+open unless closed, so new folders appear open. Definitions live in the data service, accessed through the asset
 service and thin UI proxy. Select a model or a folder: the right-hand details
-panel shows "in: <folder>" (or "in: Category root") under its name, with a
+panel shows "in: <folder>" (or "in: <type> root") under its name, with a
 pencil; for a folder this is its parent and replaces the old "Folder path:" line.
 Moving a folder sends move-folder with the new parent (its subfolders, models and
 component documents move with it; the folder itself and its subfolders are not

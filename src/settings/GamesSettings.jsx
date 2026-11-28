@@ -8,6 +8,7 @@ import { DEFAULT_SIDEBAR_WIDTH } from "../constants.jsx";
 import { DEFAULT_INSTRUMENT_SETTINGS } from "../pages/games/flight/FlightInstrumentSettings.js";
 import { DEFAULT_FLIGHT_CONTROL_SETTINGS } from "../pages/games/controllers/FlightControlSettings.js";
 import { DEFAULT_FLIGHT_HAZE_PERCENT } from "../pages/games/flight/FlightAtmosphere.js";
+import { INVENTORY_TREE_STATE_DEFAULT } from "../pages/games/InventoryTreeState.js";
 
 const GAMES_FOLDER = "games";
 export const KEY_GAMES_CONSTRUCTION_MEMORY = `${GAMES_FOLDER}/construction_memory_v1`;
@@ -17,6 +18,7 @@ export const KEY_GAMES_PLAY_NIGHT_FLIGHT = `${GAMES_FOLDER}/play_night_flight`;
 export const KEY_GAMES_SPLITTER_POS_PX = `${GAMES_FOLDER}/splitter_pos_px`;
 export const KEY_GAMES_WORDNET_SPLITTER_POS_PX = `${GAMES_FOLDER}/wordnet_splitter_pos_px`;
 export const KEY_GAMES_SECTION = `${GAMES_FOLDER}/games_section`;
+export const KEY_GAMES_CATALOG_TREE_STATE = `${GAMES_FOLDER}/catalog_tree_state`;
 export const KEY_GAMES_PLAY_SETTINGS_POSITION = `${GAMES_FOLDER}/play_settings_position`;
 export const KEY_GAMES_PLAY_FULL_SCREEN = `${GAMES_FOLDER}/play_full_screen`;
 export const KEY_GAMES_PLAY_CANVAS_SHAPE = `${GAMES_FOLDER}/play_canvas_shape`;
@@ -38,11 +40,20 @@ export const GAMES_PLAY = "games_play";
 export const GAMES_INVENTORY = "games_inventory";
 export const GAMES_COMPOSITES = "games_composites";
 export const GAMES_ENVIRONMENTS = "games_environments";
+export const GAMES_MEDIA = "games_media";
 export const GAMES_WORDNET = "games_wordnet";
 export const GAMES_SETTINGS = "games_settings";
 export const GAMES_STATUS = "games_status";
 
 export const APP_GAMES_SETTINGS = {
+  [KEY_GAMES_CATALOG_TREE_STATE]: {
+    data_type: TYPE_OBJECT,
+    default_value: INVENTORY_TREE_STATE_DEFAULT,
+    description:
+      "closed folders of each catalog tree (media, materials, components, areas)",
+    persist: true,
+    max_persist_length: 65536,
+  },
   [KEY_GAMES_CONSTRUCTION_MEMORY]: {
     data_type: TYPE_OBJECT,
     default_value: { schema_version: 1, patterns: [] },

@@ -7,6 +7,11 @@ import {
   PreviewFlameColor,
 } from "./InventoryPreviewControls.jsx";
 import MaterialMetadataPanel from "./MaterialMetadataPanel.jsx";
+import InventoryMediaPreview, {
+  InventoryMediaFacts,
+} from "./InventoryMediaPreview.jsx";
+import { catalog_category_kind } from "@fracto/sdk/FractoEnvironmentCatalog.js";
+import { inventory_root_label, is_inventory_root } from "./InventoryRoot.js";
 import { useEffect, useRef, useState } from "react";
 import AppText from "../../AppText.jsx";
 import InventoryCatalogPanel from "./InventoryCatalogPanel.jsx";
@@ -89,6 +94,9 @@ export default function GamesInventory({
 }) {
   const inventory = useInventoryAssets(category);
   const { asset } = inventory;
+  // Every category shares the tree, folders, catalog panel and naming; only the
+  // preview and its controls depend on whether records are 3D models or media.
+  const media = catalog_category_kind(category) === "media";
   const [folders, set_folders] = useState([]);
   const [catalog_editing, set_catalog_editing] = useState(false);
   const [material_editing, set_material_editing] = useState(false);
@@ -102,7 +110,9 @@ export default function GamesInventory({
   const set_selected_folder = folder_controlled
     ? on_folder_select
     : set_own_folder;
-  const target = selected_folder
+  const target = is_inventory_root(selected_folder)
+    ? { kind: "root", path: "", label: inventory_root_label(category) }
+    : selected_folder
     ? { kind: "folder", path: selected_folder, label: selected_folder }
     : asset
       ? {
@@ -134,7 +144,10 @@ export default function GamesInventory({
     <InventoryLayout>
       {children}
       <InventoryToolbar>
-        {toolbar ?? (
+        {toolbar ??
+          (media ? (
+            <InventoryCaption>{text("media_add_help")}</InventoryCaption>
+          ) : (
           <InventoryImport
             category={category}
             on_imported={async (id) => {
@@ -144,7 +157,7 @@ export default function GamesInventory({
               set_options({ ...DEFAULT_INVENTORY_PREVIEW });
             }}
           />
-        )}
+          ))}
       </InventoryToolbar>
       <InventoryWorkspace>
         <InventoryAssetList aria-label={text("assets")}>
@@ -184,18 +197,28 @@ export default function GamesInventory({
             {asset ? (
               <>
                 <InventoryPreviewPane>
-                  <InventoryPreview
-                    asset={asset}
-                    options={options}
-                    reset={reset}
-                    retry={retry}
-                    on_status={set_status}
-                    on_info={set_model_info}
-                  />
+                  {media ? (
+                    <InventoryMediaPreview
+                      asset={asset}
+                      retry={retry}
+                      on_status={set_status}
+                    />
+                  ) : (
+                    <InventoryPreview
+                      asset={asset}
+                      options={options}
+                      reset={reset}
+                      retry={retry}
+                      on_status={set_status}
+                      on_info={set_model_info}
+                    />
+                  )}
                   {status !== "ready" && (
                     <InventoryStatus role="status">
                       {text(status)}{" "}
-                      {["error", "model_error"].includes(status) && (
+                      {["error", "model_error", "media_error"].includes(
+                        status,
+                      ) && (
                         <button
                           onClick={() => {
                             set_status("loading");
@@ -212,9 +235,11 @@ export default function GamesInventory({
                     role="region"
                     aria-label={AppText.get(INVENTORY_CATALOG_TEXT.title)}
                   >
-                    <InventoryCaption>
-                      {text(options.reference ? "units" : "units_grid")}
-                    </InventoryCaption>
+                    {!media && (
+                      <InventoryCaption>
+                        {text(options.reference ? "units" : "units_grid")}
+                      </InventoryCaption>
+                    )}
                     <InventoryCatalogPanel
                       key={`${asset.id}:${asset.name}:${asset.folder_path}:${catalog_refresh}`}
                       asset_id={asset.id}
@@ -273,7 +298,10 @@ export default function GamesInventory({
                     await on_tree_changed?.();
                   }}
                 />
-                {asset && !selected_folder && (
+                {asset && !selected_folder && media && (
+                  <InventoryMediaFacts asset={asset} />
+                )}
+                {asset && !selected_folder && !media && (
                   <>
                     {status === "ready" && model_info?.material_repairs > 0 && (
                       <InventoryCaption>
@@ -358,7 +386,7 @@ export default function GamesInventory({
           </>
         )}
       </InventoryWorkspace>
-      <InventoryCaption>{text("note")}</InventoryCaption>
+      <InventoryCaption>{text(media ? "media_note" : "note")}</InventoryCaption>
     </InventoryLayout>
   );
 }

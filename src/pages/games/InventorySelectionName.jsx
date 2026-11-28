@@ -21,6 +21,7 @@ import InventoryNewFolder from "./InventoryNewFolder.jsx";
 import useInventoryMove, { parent_folder } from "./useInventoryMove.js";
 import { folder_contains } from "@fracto/sdk/FractoModelManagement.js";
 import { CatalogMoveForm } from "./InventoryCatalogStyles.jsx";
+import { inventory_root_label } from "./InventoryRoot.js";
 
 const text = (key) => AppText.get(INVENTORY_CATALOG_TEXT[key]);
 export default function InventorySelectionName({
@@ -31,6 +32,10 @@ export default function InventorySelectionName({
   folders = [],
   disabled = false,
 }) {
+  // The tree's root element: top-level folders are created here; the root itself
+  // cannot be renamed, moved or deleted.
+  const root = target.kind === "root";
+  const root_label = inventory_root_label(category);
   const creation = useInventoryNewFolder({
     parent: target.kind === "folder" ? target.path : "",
     category,
@@ -65,6 +70,15 @@ export default function InventorySelectionName({
       name_input.current?.select();
     }
   }, [rename.editing, rename.busy, disabled]);
+  if (root)
+    return (
+      <>
+        <InventoryNameRow>
+          <strong>{root_label}</strong>
+        </InventoryNameRow>
+        <InventoryNewFolder creation={creation} disabled={disabled} />
+      </>
+    );
   return (
     <>
       {rename.editing ? (
@@ -158,7 +172,7 @@ export default function InventorySelectionName({
                 disabled={disabled || move.busy}
                 onChange={(event) => move.set_folder(event.target.value)}
               >
-                <option value="">{text("folder_root")}</option>
+                <option value="">{root_label}</option>
                 {[...new Set([...folders, move.current].filter(Boolean))]
                   // A folder cannot move into itself or one of its subfolders.
                   .filter(
@@ -196,7 +210,7 @@ export default function InventorySelectionName({
               <strong>
                 {(target.kind === "folder"
                   ? parent_folder(target.path)
-                  : target.folder_path) || text("folder_root")}
+                  : target.folder_path) || root_label}
               </strong>
             </span>
             <CoolEditLink

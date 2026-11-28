@@ -11,6 +11,7 @@ import { CatalogMoveForm } from "./InventoryCatalogStyles.jsx";
 import { InventoryFolderLine, InventoryNameRow } from "./InventoryStyles.jsx";
 import useInventoryFolders from "./useInventoryFolders.js";
 import { component_request } from "./ComponentDocumentApi.js";
+import { inventory_root_label } from "./InventoryRoot.js";
 
 const text = (key) => AppText.get(INVENTORY_CATALOG_TEXT[key]);
 const NO_ASSETS = [];
@@ -57,7 +58,7 @@ export default function ComponentFolderMove({
         <InventoryNameRow>
           <span>
             {text("in_folder")}{" "}
-            <strong>{folder_path || text("folder_root")}</strong>
+            <strong>{folder_path || inventory_root_label("component")}</strong>
           </span>
           <CoolEditLink
             title={text("move_folder")}
@@ -90,7 +91,7 @@ export default function ComponentFolderMove({
             disabled={disabled || busy}
             onChange={(event) => set_target(event.target.value)}
           >
-            <option value="">{text("folder_root")}</option>
+            <option value="">{inventory_root_label("component")}</option>
             {[
               ...new Set(
                 [...organization.folders, folder_path].filter(Boolean),

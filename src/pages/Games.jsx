@@ -15,6 +15,7 @@ import {
   GAMES_INVENTORY,
   GAMES_COMPOSITES,
   GAMES_ENVIRONMENTS,
+  GAMES_MEDIA,
   GAMES_SETTINGS,
   GAMES_STATUS,
   KEY_GAMES_SECTION,
@@ -35,6 +36,7 @@ import GamesPlay from "./games/GamesPlay.jsx";
 import GamesIngredients from "./games/GamesIngredients.jsx";
 import GamesComposites from "./games/GamesComposites.jsx";
 import GamesEnvironments from "./games/GamesEnvironments.jsx";
+import GamesMedia from "./games/GamesMedia.jsx";
 import {
   KEY_GAMES_MUSIC,
   KEY_GAMES_PLAY,
@@ -42,6 +44,7 @@ import {
   KEY_GAMES_MODELS,
   KEY_GAMES_COMPOSITES,
   KEY_GAMES_ENVIRONMENTS,
+  KEY_GAMES_MEDIA,
   KEY_GAMES_WORDNET,
   KEY_GAMES_WORLDS,
 } from "../text/GamesText.jsx";
@@ -69,6 +72,11 @@ const SIDEBAR_LIST = [
     right_pane: <GamesPlay />,
   },
   { section_code: SIDEBAR_BREAKER, section_text_key: KEY_GAMES_MODELS },
+  {
+    title_key: KEY_GAMES_MEDIA,
+    section_code: GAMES_MEDIA,
+    right_pane: <GamesMedia />,
+  },
   {
     title_key: KEY_GAMES_INVENTORY,
     section_code: GAMES_INVENTORY,
@@ -165,6 +173,7 @@ export class Games extends Component {
             GAMES_INVENTORY,
             GAMES_COMPOSITES,
             GAMES_ENVIRONMENTS,
+            GAMES_MEDIA,
           ].includes(section_code)
             ? { height: "100%" }
             : undefined
