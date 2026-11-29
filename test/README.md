@@ -397,8 +397,9 @@ caches without reading them, plus expected-value saves and response validation.
   Run `npm run test:midi` for all MIDI suites. A separate Chromium offline
   render is documented in the games MIDI verification report.
 
-- `midi_browser/` is a reproducible browser integration harness for the actual
-  All Music page and hook under StrictMode. It verifies real piano output,
+- `midi_browser/` is a reproducible browser integration harness for the player
+  hook and panel (its own `PlayerPage.jsx`, which replaced the removed All Music
+  page) under StrictMode. It verifies real piano output,
   silent Stop/replacement, replay/completion, context closure, and stale file
   reads. See midi_browser/README.md for the loopback command and generated WAV.
   Expanded MIDI Node suites also cover nonzero context clocks, long notes,

@@ -20,6 +20,8 @@ import {
   save_midi_programs,
   replace_midi_working_copy,
 } from "./InventoryMidiEditApi.js";
+import MidiEditSession from "./MidiEditSession.js";
+import { transport_controls } from "./MidiTransportState.js";
 
 const text = (key) => AppText.get(INVENTORY_TEXT[key]);
 // The track interface is the whole upper-middle area: no frame of its own, but
@@ -32,7 +34,7 @@ const PlayerFrame = styled.section`
   flex-direction: column;
 `;
 /**
- * Preview for MIDI catalog records: the All Music player (sampled instruments,
+ * Preview for MIDI catalog records: the MIDI player (sampled instruments,
  * mixer, instrument assignment and track viewer) loaded with the record's file
  * from the catalog's file route. Reports "ready" or "midi_error".
  */
@@ -50,7 +52,7 @@ export default function InventoryMidiPreview({
   // Right-panel spot for Play / Pause / Restart and the time.
   transport_host = null,
 }) {
-  const player = useMidiPlayer({ restore_recent: false });
+  const player = useMidiPlayer();
   const { open_file } = player;
   // The working copy's current bytes, kept for the edit session's undo stack.
   const loaded_bytes = useRef(null);
@@ -68,9 +70,6 @@ export default function InventoryMidiPreview({
         loaded_bytes.current = blob;
         return open_file(
           new File([blob], asset.midi_file_name || `${asset.name}.mid`),
-          {
-            remember: false,
-          },
         );
       })
       .then(() => {
@@ -112,23 +111,13 @@ export default function InventoryMidiPreview({
   }, [conductor_signature, on_conductor_tracks]);
   return (
     <PlayerFrame aria-label={text("midi_view").replace("{name}", asset.name)}>
-      <MidiPlayerPanel
-        player={player}
-        show_warnings={false}
-        show_text={false}
-        track_controls_host={controls_host}
-        status_line="progress"
-        show_file_name={false}
-        show_conductor_tracks={false}
-        show_transport={false}
-        show_progress={false}
-        fill_tracks
-      />
+      <MidiPlayerPanel player={player} track_controls_host={controls_host} />
       {transport_host &&
         createPortal(<MidiTransport player={player} />, transport_host)}
       {edit_host &&
         createPortal(
-          <MidiEditSession
+          <MidiEditControls
+            key={asset.id}
             asset={asset}
             player={player}
             loaded_bytes={loaded_bytes}
@@ -306,23 +295,37 @@ export function InventoryMidiFile({ asset }) {
 }
 
 /**
- * Edit session for the record's working copy (what plays and what is
- * published; the imported file never changes). Instrument choices made in the
- * player are saved automatically as the file's channel programs. Undo and redo
- * write back the exact earlier content; the stacks last until another record
- * is selected.
+ * Undo / redo for the record's working copy, in the right panel. The session
+ * (`MidiEditSession.js`) saves instrument choices made in the player
+ * automatically and writes back exact earlier content; it lasts until another
+ * record is selected (the component is keyed by record id).
  */
-function MidiEditSession({ asset, player, loaded_bytes, on_changed }) {
-  const [history, set_history] = useState({ undo: [], redo: [] });
-  const [state, set_state] = useState({ busy: false, error: null });
-  // After a save, wait for the reloaded file before saving again.
-  const awaiting = useRef(false);
+const NO_EDITS = { can_undo: false, can_redo: false, busy: false, error: null };
+
+function MidiEditControls({ asset, player, loaded_bytes, on_changed }) {
+  const [view, set_view] = useState(NO_EDITS);
+  const changed = useRef(on_changed);
   useEffect(() => {
-    set_history({ undo: [], redo: [] });
-    set_state({ busy: false, error: null });
-  }, [asset.id]);
+    changed.current = on_changed;
+  }, [on_changed]);
+  const session = useRef(null);
   useEffect(() => {
-    awaiting.current = false;
+    const current = new MidiEditSession({
+      asset_id: asset.id,
+      current_bytes: () => loaded_bytes.current,
+      save_programs: save_midi_programs,
+      replace_working_copy: replace_midi_working_copy,
+      on_changed: () => changed.current?.(),
+      on_update: set_view,
+    });
+    session.current = current;
+    return () => {
+      current.detach();
+      session.current = null;
+    };
+  }, [asset.id, loaded_bytes]);
+  useEffect(() => {
+    session.current?.reloaded();
   }, [player.song]);
   const { programs, conflicts } = instrument_programs(
     player.song,
@@ -330,64 +333,27 @@ function MidiEditSession({ asset, player, loaded_bytes, on_changed }) {
     player.catalog?.registry,
   );
   const pending = JSON.stringify(programs);
-  const apply = async (operation, stacks) => {
-    set_state({ busy: true, error: null });
-    try {
-      await operation();
-      set_history(stacks);
-      awaiting.current = true;
-      set_state({ busy: false, error: null });
-      await on_changed?.();
-    } catch (error) {
-      const conflict = error.message === "file_conflict";
-      set_state({
-        busy: false,
-        error: conflict ? "midi_edit_conflict" : "midi_edit_failed",
-      });
-      if (conflict) await on_changed?.();
-    }
-  };
-  // Every instrument change is saved to the working copy automatically.
+  const conflicting = conflicts.join(",");
+  // Every instrument change is proposed; the session saves it after a short
+  // delay (and again once a save or reload has finished).
   useEffect(() => {
-    if (
-      pending === "{}" ||
-      conflicts.length ||
-      state.busy ||
-      awaiting.current ||
-      !loaded_bytes.current
-    )
-      return;
-    const timer = setTimeout(() => {
-      const before = loaded_bytes.current;
-      void apply(() => save_midi_programs(asset.id, JSON.parse(pending)), {
-        undo: [...history.undo, before],
-        redo: [],
-      });
-    }, 300);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, conflicts.length, state.busy, asset.id]);
-  const step = (from, to, reason) => {
-    const target = history[from].at(-1);
-    const current = loaded_bytes.current;
-    if (!target || !current) return;
-    void apply(() => replace_midi_working_copy(asset.id, target, reason), {
-      [from]: history[from].slice(0, -1),
-      [to]: [...history[to], current],
-    });
-  };
+    session.current?.propose(
+      JSON.parse(pending),
+      conflicting ? conflicting.split(",").map(Number) : [],
+    );
+  }, [pending, conflicting, view]);
   return (
     <>
       <InventoryNameRow>
         <button
-          disabled={state.busy || !history.undo.length}
-          onClick={() => step("undo", "redo", "undo")}
+          disabled={!view.can_undo}
+          onClick={() => void session.current?.undo()}
         >
           {text("midi_undo")}
         </button>
         <button
-          disabled={state.busy || !history.redo.length}
-          onClick={() => step("redo", "undo", "redo")}
+          disabled={!view.can_redo}
+          onClick={() => void session.current?.redo()}
         >
           {text("midi_redo")}
         </button>
@@ -400,52 +366,39 @@ function MidiEditSession({ asset, player, loaded_bytes, on_changed }) {
           )}
         </p>
       )}
-      {state.error && <p role="alert">{text(state.error)}</p>}
+      {view.error && <p role="alert">{text(view.error)}</p>}
     </>
   );
 }
-
-const position = (seconds) => {
-  const total = Math.floor(seconds || 0);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-};
 
 /**
  * Play / Pause / Restart icon buttons and the current time and length, in the
  * right panel. Play resumes after a pause; Restart plays from the beginning.
  */
 function MidiTransport({ player }) {
-  const { snapshot, loaded, reading } = player;
-  const status = snapshot.status;
-  const playing = ["playing", "buffering"].includes(status);
-  const starting = reading || status === "loading";
-  const catalog_pending =
-    player.catalog.status === "loading" && !player.catalog.catalog;
+  const controls = transport_controls(player);
   return (
     <InventoryNameRow>
       <CoolIconLink
-        title={text(status === "paused" ? "midi_resume" : "midi_play")}
+        title={text(controls.play.label)}
         icon={transport_play_icon}
-        disabled={!loaded || playing || starting || catalog_pending}
+        disabled={controls.play.disabled}
         on_click={player.play}
       />
       <CoolIconLink
         title={text("midi_pause")}
         icon={transport_pause_icon}
-        disabled={!playing}
+        disabled={controls.pause.disabled}
         on_click={player.pause}
       />
       <CoolIconLink
         title={text("midi_restart")}
         icon={transport_begin_icon}
-        disabled={!loaded || starting || catalog_pending}
+        disabled={controls.restart.disabled}
         on_click={player.restart}
       />
-      {loaded && (
-        <output aria-label={text("midi_time")}>
-          {position(snapshot.position_seconds)} /{" "}
-          {position(snapshot.duration_seconds)}
-        </output>
+      {controls.time && (
+        <output aria-label={text("midi_time")}>{controls.time}</output>
       )}
     </InventoryNameRow>
   );

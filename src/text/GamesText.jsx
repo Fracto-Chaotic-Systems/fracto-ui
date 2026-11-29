@@ -616,8 +616,6 @@ export const CONTROL_SETTINGS_TEXT = Object.fromEntries(
   ].map((code) => [code, `${GAMES_FOLDER}/control_settings_${code}`]),
 );
 
-export const KEY_GAMES_MUSIC = `${GAMES_FOLDER}/music`;
-export const KEY_GAMES_MUSIC_TITLE = `${GAMES_FOLDER}/music_title`;
 export const KEY_GAMES_PLAY = `${GAMES_FOLDER}/play`;
 export const KEY_GAMES_PLAY_TITLE = `${GAMES_FOLDER}/play_title`;
 export const KEY_GAMES_PLAY_SETTINGS = `${GAMES_FOLDER}/play_settings`;
@@ -808,14 +806,6 @@ export const WORLDS_TEXT = Object.fromEntries(
 );
 export const MUSIC_TEXT = Object.fromEntries(
   [
-    "open",
-    "play",
-    "stop",
-    "no_file",
-    "file_input",
-    "embedded_information",
-    "progress",
-    "help",
     "idle",
     "reading",
     "ready",
@@ -1677,7 +1667,6 @@ export const APP_GAMES_TEXT = {
   [FLIGHT_CONTROL_ACTION_TEXT.home]: "home",
   [FLIGHT_CONTROL_ACTION_TEXT.touchpad]: "touchpad",
   [MUSIC_TEXT.library_label]: "Sound library",
-  [MUSIC_TEXT.embedded_information]: "Embedded MIDI information",
   [MUSIC_TEXT.library_refresh]: "Refresh libraries",
   [MUSIC_TEXT.library_help]:
     "Changing libraries stops playback. Original MIDI assignments follow the selected library; compatible manual overrides are retained. Press Play to hear changes.",
@@ -1767,14 +1756,6 @@ export const APP_GAMES_TEXT = {
   [MUSIC_TEXT.instrument_not_enabled]: "Not enabled for playback",
   [MUSIC_TEXT.instrument_availability_help]:
     "Unavailable instruments are listed for reference. Only enabled sources that support every note on this track can be selected.",
-  [MUSIC_TEXT.open]: "Open MIDI",
-  [MUSIC_TEXT.play]: "Play",
-  [MUSIC_TEXT.stop]: "Stop",
-  [MUSIC_TEXT.no_file]: "No MIDI file selected.",
-  [MUSIC_TEXT.file_input]: "Select a MIDI file",
-  [MUSIC_TEXT.progress]: "Playback position",
-  [MUSIC_TEXT.help]:
-    "Open a MIDI file, then press Play. Files stay in your browser. FluidR3 GM follows the MIDI instrument assignments and supports the Standard drum kit on channel 10. Unsupported sounds report unavailable.",
   [MUSIC_TEXT.idle]: "Open a MIDI file to begin.",
   [MUSIC_TEXT.reading]: "Reading MIDI file…",
   [MUSIC_TEXT.ready]: "Ready to play.",
@@ -1825,8 +1806,6 @@ export const APP_GAMES_TEXT = {
     "{count} extra bytes after the MIDI tracks were ignored.",
   [MUSIC_TEXT.sample_shorter_than_note]:
     "{count} long notes exceed their instrument sample length and will end before their MIDI release.",
-  [KEY_GAMES_MUSIC]: "music",
-  [KEY_GAMES_MUSIC_TITLE]: "All Music",
   [KEY_GAMES_PLAY]: "play",
   [KEY_GAMES_PLAY_TITLE]: "game play",
   [PLAY_GRASS_TEXT.unavailable]: "Grass background unavailable",

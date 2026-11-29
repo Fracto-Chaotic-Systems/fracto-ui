@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import MidiPlaybackController from "./MidiPlaybackController.js";
 import { MAX_MIDI_BYTES } from "@fracto/sdk/music/MidiValidation.js";
 import { INSTRUMENT_REGISTRY } from "@fracto/sdk/music/MidiInstruments.js";
-import { read_recent_midi, remember_midi } from "./MidiRecentFile.js";
 
 const SOUND_LIBRARY_ID = "fluidr3-gm";
 
@@ -27,13 +26,11 @@ const initial = {
   import_error: null,
 };
 
-// `restore_recent` reopens the last file opened on All Music (browser-local);
-// the MIDI catalog page opens catalog records instead.
-export default function useMidiPlayer({ restore_recent = true } = {}) {
+export default function useMidiPlayer() {
   const controller = useRef(null);
   const generation = useRef(0);
   const [state, set_state] = useState(initial);
-  const open_file = useCallback(async (file, { remember = true } = {}) => {
+  const open_file = useCallback(async (file) => {
     const player = controller.current;
     if (!file || !player) return;
     const request = ++generation.current;
@@ -56,7 +53,6 @@ export default function useMidiPlayer({ restore_recent = true } = {}) {
       if (request !== generation.current || player.disposed) return;
       error_code = "invalid_midi_file";
       const song = player.load(bytes);
-      if (remember) void remember_midi(file.name, bytes);
       set_state((previous) => ({
         ...previous,
         reading: false,
@@ -78,7 +74,7 @@ export default function useMidiPlayer({ restore_recent = true } = {}) {
   useEffect(() => {
     let active = true;
     const player = new MidiPlaybackController({
-      // All Music fixes its library; shared controller/Legacy support is retained.
+      // The player fixes its library; shared controller/Legacy support is retained.
       instrument_registry: INSTRUMENT_REGISTRY.with_library(SOUND_LIBRARY_ID),
       catalog_loader: async (signal) => {
         const result = await load_instrument_catalog(
@@ -105,23 +101,12 @@ export default function useMidiPlayer({ restore_recent = true } = {}) {
     });
     controller.current = player;
     void player.refresh_catalog();
-    const restore_generation = generation.current;
-    if (restore_recent)
-      void read_recent_midi().then((file) => {
-        if (
-          active &&
-          file &&
-          generation.current === restore_generation &&
-          controller.current === player
-        )
-          void open_file(file, { remember: false });
-      });
     return () => {
       active = false;
       controller.current = null;
       void player.dispose();
     };
-  }, [open_file, restore_recent]);
+  }, []);
   useEffect(() => {
     if (state.snapshot.status !== "playing") return;
     const timer = setInterval(() => {

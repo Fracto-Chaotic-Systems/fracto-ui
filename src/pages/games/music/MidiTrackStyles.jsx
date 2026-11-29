@@ -1,4 +1,4 @@
-import styled, { css } from "styled-components";
+import styled from "styled-components";
 import {
   TRACK_LABEL_WIDTH,
   TRACK_ROW_HEIGHT,
@@ -8,19 +8,13 @@ import {
 const vertical_groove =
   "linear-gradient(to right, #647483 0 50%, #dce2e7 50% 100%) right / 2px 100% no-repeat";
 
+/* The section fills its container (the MIDI page's upper-middle area). */
 export const TrackSection = styled.section`
-  margin-top: 1.5rem;
   min-width: 0;
-  /* $fill: the section fills its container (the MIDI page's upper-middle area). */
-  ${(props) =>
-    props.$fill &&
-    css`
-      margin-top: 0;
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-    `}
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 `;
 export const TrackToolbar = styled.div`
   display: flex;
@@ -49,22 +43,15 @@ export const TrackViewport = styled.div`
   position: relative;
   overflow: auto;
   width: 100%;
-  max-height: 26rem;
   border: 1px solid #aab1b8;
-  background: #fff;
   isolation: isolate;
-  /* $fill: take all remaining height, even with only a few tracks. */
-  ${(props) =>
-    props.$fill &&
-    css`
-      flex: 1;
-      max-height: none;
-      min-height: 0;
-      /* Space below the last track is unused: a darker grey. */
-      background: #c4cad0;
-      /* The same slightly rounded corners as the other preview areas. */
-      border-radius: 6px;
-    `}
+  /* Take all remaining height, even with only a few tracks. */
+  flex: 1;
+  min-height: 0;
+  /* Space below the last track is unused: a darker grey. */
+  background: #c4cad0;
+  /* The same slightly rounded corners as the other preview areas. */
+  border-radius: 6px;
   &:focus-visible {
     outline: 2px solid #345d8c;
     outline-offset: 2px;

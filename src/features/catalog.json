@@ -2288,7 +2288,7 @@
       "limitations": [
         "The sidebar entry currently renders no right-pane component."
       ],
-      "related_features": ["games-worlds", "games-music"],
+      "related_features": ["games-worlds", "games-midi"],
       "sources": [
         {
           "repository": "ui",
@@ -2329,46 +2329,6 @@
         {
           "repository": "ui",
           "path": "src/pages/games/GamesWorlds.jsx"
-        },
-        {
-          "repository": "ui",
-          "path": "src/pages/games/README.md"
-        }
-      ]
-    },
-    {
-      "id": "games-music",
-      "area": "games",
-      "section": "games_music",
-      "component": "src/pages/games/GamesMusic.jsx",
-      "label": {
-        "key": "games/music",
-        "text": "music",
-        "source": "src/text/GamesText.jsx"
-      },
-      "title": {
-        "key": "games/music_title",
-        "text": "All Music",
-        "source": "src/text/GamesText.jsx"
-      },
-      "settings": [],
-      "availability": "implemented",
-      "purpose": "Load and play MIDI in the All Music workspace with transport and track views.",
-      "inputs": ["Local MIDI files", "Playback and transport controls"],
-      "access": "service-api",
-      "environment": [],
-      "limitations": [
-        "Browser audio may require a user gesture; supported playback depends on MIDI compatibility and available instruments."
-      ],
-      "related_features": ["games-worlds"],
-      "sources": [
-        {
-          "repository": "ui",
-          "path": "src/pages/Games.jsx"
-        },
-        {
-          "repository": "ui",
-          "path": "src/pages/games/GamesMusic.jsx"
         },
         {
           "repository": "ui",
@@ -2423,6 +2383,90 @@
         {
           "repository": "ui",
           "path": "src/pages/games/flight/README.md"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/README.md"
+        }
+      ]
+    },
+    {
+      "id": "games-midi",
+      "area": "games",
+      "section": "games_midi",
+      "component": "src/pages/games/GamesMidi.jsx",
+      "label": {
+        "key": "games/midi",
+        "text": "MIDI",
+        "source": "src/text/GamesText.jsx"
+      },
+      "title": {
+        "key": "games/midi_title",
+        "text": "all midi",
+        "source": "src/text/GamesText.jsx"
+      },
+      "settings": [],
+      "availability": "implemented",
+      "purpose": "Import MIDI files into the shared asset catalog, play them with sampled instruments and a track view, and change instruments in each record's working copy.",
+      "inputs": [
+        "Local MIDI files (import midi)",
+        "Play, pause and restart; zoom, fit to view, reset mix and follow playhead",
+        "Instrument choices per track, with undo and redo"
+      ],
+      "access": "service-api",
+      "environment": [],
+      "limitations": [
+        "Browser audio may require a user gesture; supported playback depends on MIDI compatibility and available instruments.",
+        "Edits change only the working copy; the imported source file is kept unchanged."
+      ],
+      "related_features": ["games-inventory"],
+      "sources": [
+        {
+          "repository": "ui",
+          "path": "src/pages/Games.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesMidi.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/README.md"
+        }
+      ]
+    },
+    {
+      "id": "games-media",
+      "area": "games",
+      "section": "games_media",
+      "component": "src/pages/games/GamesMedia.jsx",
+      "label": {
+        "key": "games/media",
+        "text": "media",
+        "source": "src/text/GamesText.jsx"
+      },
+      "title": {
+        "key": "games/media_title",
+        "text": "all media",
+        "source": "src/text/GamesText.jsx"
+      },
+      "settings": [],
+      "availability": "implemented",
+      "purpose": "Browse images and videos in the shared asset catalog, organized in folders; a media folder can feed game play (the TV plays the tv screens folder).",
+      "inputs": [
+        "Folder tree and details panel",
+        "Name, folder and attribution edits"
+      ],
+      "access": "service-api",
+      "environment": [],
+      "limitations": [
+        "Media are added through the asset server's catalog; the page has no media import yet."
+      ],
+      "related_features": ["games-inventory", "games-play"],
+      "sources": [
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesMedia.jsx"
         },
         {
           "repository": "ui",

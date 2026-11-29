@@ -10,7 +10,6 @@ import {
   GAMES_OVERVIEW,
   GAMES_WORDNET,
   GAMES_WORLDS,
-  GAMES_MUSIC,
   GAMES_PLAY,
   GAMES_INVENTORY,
   GAMES_COMPOSITES,
@@ -32,7 +31,6 @@ import {
 
 import GamesWordnet from "./games/GamesWordnet.jsx";
 import GamesWorlds from "./games/GamesWorlds.jsx";
-import GamesMusic from "./games/GamesMusic.jsx";
 import GamesPlay from "./games/GamesPlay.jsx";
 import GamesIngredients from "./games/GamesIngredients.jsx";
 import GamesComposites from "./games/GamesComposites.jsx";
@@ -40,7 +38,6 @@ import GamesEnvironments from "./games/GamesEnvironments.jsx";
 import GamesMedia from "./games/GamesMedia.jsx";
 import GamesMidi from "./games/GamesMidi.jsx";
 import {
-  KEY_GAMES_MUSIC,
   KEY_GAMES_PLAY,
   KEY_GAMES_INVENTORY,
   KEY_GAMES_MODELS,
@@ -63,11 +60,6 @@ const SIDEBAR_LIST = [
     title_key: KEY_GAMES_WORLDS,
     section_code: GAMES_WORLDS,
     right_pane: <GamesWorlds />,
-  },
-  {
-    title_key: KEY_GAMES_MUSIC,
-    section_code: GAMES_MUSIC,
-    right_pane: <GamesMusic />,
   },
   {
     title_key: KEY_GAMES_PLAY,
@@ -135,7 +127,11 @@ export class Games extends Component {
       : this.props.world_card
         ? GAMES_WORLDS
         : AppSettings.get(KEY_GAMES_SECTION);
-    this.setState({ section_code });
+    // A remembered section that no longer exists opens the overview.
+    const known = SIDEBAR_LIST.some(
+      (item) => item.section_code === section_code,
+    );
+    this.setState({ section_code: known ? section_code : GAMES_OVERVIEW });
   }
 
   componentDidUpdate(previous) {
@@ -176,7 +172,6 @@ export class Games extends Component {
       <styles.PaneWrapper
         style={
           [
-            GAMES_MUSIC,
             GAMES_PLAY,
             GAMES_INVENTORY,
             GAMES_COMPOSITES,

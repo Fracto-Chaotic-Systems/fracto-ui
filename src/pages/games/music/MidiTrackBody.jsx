@@ -40,7 +40,6 @@ function MidiTrackBody({
   instruments,
   set_instrument,
   set_mix,
-  fill = false,
 }) {
   const layout = useMemo(() => track_row_layout(rows), [rows]);
   const visible = visible_track_layout(
@@ -55,7 +54,6 @@ function MidiTrackBody({
   const x = position * geometry.scale - viewport.left;
   return (
     <TrackViewport
-      $fill={fill}
       ref={viewport_ref}
       onScroll={on_scroll}
       role="region"

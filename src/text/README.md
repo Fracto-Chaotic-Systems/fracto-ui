@@ -43,7 +43,7 @@ and can do column labels.
   surveys pages.
 - `DataText.jsx` contains Data navigation, query and database labels, and
   MySQL/AWS settings and status text.
-- `GamesText.jsx` contains Worlds and WordNet labels and messages, plus the `music` sidebar label, `All Music` title and `MUSIC_TEXT` labels for
+- `GamesText.jsx` contains Worlds and WordNet labels and messages, plus the MIDI and media catalog labels and `MUSIC_TEXT` labels (the MIDI player) for
   controls, status, errors, file warnings and track timeline/zoom/selection labels, follow-playhead controls, held/sustained
   legends, event-lane text and mixer control/reset labels. Diagnostic engine messages are
   mapped to catalog text before display.

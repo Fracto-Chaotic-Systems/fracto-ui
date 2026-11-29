@@ -330,19 +330,19 @@ category: the same tree, folders, catalog panel and naming, with
 `InventoryMediaPreview.jsx` (image, video or audio element and measured facts) in
 place of the 3D preview and its controls, chosen by the SDK's category kind.
 **MIDI** (`GamesMidi.jsx`, title **all midi**) is first in the group. Its preview is
-`InventoryMidiPreview.jsx`: the All Music player (`music/MidiPlayerPanel.jsx`, shared with
-All Music) loaded with the selected record's file. Everything informational is on a
+`InventoryMidiPreview.jsx`: the MIDI player (`music/MidiPlayerPanel.jsx`) loaded with the
+selected record's file. Everything informational is on a
 fourth details tab, **metadata** (`InventoryMidiNotes`; materials use the same tab for
 their construction metadata), leaving the right panel to naming, folders, the transport (play/resume, pause and restart icon buttons
-with tooltips, and the time and length, below the "in:" line; `MidiTransport`),
+with tooltips, and the time and length, below the "in:" line; `MidiTransport`, whose enabled states, Play/Resume label and time come from `MidiTransportState.js`),
 the file's original name (bold, with a
 download link for the working copy, plus an "original" link to the unchanged imported
-file once the working copy differs; `InventoryMidiFile`), **undo** and **redo** for the edit session (`MidiEditSession`; instrument choices made in the
+file once the working copy differs; `InventoryMidiFile`), **undo** and **redo** for the edit session (`MidiEditControls` over `MidiEditSession.js`, which owns the stacks, the debounced auto-save and error handling; a failed save is not retried until the choice changes or the record reloads; instrument choices made in the
 player are saved automatically to the record's working copy as the file's channel programs;
 undo and redo write back the exact earlier content; the stacks last until another record
 is selected; `InventoryMidiEditApi.js`) and the track controls (zoom, fit to view,
 reset mix, follow playhead), which the track viewer renders there through a portal
-(`controls_host`); All Music keeps them above its tracks. It starts
+(`controls_host`). The metadata tab starts
 with **Facts** (title, length, tracks, notes, tempo, time signature, instruments,
 percussion), the conductor or empty tracks (tracks without notes, reported by the
 player; the track viewer there no longer lists them), then **Findings**: the parser's findings stored with the record (for example ignored trailing bytes) and
@@ -800,12 +800,11 @@ See [controllers/README.md](controllers/README.md).
   unsupported browsers and rejected requests show localized status text. The
   fullscreenchange listener is removed when the settings component unmounts.
 
-- GamesMusic.jsx renders **All Music** with Open MIDI, Play, Stop, filename,
-  playback position, status, errors, file warnings, and a zoomable track/channel
-  viewer with aligned labels, audio-clock playhead/highlighting, event lanes, and live mute/solo/volume/pan
-  controls for the selected route. FluidR3 GM is fixed in the player hook; there
-  is no library selector or refresh button. The music/ modules own
-  MIDI parsing, audio scheduling and lifecycle cleanup.
+- The **All Music** page (GamesMusic.jsx) was removed on 2026-11-28; the MIDI page
+  (GamesMidi.jsx, above) replaces it. Its zoomable track/channel viewer, audio-clock
+  playhead, event lanes and live mute/solo/volume/pan controls now play there.
+  FluidR3 GM is fixed in the player hook. The music/ modules own MIDI parsing,
+  audio scheduling and lifecycle cleanup.
 
 - GamesWorlds.jsx coordinates the **all worlds** mapping table and searchable
   right-hand contender tray. It uses the existing StudyUtils pattern blocks

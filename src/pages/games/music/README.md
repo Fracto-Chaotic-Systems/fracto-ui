@@ -45,9 +45,9 @@ See `test/midi_browser/README.md` (from the UI root)
 for the repeatable full-duration native browser test. The MIDI input remains
 outside Git; reports identify it by SHA-256.
 
-## Fixed All Music library: FluidR3 GM
+## Fixed player library: FluidR3 GM
 
-`useMidiPlayer.js` fixes All Music to `SOUND_LIBRARY_ID = "fluidr3-gm"`
+`useMidiPlayer.js` fixes the player to `SOUND_LIBRARY_ID = "fluidr3-gm"`
 for both its initial registry and every discovered catalog, independent of the
 catalog default. The Sound library selector, Refresh libraries button and
 library-switching help are no longer rendered. Catalog discovery runs on mount;
@@ -195,7 +195,7 @@ sample produce `sample_shorter_than_note` warnings and decay naturally at the
 sample end. End times exclude the extra release tail. Sample licensing and
 coverage verification remain documented in ../MIDI_VERIFICATION.md.
 
-## All Music page integration
+## Track listing
 
 The track listing begins with its toolbar; the visible Tracks heading and
 track/channel count summary are omitted. The section retains its accessible name.
@@ -263,31 +263,12 @@ There is no selected-track details text or mixer panel below the listing.
 The older `MidiTrackMixer.jsx` and
 `MidiInstrumentAssignment.jsx` component is retained but is no longer rendered.
 
-`../GamesMusic.jsx` renders Open MIDI, Play and Stop with filename, elapsed /
-total time, live status, errors and warnings. `MusicStyles.jsx` owns its local
-layout. The filename (or no-file placeholder) shares the transport button row,
-with long names wrapping within the remaining space. The transport buttons
-appear without an introductory help paragraph.
-Embedded markers, text, copyright notices and cue points are shown as plain text
-below the transport row, aligned under Open MIDI, as a single line separated by
-middle dots that wraps to the available width. The first visible entry is bold;
-the remaining entries are italic. Blank entries are hidden;
-files without these events show no metadata block. The parsed song retains each
-entry's type, track, tick and time in `text_events`; names are not interpreted as
-performer or creator credits. File replacement clears the previous file's text.
+The MIDI catalog page (`../InventoryMidiPreview.jsx`) loads the selected record's
+working copy into the player. Its transport, file name, embedded text and findings
+are in the page's right panel and metadata tab rather than above the tracks.
 Text is registered in GamesText.jsx under MUSIC_TEXT; internal engine
 errors are mapped to those strings rather than exposing raw exception text.
-Open supports local .mid/.midi files; selecting the same file again works.
-After a successful import, `MidiRecentFile.js` stores just the latest filename
-and MIDI bytes in this browser origin's IndexedDB (bounded by the 8 MiB import
-limit). Opening All Music again, including after refresh, restores that local
-copy without starting playback. It does not reread the original disk path or
-upload the file. Browser storage may be unavailable or cleared; in that case
-the page opens normally without a saved file. Failed imports do not replace the
-last successfully opened file. A new file selection or Stop cancels a pending
-restore, and StrictMode/unmount cleanup prevents stale restores.
-Play is enabled after parsing and disabled while reading/loading/playing.
-Stop also cancels an in-progress file read or sample load; replay starts at zero.
+Stop (and restart) also cancels an in-progress file read or sample load.
 
 `useMidiPlayer.js` exposes the immutable parsed `song` separately from its small
 transport snapshot, owns one controller per mounted panel, updates status from
@@ -367,7 +348,7 @@ each sounding `(track, channel)` route below the existing transport. Labels
 show track names (or numbered fallbacks), one-based channels and note counts.
 Selecting a label exposes pitch range, file program numbers and instrument
 metadata; it does not seek, edit or alter playback. Conductor/empty tracks are
-listed separately. All visible labels are in the MUSIC_TEXT catalog.
+listed on the MIDI page's metadata tab. All visible labels are in the MUSIC_TEXT catalog.
 
 `MidiTrackStyles.jsx` keeps a single scroll viewport with sticky labels and a
 sticky ruler. Every row has a 72px height, and the label/canvas cells share one
@@ -670,17 +651,16 @@ Percussion step 7: [release/install/rollback](PERCUSSION_RELEASE.md), coordinate
 
 ## Shared player panel (2026-11-28)
 
-`MidiPlayerPanel.jsx` renders the player's controls, status, embedded text, progress,
-warnings and track viewer for a `useMidiPlayer` instance. All Music adds its Open MIDI
-button; the MIDI catalog page (`InventoryMidiPreview.jsx`) opens catalog records.
-The MIDI page turns off the panel's embedded-text line and warning list (`show_text`,
-`show_warnings`), which it shows on its metadata tab, and passes `track_controls_host` so
-`MidiTrackViewer` renders its zoom, fit, reset mix and follow controls into the right
-panel (stacked, `TrackPanelControls`) instead of above the tracks. With `status_line="progress"` its
-status line appears only while reading, loading or buffering (with sample progress), not
-for idle, ready, playing or stopped.
-`useMidiPlayer({ restore_recent: false })` skips All Music's browser-local last-file
-restore.
+`MidiPlayerPanel.jsx` renders the player's status, errors and track viewer for a
+`useMidiPlayer` instance on the MIDI catalog page (`InventoryMidiPreview.jsx`). Its
+status line appears only while reading, loading or buffering (with sample progress).
+`track_controls_host` lets `MidiTrackViewer` render its zoom, fit, reset mix and follow
+controls into the page's right panel (stacked, `TrackPanelControls`); without a host
+they sit above the tracks (the browser harness uses that).
+
+The All Music page (`GamesMusic.jsx`), its browser-local last-file restore
+(`MidiRecentFile.js`) and the panel options that kept it working alongside the MIDI page
+were removed on 2026-11-28; the MIDI page replaces it.
 
 ## Pause and restart (2026-11-28)
 
@@ -689,10 +669,8 @@ clock and sounding notes; `resume()` continues from the same instant, also after
 pause during buffering. `MidiPlaybackController` adds `pause()`, `resume()` (Play while
 paused resumes) and `restart()` (stop, then play from the beginning); its status gains
 `paused`. `useMidiPlayer` exposes `pause` and `restart`. The MIDI page uses them in its
-right-panel transport; `MidiPlayerPanel` hides its Play/Stop row and time there
-(`show_transport`, `show_progress`). All Music keeps Play and Stop.
+right-panel transport, with the time and length beside it.
 
-On the MIDI page the track interface is the whole upper-middle area: `fill_tracks` /
-`fill` make `TrackSection` and `TrackViewport` take the container's full height (instead
-of the 26rem cap) and scroll inside it, and the page's frame has no border or padding of
+On the MIDI page the track interface is the whole upper-middle area: `TrackSection` and
+`TrackViewport` take the container's full height and scroll inside it, and the page's frame has no border or padding of
 its own while keeping its size when there are few tracks.

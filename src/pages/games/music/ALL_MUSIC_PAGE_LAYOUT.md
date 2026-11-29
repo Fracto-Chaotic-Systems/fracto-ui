@@ -1,5 +1,8 @@
 # Layout of the All Music Page
 
+_The All Music page was removed on 2026-11-28. Its player now runs on the MIDI
+catalog page (`../GamesMidi.jsx`); this document is kept as the original design record._
+
 This document describes the design and operation of the "All Music" page, which is used to play and edit midi files for game development.
 
 ## Requirements

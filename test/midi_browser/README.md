@@ -67,7 +67,9 @@ Dated reports live in ../midi_reports/. Earlier failures below are historical.
 
 Run from fracto-ui: `node test/midi_browser/serve.mjs ABSOLUTE_OUTPUT_DIRECTORY`.
 Open http://127.0.0.1:43191 and press Run playback verification. This builds the
-actual All Music page under React StrictMode, uses its real controls, downloads
+harness player page (`PlayerPage.jsx`: the product `useMidiPlayer` hook and
+`MidiPlayerPanel`, with its own Open MIDI, Play and Stop and full status line; it
+replaced the All Music page, removed on 2026-11-28) under React StrictMode, downloads
 GrandB piano samples and plays them through the browser's default output.
 It also captures the same master output in a test-only AudioWorklet branch,
 without a microphone or system-audio permissions. Keep system volume comfortable.

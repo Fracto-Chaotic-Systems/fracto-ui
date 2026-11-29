@@ -35,7 +35,6 @@ export const KEY_GAMES_WORLD_MAPPING = `${GAMES_FOLDER}/world_mapping`;
 
 export const GAMES_OVERVIEW = "games_overview";
 export const GAMES_WORLDS = "games_worlds";
-export const GAMES_MUSIC = "games_music";
 export const GAMES_PLAY = "games_play";
 export const GAMES_INVENTORY = "games_inventory";
 export const GAMES_COMPOSITES = "games_composites";

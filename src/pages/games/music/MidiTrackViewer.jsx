@@ -39,10 +39,6 @@ function MidiTrackViewer({
   // Optional element (the MIDI page's right panel) that hosts the zoom, fit,
   // reset mix and follow controls; without it they sit above the tracks.
   controls_host = null,
-  // The MIDI page lists conductor/empty tracks on its metadata tab instead.
-  show_conductor_tracks = true,
-  // Fill the container's height (MIDI page) instead of the 26rem cap.
-  fill = false,
 }) {
   const model = useMemo(() => build_midi_display_model(song), [song]);
   const rows = useMemo(
@@ -137,10 +133,9 @@ function MidiTrackViewer({
     </Controls>
   );
   return (
-    <TrackSection $fill={fill} aria-label={text("tracks")}>
+    <TrackSection aria-label={text("tracks")}>
       {controls_host ? createPortal(controls, controls_host) : controls}
       <MidiTrackBody
-        fill={fill}
         viewport_ref={viewport_ref}
         viewport={viewport}
         geometry={geometry}
@@ -158,20 +153,6 @@ function MidiTrackViewer({
         set_instrument={set_instrument}
         set_mix={set_mix}
       />
-      {show_conductor_tracks && model.conductor_tracks.length > 0 && (
-        <details>
-          <summary>
-            {text("conductor_tracks", { count: model.conductor_tracks.length })}
-          </summary>
-          <ul>
-            {model.conductor_tracks.map((track) => (
-              <li key={track.id}>
-                {track.name || text("track_name", { number: track.index + 1 })}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </TrackSection>
   );
 }

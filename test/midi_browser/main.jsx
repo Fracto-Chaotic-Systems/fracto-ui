@@ -8,7 +8,7 @@ import { verify_asset_engine } from "./AssetEngineChecks.js";
 import { resource_counts } from "./ResourceChecks.js";
 import React, { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import GamesMusic from "../../src/pages/games/GamesMusic.jsx";
+import PlayerPage from "./PlayerPage.jsx";
 import AppText from "../../src/AppText.jsx";
 import { APP_GAMES_TEXT } from "../../src/text/GamesText.jsx";
 import { events_from_midi } from "@fracto/sdk/music/MidiEvents.js";
@@ -462,7 +462,7 @@ function Harness() {
         </button>
       </nav>
       <p id="standard-summary" role="status" />
-      <div id="page">{show ? <GamesMusic /> : <p>Another page</p>}</div>
+      <div id="page">{show ? <PlayerPage /> : <p>Another page</p>}</div>
       <ImportProbe />
       <pre id="report">Not run</pre>
     </>
