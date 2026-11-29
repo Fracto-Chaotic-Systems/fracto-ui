@@ -50,6 +50,11 @@ export class FakeContext {
     this.resume_count++;
     this.state = "running";
   }
+  suspend_count = 0;
+  async suspend() {
+    this.suspend_count++;
+    this.state = "suspended";
+  }
   async close() {
     this.close_count++;
     this.state = "closed";

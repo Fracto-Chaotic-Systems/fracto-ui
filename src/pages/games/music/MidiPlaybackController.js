@@ -128,8 +128,10 @@ export default class MidiPlaybackController {
     this.notify("idle");
   }
 
-  // Call from a Play gesture. Repeated Play never starts a second scheduler.
+  // Call from a Play gesture. Repeated Play never starts a second scheduler;
+  // Play while paused resumes.
   async play() {
+    if (this.status === "paused") return this.resume();
     if (this.disposed || this.request || this.scheduler) return false;
     if (!this.song) {
       this.notify(
@@ -202,7 +204,10 @@ export default class MidiPlaybackController {
         song,
         sample_session: session,
         on_buffering: (buffering) => {
-          if (!stale()) this.notify(buffering ? "buffering" : "playing");
+          if (!stale())
+            this.notify(
+              buffering ? "buffering" : scheduler.paused ? "paused" : "playing",
+            );
         },
         set_interval: this.set_interval,
         clear_interval: this.clear_interval,
@@ -234,6 +239,36 @@ export default class MidiPlaybackController {
     } finally {
       if (this.request === request) this.request = null;
     }
+  }
+
+  // Pause keeps the position and any sounding notes; resume continues there.
+  async pause() {
+    if (
+      this.disposed ||
+      !this.scheduler ||
+      !["playing", "buffering"].includes(this.status)
+    )
+      return false;
+    const scheduler = this.scheduler;
+    this.notify("paused");
+    await scheduler.pause();
+    return true;
+  }
+
+  async resume() {
+    if (this.disposed || !this.scheduler || this.status !== "paused")
+      return false;
+    const scheduler = this.scheduler;
+    this.notify(scheduler.buffering ? "buffering" : "playing");
+    await scheduler.resume();
+    return true;
+  }
+
+  // Back to the beginning and play.
+  async restart() {
+    if (this.disposed || !this.song) return false;
+    this.stop();
+    return this.play();
   }
 
   stop({ cancel_catalog = true } = {}) {

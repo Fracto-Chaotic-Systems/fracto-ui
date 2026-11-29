@@ -41,6 +41,7 @@ export const GAMES_INVENTORY = "games_inventory";
 export const GAMES_COMPOSITES = "games_composites";
 export const GAMES_ENVIRONMENTS = "games_environments";
 export const GAMES_MEDIA = "games_media";
+export const GAMES_MIDI = "games_midi";
 export const GAMES_WORDNET = "games_wordnet";
 export const GAMES_SETTINGS = "games_settings";
 export const GAMES_STATUS = "games_status";
@@ -50,7 +51,7 @@ export const APP_GAMES_SETTINGS = {
     data_type: TYPE_OBJECT,
     default_value: INVENTORY_TREE_STATE_DEFAULT,
     description:
-      "closed folders of each catalog tree (media, materials, components, areas)",
+      "closed folders of each catalog tree (MIDI, media, materials, components, areas)",
     persist: true,
     max_persist_length: 65536,
   },

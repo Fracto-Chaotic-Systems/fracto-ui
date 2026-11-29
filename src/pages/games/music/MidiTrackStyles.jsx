@@ -1,4 +1,4 @@
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import {
   TRACK_LABEL_WIDTH,
   TRACK_ROW_HEIGHT,
@@ -11,6 +11,16 @@ const vertical_groove =
 export const TrackSection = styled.section`
   margin-top: 1.5rem;
   min-width: 0;
+  /* $fill: the section fills its container (the MIDI page's upper-middle area). */
+  ${(props) =>
+    props.$fill &&
+    css`
+      margin-top: 0;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    `}
 `;
 export const TrackToolbar = styled.div`
   display: flex;
@@ -27,6 +37,14 @@ export const TrackToolbar = styled.div`
     width: 9rem;
   }
 `;
+/** The same track controls stacked in a side panel (MIDI catalog page). */
+export const TrackPanelControls = styled(TrackToolbar)`
+  flex-direction: column;
+  align-items: stretch;
+  input[type="range"] {
+    width: 100%;
+  }
+`;
 export const TrackViewport = styled.div`
   position: relative;
   overflow: auto;
@@ -35,6 +53,18 @@ export const TrackViewport = styled.div`
   border: 1px solid #aab1b8;
   background: #fff;
   isolation: isolate;
+  /* $fill: take all remaining height, even with only a few tracks. */
+  ${(props) =>
+    props.$fill &&
+    css`
+      flex: 1;
+      max-height: none;
+      min-height: 0;
+      /* Space below the last track is unused: a darker grey. */
+      background: #c4cad0;
+      /* The same slightly rounded corners as the other preview areas. */
+      border-radius: 6px;
+    `}
   &:focus-visible {
     outline: 2px solid #345d8c;
     outline-offset: 2px;
@@ -43,6 +73,8 @@ export const TrackViewport = styled.div`
 export const TrackContent = styled.div`
   position: relative;
   min-height: ${TRACK_RULER_HEIGHT}px;
+  /* The tracks themselves stay white; any space below them shows the viewport. */
+  background: #fff;
 `;
 export const TrackRuler = styled.div`
   position: sticky;

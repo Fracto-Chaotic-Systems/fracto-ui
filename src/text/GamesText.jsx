@@ -352,6 +352,8 @@ export const KEY_GAMES_INVENTORY_TITLE = `${GAMES_FOLDER}/inventory_title`;
 export const KEY_GAMES_MODELS = `${GAMES_FOLDER}/models`;
 export const KEY_GAMES_COMPOSITES = `${GAMES_FOLDER}/composites`;
 export const KEY_GAMES_COMPOSITES_TITLE = `${GAMES_FOLDER}/composites_title`;
+export const KEY_GAMES_MIDI = `${GAMES_FOLDER}/midi`;
+export const KEY_GAMES_MIDI_TITLE = `${GAMES_FOLDER}/midi_title`;
 export const KEY_GAMES_MEDIA = `${GAMES_FOLDER}/media`;
 export const KEY_GAMES_MEDIA_TITLE = `${GAMES_FOLDER}/media_title`;
 export const KEY_GAMES_ENVIRONMENTS = `${GAMES_FOLDER}/environments`;
@@ -359,6 +361,7 @@ export const KEY_GAMES_ENVIRONMENTS_TITLE = `${GAMES_FOLDER}/environments_title`
 export const INVENTORY_CATALOG_TEXT = Object.fromEntries(
   [
     "root_media",
+    "root_midi",
     "root_material",
     "root_component",
     "root_area",
@@ -476,6 +479,51 @@ export const INVENTORY_TEXT = Object.fromEntries(
     "media_silent",
     "media_add_help",
     "media_note",
+    "midi_error",
+    "midi_view",
+    "midi_tracks",
+    "midi_channels",
+    "midi_notes",
+    "midi_programs",
+    "midi_percussion",
+    "midi_facts",
+    "midi_file_label",
+    "midi_download",
+    "midi_download_original",
+    "midi_original",
+    "midi_edit_failed",
+    "midi_edit_conflict",
+    "midi_channel_conflict",
+    "midi_play",
+    "midi_resume",
+    "midi_pause",
+    "midi_restart",
+    "midi_time",
+    "midi_undo",
+    "midi_redo",
+    "midi_note",
+    "midi_import",
+    "midi_import_input",
+    "midi_importing",
+    "midi_imported",
+    "midi_duplicate",
+    "invalid_midi",
+    "invalid_midi_name",
+    "import_too_large",
+    "import_busy",
+    "midi_import_failed",
+    "midi_text_empty",
+    "midi_text_help",
+    "midi_text_track",
+    "midi_text_copyright",
+    "midi_text_text",
+    "midi_text_marker",
+    "midi_text_cue",
+    "midi_text_track_name",
+    "midi_text_instrument_name",
+    "midi_findings",
+    "midi_findings_playback",
+    "midi_text_heading",
   ].map((key) => [key, `${GAMES_FOLDER}/inventory_${key}`]),
 );
 export const PARCHMENT_PLATE_TEXT = Object.fromEntries(
@@ -1187,26 +1235,38 @@ export const APP_GAMES_TEXT = {
   [COMPONENT_STAGE_TEXT.save]: "save component",
   [COMPONENT_STAGE_TEXT.tab_published]: "published",
   [COMPONENT_STAGE_TEXT.published_loading]: "Loading the release history…",
-  [COMPONENT_STAGE_TEXT.published_empty]: "Not published yet. Use publish to game to make this saved revision the game's release.",
+  [COMPONENT_STAGE_TEXT.published_empty]:
+    "Not published yet. Use publish to game to make this saved revision the game's release.",
   [COMPONENT_STAGE_TEXT.published_revision]: "revision {revision}",
   [COMPONENT_STAGE_TEXT.published_in_game]: "in the game",
   [COMPONENT_STAGE_TEXT.published_variants]: "Variants carried forward:",
   [COMPONENT_STAGE_TEXT.publish]: "publish to game",
-  [COMPONENT_STAGE_TEXT.publish_help]: "Make this saved revision the game's release. You describe the decision before it is published.",
-  [COMPONENT_STAGE_TEXT.publish_save_first]: "Save the component before publishing it.",
-  [COMPONENT_STAGE_TEXT.publish_up_to_date]: "The game already plays this saved revision.",
+  [COMPONENT_STAGE_TEXT.publish_help]:
+    "Make this saved revision the game's release. You describe the decision before it is published.",
+  [COMPONENT_STAGE_TEXT.publish_save_first]:
+    "Save the component before publishing it.",
+  [COMPONENT_STAGE_TEXT.publish_up_to_date]:
+    "The game already plays this saved revision.",
   [COMPONENT_STAGE_TEXT.publish_current]: "Game plays revision {revision}.",
   [COMPONENT_STAGE_TEXT.publish_message]: "Describe this publish",
-  [COMPONENT_STAGE_TEXT.publish_placeholder]: "e.g. Darker shadows on the new soil",
+  [COMPONENT_STAGE_TEXT.publish_placeholder]:
+    "e.g. Darker shadows on the new soil",
   [COMPONENT_STAGE_TEXT.publish_confirm]: "confirm publish",
   [COMPONENT_STAGE_TEXT.publish_working]: "Publishing… (about a minute)",
-  [COMPONENT_STAGE_TEXT.publish_done]: "Published revision {revision} to the game. Lab servers using this asset server now play it.",
-  [COMPONENT_STAGE_TEXT.publish_variant]: "Not published: the variant “{name}” no longer applies to this revision. Restore the parts it changes, then publish again.",
-  [COMPONENT_STAGE_TEXT.publish_error]: "Unable to publish. The saved component is unchanged. Retry the operation.",
-  [COMPONENT_STAGE_TEXT.publish_already_published]: "Not published: the game already plays this exact scene.",
-  [COMPONENT_STAGE_TEXT.publish_invalid_publication_message]: "Describe the publish in one line of up to 200 characters.",
-  [COMPONENT_STAGE_TEXT.publish_publication_key_taken]: "Not published: another component already publishes under this name. Rename the component, then publish.",
-  [COMPONENT_STAGE_TEXT.publish_publication_component_changed]: "Not published: the component was saved again while publishing. Publish again.",
+  [COMPONENT_STAGE_TEXT.publish_done]:
+    "Published revision {revision} to the game. Lab servers using this asset server now play it.",
+  [COMPONENT_STAGE_TEXT.publish_variant]:
+    "Not published: the variant “{name}” no longer applies to this revision. Restore the parts it changes, then publish again.",
+  [COMPONENT_STAGE_TEXT.publish_error]:
+    "Unable to publish. The saved component is unchanged. Retry the operation.",
+  [COMPONENT_STAGE_TEXT.publish_already_published]:
+    "Not published: the game already plays this exact scene.",
+  [COMPONENT_STAGE_TEXT.publish_invalid_publication_message]:
+    "Describe the publish in one line of up to 200 characters.",
+  [COMPONENT_STAGE_TEXT.publish_publication_key_taken]:
+    "Not published: another component already publishes under this name. Rename the component, then publish.",
+  [COMPONENT_STAGE_TEXT.publish_publication_component_changed]:
+    "Not published: the component was saved again while publishing. Publish again.",
   [COMPONENT_STAGE_TEXT.undo]: "undo",
   [COMPONENT_STAGE_TEXT.redo]: "redo",
   [COMPONENT_STAGE_TEXT.reload]: "reload saved component",
@@ -1368,6 +1428,7 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_CATALOG_TEXT.folder_path]: "Folder path",
   [INVENTORY_CATALOG_TEXT.folder_root]: "Category root",
   [INVENTORY_CATALOG_TEXT.root_media]: "media root",
+  [INVENTORY_CATALOG_TEXT.root_midi]: "midi root",
   [INVENTORY_CATALOG_TEXT.root_material]: "materials root",
   [INVENTORY_CATALOG_TEXT.root_component]: "components root",
   [INVENTORY_CATALOG_TEXT.root_area]: "areas root",
@@ -1386,6 +1447,8 @@ export const APP_GAMES_TEXT = {
   [KEY_GAMES_INVENTORY_TITLE]: "all materials",
   [KEY_GAMES_COMPOSITES]: "components",
   [KEY_GAMES_COMPOSITES_TITLE]: "all components",
+  [KEY_GAMES_MIDI]: "MIDI",
+  [KEY_GAMES_MIDI_TITLE]: "all midi",
   [KEY_GAMES_MEDIA]: "media",
   [KEY_GAMES_MEDIA_TITLE]: "all media",
   [KEY_GAMES_ENVIRONMENTS]: "areas",
@@ -1405,16 +1468,75 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_TEXT.help]:
     "Drag to orbit · scroll or pinch to zoom · right-drag to pan. Focus the preview and use arrow keys to pan.",
   [INVENTORY_TEXT.loading]: "Loading grass patch…",
+  [INVENTORY_TEXT.midi_error]:
+    "The MIDI file could not be opened. Retry, or check that the file is in the catalog record.",
+  [INVENTORY_TEXT.midi_view]: "MIDI player for {name}",
+  [INVENTORY_TEXT.midi_tracks]: "{count} tracks",
+  [INVENTORY_TEXT.midi_channels]: "{count} channels",
+  [INVENTORY_TEXT.midi_notes]: "{count} notes",
+  [INVENTORY_TEXT.midi_programs]: "{count} instruments",
+  [INVENTORY_TEXT.midi_percussion]: "percussion",
+  [INVENTORY_TEXT.midi_facts]: "Facts",
+  [INVENTORY_TEXT.midi_file_label]: "File:",
+  [INVENTORY_TEXT.midi_download]: "Download {name}",
+  [INVENTORY_TEXT.midi_play]: "Play",
+  [INVENTORY_TEXT.midi_resume]: "Resume",
+  [INVENTORY_TEXT.midi_pause]: "Pause",
+  [INVENTORY_TEXT.midi_restart]: "Restart from the beginning",
+  [INVENTORY_TEXT.midi_time]: "Time and length",
+  [INVENTORY_TEXT.midi_undo]: "undo",
+  [INVENTORY_TEXT.midi_redo]: "redo",
+  [INVENTORY_TEXT.midi_download_original]:
+    "Download the imported file, unchanged",
+  [INVENTORY_TEXT.midi_original]: "original",
+  [INVENTORY_TEXT.midi_edit_failed]:
+    "The working copy could not be changed. Retry the operation.",
+  [INVENTORY_TEXT.midi_edit_conflict]:
+    "The record changed elsewhere; it has been reloaded. Try again.",
+  [INVENTORY_TEXT.midi_channel_conflict]:
+    "Tracks on channel {channels} have different instruments; MIDI sets one instrument per channel. Choose the same one.",
+  [INVENTORY_TEXT.midi_note]:
+    "MIDI records share the catalog's folders, provenance and history with the other asset types. Playback and mixer changes never change the files.",
+  [INVENTORY_TEXT.midi_import]: "import midi",
+  [INVENTORY_TEXT.midi_import_input]: "MIDI files to import",
+  [INVENTORY_TEXT.midi_importing]: "Importing {index} of {total}: {name}…",
+  [INVENTORY_TEXT.midi_imported]: "Imported {name} as {id}.",
+  [INVENTORY_TEXT.midi_duplicate]: "{name} is already catalogued as {id}.",
+  [INVENTORY_TEXT.invalid_midi]: "Not a readable MIDI file.",
+  [INVENTORY_TEXT.invalid_midi_name]:
+    "The file name must end in .mid or .midi.",
+  [INVENTORY_TEXT.import_too_large]:
+    "The file is larger than the 8 MiB MIDI limit.",
+  [INVENTORY_TEXT.import_busy]: "Another import is running; try again shortly.",
+  [INVENTORY_TEXT.midi_import_failed]:
+    "The import failed. Retry the operation.",
+  [INVENTORY_TEXT.midi_text_empty]: "No text was found in this MIDI file.",
+  [INVENTORY_TEXT.midi_text_help]:
+    "Text stored in the file. Copyright notices, names and comments can help fill in the attribution.",
+  [INVENTORY_TEXT.midi_text_track]: "track {track}",
+  [INVENTORY_TEXT.midi_text_copyright]: "Copyright",
+  [INVENTORY_TEXT.midi_text_text]: "Text",
+  [INVENTORY_TEXT.midi_text_marker]: "Marker",
+  [INVENTORY_TEXT.midi_text_cue]: "Cue point",
+  [INVENTORY_TEXT.midi_text_track_name]: "Track name",
+  [INVENTORY_TEXT.midi_text_instrument_name]: "Instrument name",
+  [INVENTORY_TEXT.midi_findings]: "Findings",
+  [INVENTORY_TEXT.midi_findings_playback]:
+    "(playback, with the current instruments)",
+  [INVENTORY_TEXT.midi_text_heading]: "Text in the file",
   [INVENTORY_TEXT.media_loading]: "Loading media…",
-  [INVENTORY_TEXT.media_error]: "The media file could not be shown. Retry, or check that the file is in the catalog record.",
+  [INVENTORY_TEXT.media_error]:
+    "The media file could not be shown. Retry, or check that the file is in the catalog record.",
   [INVENTORY_TEXT.media_view]: "Preview of {name}",
   [INVENTORY_TEXT.media_image]: "Image",
   [INVENTORY_TEXT.media_video]: "Video",
   [INVENTORY_TEXT.media_audio]: "Audio",
   [INVENTORY_TEXT.media_audio_codec]: "sound: {codec}",
   [INVENTORY_TEXT.media_silent]: "silent",
-  [INVENTORY_TEXT.media_add_help]: "Media are catalogued with the asset server's catalogue_media.py, which records each file's source and measurements.",
-  [INVENTORY_TEXT.media_note]: "Media records share the catalog's folders, provenance and history with 3D models. Previews never change the files.",
+  [INVENTORY_TEXT.media_add_help]:
+    "Media are catalogued with the asset server's catalogue_media.py, which records each file's source and measurements.",
+  [INVENTORY_TEXT.media_note]:
+    "Media records share the catalog's folders, provenance and history with 3D models. Previews never change the files.",
   [INVENTORY_TEXT.error]:
     "The 3D preview could not load. Check WebGL support and retry.",
   [INVENTORY_TEXT.retry]: "Retry preview",

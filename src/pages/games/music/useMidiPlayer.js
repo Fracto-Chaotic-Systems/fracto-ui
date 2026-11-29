@@ -27,7 +27,9 @@ const initial = {
   import_error: null,
 };
 
-export default function useMidiPlayer() {
+// `restore_recent` reopens the last file opened on All Music (browser-local);
+// the MIDI catalog page opens catalog records instead.
+export default function useMidiPlayer({ restore_recent = true } = {}) {
   const controller = useRef(null);
   const generation = useRef(0);
   const [state, set_state] = useState(initial);
@@ -104,21 +106,22 @@ export default function useMidiPlayer() {
     controller.current = player;
     void player.refresh_catalog();
     const restore_generation = generation.current;
-    void read_recent_midi().then((file) => {
-      if (
-        active &&
-        file &&
-        generation.current === restore_generation &&
-        controller.current === player
-      )
-        void open_file(file, { remember: false });
-    });
+    if (restore_recent)
+      void read_recent_midi().then((file) => {
+        if (
+          active &&
+          file &&
+          generation.current === restore_generation &&
+          controller.current === player
+        )
+          void open_file(file, { remember: false });
+      });
     return () => {
       active = false;
       controller.current = null;
       void player.dispose();
     };
-  }, [open_file]);
+  }, [open_file, restore_recent]);
   useEffect(() => {
     if (state.snapshot.status !== "playing") return;
     const timer = setInterval(() => {
@@ -162,6 +165,16 @@ export default function useMidiPlayer() {
     stop,
     play: () => {
       void controller.current?.play();
+    },
+    pause: () => {
+      void controller.current?.pause().then(() => {
+        const snapshot = controller.current?.snapshot();
+        if (snapshot) set_state((previous) => ({ ...previous, snapshot }));
+      });
+    },
+    restart: () => {
+      generation.current++;
+      void controller.current?.restart();
     },
   };
 }

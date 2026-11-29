@@ -667,3 +667,32 @@ existing melodic browser playback regression also passes. See
 Percussion step 6 adds [kit assignment controls](KIT_ASSIGNMENT.md) to channel 10 strips, with linked kit inventory, exact coverage gates, effective names, explicit overrides and preserved stop/refresh behavior.
 
 Percussion step 7: [release/install/rollback](PERCUSSION_RELEASE.md), coordinated local tag release/fluidr3-percussion-v1. Final validation includes the rapid-roll choke regression.
+
+## Shared player panel (2026-11-28)
+
+`MidiPlayerPanel.jsx` renders the player's controls, status, embedded text, progress,
+warnings and track viewer for a `useMidiPlayer` instance. All Music adds its Open MIDI
+button; the MIDI catalog page (`InventoryMidiPreview.jsx`) opens catalog records.
+The MIDI page turns off the panel's embedded-text line and warning list (`show_text`,
+`show_warnings`), which it shows on its metadata tab, and passes `track_controls_host` so
+`MidiTrackViewer` renders its zoom, fit, reset mix and follow controls into the right
+panel (stacked, `TrackPanelControls`) instead of above the tracks. With `status_line="progress"` its
+status line appears only while reading, loading or buffering (with sample progress), not
+for idle, ready, playing or stopped.
+`useMidiPlayer({ restore_recent: false })` skips All Music's browser-local last-file
+restore.
+
+## Pause and restart (2026-11-28)
+
+`MidiScheduler.pause()` suspends the AudioContext (as buffering does), freezing the
+clock and sounding notes; `resume()` continues from the same instant, also after a
+pause during buffering. `MidiPlaybackController` adds `pause()`, `resume()` (Play while
+paused resumes) and `restart()` (stop, then play from the beginning); its status gains
+`paused`. `useMidiPlayer` exposes `pause` and `restart`. The MIDI page uses them in its
+right-panel transport; `MidiPlayerPanel` hides its Play/Stop row and time there
+(`show_transport`, `show_progress`). All Music keeps Play and Stop.
+
+On the MIDI page the track interface is the whole upper-middle area: `fill_tracks` /
+`fill` make `TrackSection` and `TrackViewport` take the container's full height (instead
+of the 26rem cap) and scroll inside it, and the page's frame has no border or padding of
+its own while keeping its size when there are few tracks.

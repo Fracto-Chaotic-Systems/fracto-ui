@@ -234,3 +234,34 @@ test("completion/disposal stops requesting frames and cancelled callbacks cannot
   animation.tick(0);
   assert.equal(animation.queued.size, 0);
 });
+
+test("the playhead holds its place while paused or buffering", async () => {
+  const { track_clock_position } =
+    await import("../src/pages/games/music/useMidiTrackClock.js");
+  const frame = { playback_id: 4, position_seconds: 12.5, clock_started: true };
+  assert.deepEqual(track_clock_position("playing", frame, 4, 60), {
+    position: 12.5,
+    running: true,
+  });
+  assert.deepEqual(track_clock_position("paused", frame, 4, 60), {
+    position: 12.5,
+    running: false,
+  });
+  assert.deepEqual(track_clock_position("buffering", frame, 4, 60), {
+    position: 12.5,
+    running: false,
+  });
+  assert.deepEqual(track_clock_position("stopped", frame, 4, 60), {
+    position: 0,
+    running: false,
+  });
+  assert.deepEqual(track_clock_position("completed", frame, 4, 60), {
+    position: 60,
+    running: false,
+  });
+  assert.equal(
+    track_clock_position("paused", frame, 5, 60).position,
+    0,
+    "stale playback",
+  );
+});

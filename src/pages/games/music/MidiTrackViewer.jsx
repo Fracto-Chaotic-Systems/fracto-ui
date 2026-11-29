@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import AppText from "../../../AppText.jsx";
 import { MUSIC_TEXT } from "../../../text/GamesText.jsx";
 import { build_midi_display_model } from "./MidiDisplayModel.js";
@@ -12,7 +13,11 @@ import useTrackViewport from "./useTrackViewport.js";
 import useMidiTrackClock from "./useMidiTrackClock.js";
 import MidiTrackBody from "./MidiTrackBody.jsx";
 import { MusicButton } from "./MusicStyles.jsx";
-import { TrackSection, TrackToolbar } from "./MidiTrackStyles.jsx";
+import {
+  TrackSection,
+  TrackToolbar,
+  TrackPanelControls,
+} from "./MidiTrackStyles.jsx";
 
 const text = (key, values = {}) => {
   let value = AppText.get(MUSIC_TEXT[key]);
@@ -31,6 +36,13 @@ function MidiTrackViewer({
   instruments,
   set_instrument,
   catalog,
+  // Optional element (the MIDI page's right panel) that hosts the zoom, fit,
+  // reset mix and follow controls; without it they sit above the tracks.
+  controls_host = null,
+  // The MIDI page lists conductor/empty tracks on its metadata tab instead.
+  show_conductor_tracks = true,
+  // Fill the container's height (MIDI page) instead of the 26rem cap.
+  fill = false,
 }) {
   const model = useMemo(() => build_midi_display_model(song), [song]);
   const rows = useMemo(
@@ -96,34 +108,39 @@ function MidiTrackViewer({
       min: row.pitch_range.min,
       max: row.pitch_range.max,
     });
+  const Controls = controls_host ? TrackPanelControls : TrackToolbar;
+  const controls = (
+    <Controls>
+      <label>
+        {text("zoom")}
+        <input
+          type="range"
+          aria-label={text("zoom")}
+          min="0"
+          max={MAX_TRACK_ZOOM}
+          step="0.25"
+          value={zoom}
+          disabled={song.duration_seconds <= 0}
+          onChange={(event) => change_zoom(Number(event.target.value))}
+        />
+      </label>
+      <MusicButton onClick={fit}>{text("fit_tracks")}</MusicButton>
+      <MusicButton onClick={reset_mix}>{text("reset_mix")}</MusicButton>
+      <label>
+        <input
+          type="checkbox"
+          checked={follow}
+          onChange={(event) => set_follow(event.target.checked)}
+        />
+        {text("follow_playhead")}
+      </label>
+    </Controls>
+  );
   return (
-    <TrackSection aria-label={text("tracks")}>
-      <TrackToolbar>
-        <label>
-          {text("zoom")}
-          <input
-            type="range"
-            aria-label={text("zoom")}
-            min="0"
-            max={MAX_TRACK_ZOOM}
-            step="0.25"
-            value={zoom}
-            disabled={song.duration_seconds <= 0}
-            onChange={(event) => change_zoom(Number(event.target.value))}
-          />
-        </label>
-        <MusicButton onClick={fit}>{text("fit_tracks")}</MusicButton>
-        <MusicButton onClick={reset_mix}>{text("reset_mix")}</MusicButton>
-        <label>
-          <input
-            type="checkbox"
-            checked={follow}
-            onChange={(event) => set_follow(event.target.checked)}
-          />
-          {text("follow_playhead")}
-        </label>
-      </TrackToolbar>
+    <TrackSection $fill={fill} aria-label={text("tracks")}>
+      {controls_host ? createPortal(controls, controls_host) : controls}
       <MidiTrackBody
+        fill={fill}
         viewport_ref={viewport_ref}
         viewport={viewport}
         geometry={geometry}
@@ -141,7 +158,7 @@ function MidiTrackViewer({
         set_instrument={set_instrument}
         set_mix={set_mix}
       />
-      {model.conductor_tracks.length > 0 && (
+      {show_conductor_tracks && model.conductor_tracks.length > 0 && (
         <details>
           <summary>
             {text("conductor_tracks", { count: model.conductor_tracks.length })}

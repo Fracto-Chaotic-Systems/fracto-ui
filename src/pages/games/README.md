@@ -300,7 +300,7 @@ UI ports use a thin `/api/component-runtime` proxy. Neither path queries an
 authoring registry. Files are immutable and browser-cacheable; the optimized
 release totals about 38 MB, with visible sections and their nearby resources
 loaded first.
-Sidebar order is Overview, separator, worlds, music, play, assets group (media, materials, components, areas), separator, wordnet, Settings, Status.
+Sidebar order is Overview, separator, worlds, music, play, assets group (MIDI, media, materials, components, areas), separator, wordnet, Settings, Status.
 The assets group (text key `KEY_GAMES_MODELS`) uses the same labeled sidebar separator as Study’s bailiwicks group.
 Overview, Settings, and Status intentionally remain blank.
 
@@ -328,7 +328,32 @@ The four dedicated pages are **media**, **materials**, **components** and
 and **all media** titles. `GamesMedia.jsx` shows the shared catalog's media
 category: the same tree, folders, catalog panel and naming, with
 `InventoryMediaPreview.jsx` (image, video or audio element and measured facts) in
-place of the 3D preview and its controls, chosen by the SDK's category kind. `GamesIngredients.jsx`, `GamesComposites.jsx`
+place of the 3D preview and its controls, chosen by the SDK's category kind.
+**MIDI** (`GamesMidi.jsx`, title **all midi**) is first in the group. Its preview is
+`InventoryMidiPreview.jsx`: the All Music player (`music/MidiPlayerPanel.jsx`, shared with
+All Music) loaded with the selected record's file. Everything informational is on a
+fourth details tab, **metadata** (`InventoryMidiNotes`; materials use the same tab for
+their construction metadata), leaving the right panel to naming, folders, the transport (play/resume, pause and restart icon buttons
+with tooltips, and the time and length, below the "in:" line; `MidiTransport`),
+the file's original name (bold, with a
+download link for the working copy, plus an "original" link to the unchanged imported
+file once the working copy differs; `InventoryMidiFile`), **undo** and **redo** for the edit session (`MidiEditSession`; instrument choices made in the
+player are saved automatically to the record's working copy as the file's channel programs;
+undo and redo write back the exact earlier content; the stacks last until another record
+is selected; `InventoryMidiEditApi.js`) and the track controls (zoom, fit to view,
+reset mix, follow playhead), which the track viewer renders there through a portal
+(`controls_host`); All Music keeps them above its tracks. It starts
+with **Facts** (title, length, tracks, notes, tempo, time signature, instruments,
+percussion), the conductor or empty tracks (tracks without notes, reported by the
+player; the track viewer there no longer lists them), then **Findings**: the parser's findings stored with the record (for example ignored trailing bytes) and
+those only playback reports for the current instruments (for example long notes that
+outlast their samples); the player panel there does not repeat them. It then lists the
+text stored in
+the file at import (copyright notices first, then text, markers, cue points, track and
+instrument names, each with its track and time), from which attribution can sometimes
+be derived. **import midi** (`InventoryMidiImport.jsx`) imports one or more MIDI files into
+the selected folder (or the root), one at a time, reports each result, and opens the
+last one in the player. `GamesIngredients.jsx`, `GamesComposites.jsx`
 and `GamesEnvironments.jsx` provide their headings around the shared
 `GamesInventory.jsx` scaffold. Distinct page components unmount the previous
 preview and own independent inventory state. Each page requests one database

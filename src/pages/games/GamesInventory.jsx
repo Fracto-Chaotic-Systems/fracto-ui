@@ -10,6 +10,11 @@ import MaterialMetadataPanel from "./MaterialMetadataPanel.jsx";
 import InventoryMediaPreview, {
   InventoryMediaFacts,
 } from "./InventoryMediaPreview.jsx";
+import InventoryMidiPreview, {
+  InventoryMidiFile,
+  InventoryMidiNotes,
+} from "./InventoryMidiPreview.jsx";
+import InventoryMidiImport from "./InventoryMidiImport.jsx";
 import { catalog_category_kind } from "@fracto/sdk/FractoEnvironmentCatalog.js";
 import { inventory_root_label, is_inventory_root } from "./InventoryRoot.js";
 import { useEffect, useRef, useState } from "react";
@@ -96,7 +101,10 @@ export default function GamesInventory({
   const { asset } = inventory;
   // Every category shares the tree, folders, catalog panel and naming; only the
   // preview and its controls depend on whether records are 3D models or media.
-  const media = catalog_category_kind(category) === "media";
+  const kind = catalog_category_kind(category);
+  const media = kind === "media",
+    midi = kind === "midi",
+    model = kind === "model";
   const [folders, set_folders] = useState([]);
   const [catalog_editing, set_catalog_editing] = useState(false);
   const [material_editing, set_material_editing] = useState(false);
@@ -113,18 +121,28 @@ export default function GamesInventory({
   const target = is_inventory_root(selected_folder)
     ? { kind: "root", path: "", label: inventory_root_label(category) }
     : selected_folder
-    ? { kind: "folder", path: selected_folder, label: selected_folder }
-    : asset
-      ? {
-          kind: "model",
-          id: asset.id,
-          label: asset.name,
-          folder_path: asset.folder_path || "",
-        }
-      : null;
+      ? { kind: "folder", path: selected_folder, label: selected_folder }
+      : asset
+        ? {
+            kind: "model",
+            id: asset.id,
+            label: asset.name,
+            folder_path: asset.folder_path || "",
+          }
+        : null;
   const [options, set_options] = useState({ ...DEFAULT_INVENTORY_PREVIEW });
   const [status, set_status] = useState("loading");
   const [model_info, set_model_info] = useState(null);
+  // MIDI player findings for the selected record, shown on its metadata tab; the
+  // preview reports them whenever the player's findings change (including on
+  // switching records, when the player is unloaded).
+  const [playback_warnings, set_playback_warnings] = useState([]);
+  const [conductor_tracks, set_conductor_tracks] = useState([]);
+  // The right panel's spot for the MIDI track controls (zoom, fit, reset mix,
+  // follow playhead), rendered there by the track viewer.
+  const [midi_controls_host, set_midi_controls_host] = useState(null);
+  const [midi_edit_host, set_midi_edit_host] = useState(null);
+  const [midi_transport_host, set_midi_transport_host] = useState(null);
   const [reset, set_reset] = useState(0),
     [retry, set_retry] = useState(0);
   const set_option = (key, value) =>
@@ -145,18 +163,27 @@ export default function GamesInventory({
       {children}
       <InventoryToolbar>
         {toolbar ??
-          (media ? (
+          (midi ? (
+            <InventoryMidiImport
+              selected_folder={selected_folder}
+              on_imported={async (id) => {
+                set_selected_folder(null);
+                await inventory.reload(id);
+                set_status("loading");
+              }}
+            />
+          ) : media ? (
             <InventoryCaption>{text("media_add_help")}</InventoryCaption>
           ) : (
-          <InventoryImport
-            category={category}
-            on_imported={async (id) => {
-              set_selected_folder(null);
-              await inventory.reload(id);
-              set_status("loading");
-              set_options({ ...DEFAULT_INVENTORY_PREVIEW });
-            }}
-          />
+            <InventoryImport
+              category={category}
+              on_imported={async (id) => {
+                set_selected_folder(null);
+                await inventory.reload(id);
+                set_status("loading");
+                set_options({ ...DEFAULT_INVENTORY_PREVIEW });
+              }}
+            />
           ))}
       </InventoryToolbar>
       <InventoryWorkspace>
@@ -197,7 +224,19 @@ export default function GamesInventory({
             {asset ? (
               <>
                 <InventoryPreviewPane>
-                  {media ? (
+                  {midi ? (
+                    <InventoryMidiPreview
+                      asset={asset}
+                      retry={retry}
+                      on_status={set_status}
+                      on_warnings={set_playback_warnings}
+                      on_conductor_tracks={set_conductor_tracks}
+                      controls_host={midi_controls_host}
+                      edit_host={midi_edit_host}
+                      transport_host={midi_transport_host}
+                      on_changed={() => inventory.reload(asset.id)}
+                    />
+                  ) : media ? (
                     <InventoryMediaPreview
                       asset={asset}
                       retry={retry}
@@ -216,9 +255,12 @@ export default function GamesInventory({
                   {status !== "ready" && (
                     <InventoryStatus role="status">
                       {text(status)}{" "}
-                      {["error", "model_error", "media_error"].includes(
-                        status,
-                      ) && (
+                      {[
+                        "error",
+                        "model_error",
+                        "media_error",
+                        "midi_error",
+                      ].includes(status) && (
                         <button
                           onClick={() => {
                             set_status("loading");
@@ -235,7 +277,7 @@ export default function GamesInventory({
                     role="region"
                     aria-label={AppText.get(INVENTORY_CATALOG_TEXT.title)}
                   >
-                    {!media && (
+                    {model && (
                       <InventoryCaption>
                         {text(options.reference ? "units" : "units_grid")}
                       </InventoryCaption>
@@ -249,17 +291,25 @@ export default function GamesInventory({
                       tab={catalog_tab}
                       on_tab={set_catalog_tab}
                       metadata={
-                        category === "material" && (
-                          <MaterialMetadataPanel
-                            key={asset.id}
-                            asset_id={asset.id}
-                            read_only
-                            disabled={catalog_editing}
-                            on_editing_change={set_material_editing}
-                            on_saved={() =>
-                              set_catalog_refresh((value) => value + 1)
-                            }
+                        midi ? (
+                          <InventoryMidiNotes
+                            asset={asset}
+                            playback_warnings={playback_warnings}
+                            conductor_tracks={conductor_tracks}
                           />
+                        ) : (
+                          category === "material" && (
+                            <MaterialMetadataPanel
+                              key={asset.id}
+                              asset_id={asset.id}
+                              read_only
+                              disabled={catalog_editing}
+                              on_editing_change={set_material_editing}
+                              on_saved={() =>
+                                set_catalog_refresh((value) => value + 1)
+                              }
+                            />
+                          )
                         )
                       }
                     />
@@ -301,7 +351,15 @@ export default function GamesInventory({
                 {asset && !selected_folder && media && (
                   <InventoryMediaFacts asset={asset} />
                 )}
-                {asset && !selected_folder && !media && (
+                {asset && !selected_folder && midi && (
+                  <>
+                    <div ref={set_midi_transport_host} />
+                    <InventoryMidiFile asset={asset} />
+                    <div ref={set_midi_edit_host} />
+                    <div ref={set_midi_controls_host} />
+                  </>
+                )}
+                {asset && !selected_folder && model && (
                   <>
                     {status === "ready" && model_info?.material_repairs > 0 && (
                       <InventoryCaption>
@@ -309,12 +367,13 @@ export default function GamesInventory({
                       </InventoryCaption>
                     )}
                     {status === "ready" &&
-                      (model_info?.animations > 0 || model_info?.effects > 0) && (
-                      <PreviewAnimationToggle
-                        checked={options.animation}
-                        on_change={(value) => set_option("animation", value)}
-                      />
-                    )}
+                      (model_info?.animations > 0 ||
+                        model_info?.effects > 0) && (
+                        <PreviewAnimationToggle
+                          checked={options.animation}
+                          on_change={(value) => set_option("animation", value)}
+                        />
+                      )}
                     {status === "ready" && model_info?.effects > 0 && (
                       <>
                         <PreviewFlameColor
@@ -323,7 +382,9 @@ export default function GamesInventory({
                             set_option("flame_cardinality", value)
                           }
                         />
-                        <InventoryCaption>{text("flame_help")}</InventoryCaption>
+                        <InventoryCaption>
+                          {text("flame_help")}
+                        </InventoryCaption>
                       </>
                     )}
                     <PreviewScaleControls
@@ -386,7 +447,9 @@ export default function GamesInventory({
           </>
         )}
       </InventoryWorkspace>
-      <InventoryCaption>{text(media ? "media_note" : "note")}</InventoryCaption>
+      <InventoryCaption>
+        {text(midi ? "midi_note" : media ? "media_note" : "note")}
+      </InventoryCaption>
     </InventoryLayout>
   );
 }

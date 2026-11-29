@@ -367,3 +367,24 @@ test("a sample timeout leaves loading, permits retry and clears loading progress
   assert.equal(await player.play(), true);
   await player.dispose();
 });
+
+test("pause keeps the position, Play resumes it, and restart begins again", async () => {
+  const { player, context, timers, statuses } = setup();
+  player.load(midi_file());
+  assert.equal(await player.pause(), false, "nothing to pause before playing");
+  assert.equal(await player.play(), true);
+  timers.advance(0.2);
+  assert.equal(await player.pause(), true);
+  assert.equal(player.status, "paused");
+  assert.equal(context.state, "suspended");
+  const held = player.snapshot().position_seconds;
+  assert.ok(held > 0);
+  assert.equal(await player.play(), true, "Play while paused resumes");
+  assert.equal(player.status, "playing");
+  assert.equal(context.state, "running");
+  assert.ok(statuses.includes("paused"));
+  assert.equal(await player.restart(), true);
+  assert.equal(player.status, "playing");
+  assert.equal(player.snapshot().position_seconds, 0);
+  player.stop();
+});

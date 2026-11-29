@@ -39,6 +39,7 @@ export default class MidiScheduler {
     this.timer = null;
     this.stopped = false;
     this.buffering = false;
+    this.paused = false;
     this.stats = {
       scheduled: 0,
       skipped: 0,
@@ -61,7 +62,7 @@ export default class MidiScheduler {
   }
 
   pump() {
-    if (this.stopped || this.buffering) return;
+    if (this.stopped || this.buffering || this.paused) return;
     try {
       if (this.sample_session?.error) throw this.sample_session.error;
       this.sample_session?.prefetch(this.position_seconds, this.index);
@@ -147,9 +148,12 @@ export default class MidiScheduler {
       if (this.stopped) return;
       await this.sample_session.prepare(this.position_seconds, this.index);
       if (this.stopped) return;
-      await this.context.resume();
-      if (this.stopped) return;
       this.buffering = false;
+      // A pause during buffering keeps the clock suspended until resume().
+      if (!this.paused) {
+        await this.context.resume();
+        if (this.stopped) return;
+      }
       this.on_buffering(false);
       this.pump();
     })().catch((error) => {
@@ -157,6 +161,23 @@ export default class MidiScheduler {
       this.stop();
       this.on_error(error);
     });
+  }
+
+  // Pause freezes the audio clock and sounding notes together (like
+  // buffering); resume continues from the same instant.
+  async pause() {
+    if (this.stopped || this.paused) return;
+    this.paused = true;
+    if (!this.buffering) await this.context.suspend();
+  }
+
+  async resume() {
+    if (this.stopped || !this.paused) return;
+    this.paused = false;
+    // Still buffering: its own resume continues once samples are ready.
+    if (this.buffering) return;
+    await this.context.resume();
+    if (!this.stopped) this.pump();
   }
 
   stop() {

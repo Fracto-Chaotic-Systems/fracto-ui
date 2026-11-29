@@ -325,3 +325,31 @@ test("late scheduler skips notes whose finite samples have already ended", () =>
   assert.equal(context.sources.length, 0);
   scheduler.stop();
 });
+
+test("pause holds scheduling and the audio clock; resume continues from there", async () => {
+  const context = new FakeContext();
+  const timers = fake_timers(context);
+  const scheduler = new MidiScheduler({
+    context,
+    destination: {},
+    song: song([note(0, 1), note(1, 2), note(2, 3)], 3),
+    samples: Array(3).fill(sample),
+    ...timers,
+  });
+  scheduler.start();
+  assert.equal(context.sources.length, 1);
+  await scheduler.pause();
+  assert.equal(context.state, "suspended");
+  assert.equal(scheduler.paused, true);
+  // While paused, pumps schedule nothing even as time is offered.
+  for (const callback of [...timers.timers.values()]) callback();
+  assert.equal(context.sources.length, 1);
+  assert.ok(!context.sources[0].stopped, "the sounding note is held, not cut");
+  await scheduler.resume();
+  assert.equal(context.state, "running");
+  timers.advance(1);
+  assert.equal(context.sources.length, 2);
+  await scheduler.resume();
+  assert.equal(scheduler.paused, false, "a second resume is harmless");
+  scheduler.stop();
+});
