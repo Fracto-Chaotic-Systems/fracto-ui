@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   instrument_programs,
+  mix_changes,
+  save_midi_channels,
   save_midi_programs,
   replace_midi_working_copy,
 } from "../src/pages/games/InventoryMidiEditApi.js";
@@ -88,4 +90,56 @@ test("undo and redo send the exact earlier bytes with the current revision", asy
   );
   assert.equal(calls[1][1], "POST");
   assert.equal(calls[1][2], bytes);
+});
+
+test("mixer settings become per-channel volume and pan; mute and solo are not saved", () => {
+  const neutral = { mute: false, solo: false, volume: 1, pan: 0 };
+  assert.deepEqual(
+    mix_changes({
+      "track:1:channel:0": { ...neutral, volume: 0.5 },
+      "track:2:channel:1": { ...neutral, pan: -0.3, mute: true },
+      "track:3:channel:2": { ...neutral, solo: true },
+      "track:4:channel:9": { ...neutral, volume: 0.8, pan: 0.2 },
+    }),
+    {
+      mix: {
+        0: { volume: 0.5 },
+        1: { pan: -0.3 },
+        9: { volume: 0.8, pan: 0.2 },
+      },
+      conflicts: [],
+    },
+  );
+  // Tracks sharing a channel must agree, unless none of them changes it.
+  assert.deepEqual(
+    mix_changes({
+      "track:1:channel:3": { ...neutral, volume: 0.5 },
+      "track:2:channel:3": neutral,
+      "track:3:channel:4": { ...neutral, mute: true },
+      "track:4:channel:4": neutral,
+      "track:5:channel:5": { ...neutral, pan: 0.5 },
+      "track:6:channel:5": { ...neutral, pan: 0.5 },
+    }),
+    { mix: { 5: { pan: 0.5 } }, conflicts: [3] },
+  );
+  assert.deepEqual(mix_changes(undefined), { mix: {}, conflicts: [] });
+});
+
+test("instrument and mixer changes are posted together, without empty parts", async () => {
+  const requests = [];
+  const fetcher = async (url, options = {}) => {
+    requests.push([url, options.method ?? "GET", options.body ?? null]);
+    return { ok: true, json: async () => ({ revision: "r1" }) };
+  };
+  await save_midi_channels(
+    "song",
+    { programs: {}, mix: { 0: { pan: 0.5 } } },
+    fetcher,
+    "/",
+  );
+  assert.deepEqual(requests[1], [
+    "/api/environment-catalog/song/midi/channels",
+    "POST",
+    JSON.stringify({ revision: "r1", mix: { 0: { pan: 0.5 } } }),
+  ]);
 });

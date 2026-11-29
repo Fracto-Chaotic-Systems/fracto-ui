@@ -494,6 +494,8 @@ export const INVENTORY_TEXT = Object.fromEntries(
     "midi_edit_failed",
     "midi_edit_conflict",
     "midi_channel_conflict",
+    "midi_mix_conflict",
+    "midi_mix_waiting",
     "midi_play",
     "midi_resume",
     "midi_pause",
@@ -1485,8 +1487,12 @@ export const APP_GAMES_TEXT = {
     "The record changed elsewhere; it has been reloaded. Try again.",
   [INVENTORY_TEXT.midi_channel_conflict]:
     "Tracks on channel {channels} have different instruments; MIDI sets one instrument per channel. Choose the same one.",
+  [INVENTORY_TEXT.midi_mix_conflict]:
+    "Tracks on channel {channels} have different volume or pan; MIDI sets one volume and pan per channel. Set them the same to save.",
+  [INVENTORY_TEXT.midi_mix_waiting]:
+    "Mixer changes are saved into the working copy when playback is paused or stopped.",
   [INVENTORY_TEXT.midi_note]:
-    "MIDI records share the catalog's folders, provenance and history with the other asset types. Playback and mixer changes never change the files.",
+    "MIDI records share the catalog's folders, provenance and history with the other asset types. Instrument choices and mixer volume and pan are saved into the record's working copy; the imported file never changes.",
   [INVENTORY_TEXT.midi_import]: "import midi",
   [INVENTORY_TEXT.midi_import_input]: "MIDI files to import",
   [INVENTORY_TEXT.midi_importing]: "Importing {index} of {total}: {name}…",

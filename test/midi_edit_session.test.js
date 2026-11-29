@@ -3,7 +3,7 @@ import test from "node:test";
 import MidiEditSession, {
   AUTO_SAVE_DELAY_MS,
 } from "../src/pages/games/MidiEditSession.js";
-import { save_midi_programs } from "../src/pages/games/InventoryMidiEditApi.js";
+import { save_midi_channels } from "../src/pages/games/InventoryMidiEditApi.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -49,7 +49,7 @@ function setup({ fail = () => null } = {}) {
   const session = new MidiEditSession({
     asset_id: "bwv910",
     current_bytes: () => record.bytes,
-    save_programs: (id, programs) =>
+    save_changes: (id, { programs }) =>
       write(
         "programs",
         [id, programs],
@@ -69,7 +69,7 @@ function setup({ fail = () => null } = {}) {
 
 test("an instrument choice is saved after the delay, replacing the loaded bytes", async () => {
   const { session, timers, calls, record, reloads } = setup();
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   assert.deepEqual(
     timers.pending.map((timer) => timer.ms),
     [AUTO_SAVE_DELAY_MS],
@@ -91,11 +91,11 @@ test("an instrument choice is saved after the delay, replacing the loaded bytes"
 
 test("a newer choice restarts the delay; repeating the same one does not", async () => {
   const { session, timers, calls } = setup();
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   const first = timers.pending[0];
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   assert.equal(timers.pending[0], first);
-  session.propose({ 0: 6, 1: 7 });
+  session.propose({ programs: { 0: 6, 1: 7 } });
   assert.equal(timers.pending.length, 1);
   assert.notEqual(timers.pending[0], first);
   timers.run();
@@ -106,20 +106,20 @@ test("a newer choice restarts the delay; repeating the same one does not", async
 test("nothing is saved without a change, with a channel conflict or before the file loads", () => {
   const { session, timers } = setup();
   session.propose({});
-  session.propose({ 0: 6 }, [2]);
+  session.propose({ programs: { 0: 6 } }, [2]);
   assert.equal(timers.pending.length, 0);
   // A conflict appearing cancels a save that was waiting.
-  session.propose({ 0: 6 });
-  session.propose({ 0: 6 }, [2]);
+  session.propose({ programs: { 0: 6 } });
+  session.propose({ programs: { 0: 6 } }, [2]);
   assert.equal(timers.pending.length, 0);
   const unloaded = new MidiEditSession({
     asset_id: "x",
     current_bytes: () => null,
-    save_programs: () => assert.fail("saved"),
+    save_changes: () => assert.fail("saved"),
     replace_working_copy: () => assert.fail("replaced"),
     timers,
   });
-  unloaded.propose({ 0: 6 });
+  unloaded.propose({ programs: { 0: 6 } });
   assert.equal(timers.pending.length, 0);
 });
 
@@ -130,7 +130,7 @@ test("after a change, nothing is saved until the record has reloaded", async () 
   const session = new MidiEditSession({
     asset_id: "a",
     current_bytes: () => bytes,
-    save_programs: async (id, programs) => {
+    save_changes: async (id, { programs }) => {
       calls.push(programs);
       bytes = "v2";
     },
@@ -139,14 +139,14 @@ test("after a change, nothing is saved until the record has reloaded", async () 
     on_changed: async () => {},
     timers,
   });
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   timers.run();
   await settle();
   // The player still shows the old file's choices: they must not save twice.
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   assert.equal(timers.pending.length, 0);
   session.reloaded();
-  session.propose({ 1: 7 });
+  session.propose({ programs: { 1: 7 } });
   timers.run();
   await settle();
   assert.deepEqual(calls, [{ 0: 6 }, { 1: 7 }]);
@@ -154,10 +154,10 @@ test("after a change, nothing is saved until the record has reloaded", async () 
 
 test("undo and redo write back the exact earlier bytes; a new save clears redo", async () => {
   const { session, timers, calls, record } = setup();
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   timers.run();
   await settle();
-  session.propose({ 1: 7 });
+  session.propose({ programs: { 1: 7 } });
   timers.run();
   await settle();
   const v3 = record.bytes;
@@ -180,7 +180,7 @@ test("undo and redo write back the exact earlier bytes; a new save clears redo",
     ["replace", "bwv910", 'v1+{"0":6}', "redo"],
   ]);
   assert.deepEqual(session.redo_stack, [v3]);
-  session.propose({ 2: 40 });
+  session.propose({ programs: { 2: 40 } });
   timers.run();
   await settle();
   assert.deepEqual(session.redo_stack, []);
@@ -197,7 +197,7 @@ test("undo and redo are unavailable while a write is running", async () => {
   const session = new MidiEditSession({
     asset_id: "a",
     current_bytes: () => "v1",
-    save_programs: () =>
+    save_changes: () =>
       new Promise((resolve) => {
         finish = resolve;
       }),
@@ -205,7 +205,7 @@ test("undo and redo are unavailable while a write is running", async () => {
     timers,
   });
   session.undo_stack = ["v0"];
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   timers.run();
   await settle();
   assert.deepEqual(session.view(), {
@@ -215,7 +215,7 @@ test("undo and redo are unavailable while a write is running", async () => {
     error: null,
   });
   await session.undo();
-  session.propose({ 1: 7 });
+  session.propose({ programs: { 1: 7 } });
   assert.equal(timers.pending.length, 0);
   finish({});
   await settle();
@@ -227,7 +227,7 @@ test("a conflict keeps the history, reports it and reloads the record", async ()
   const { session, timers, calls, views, reloads } = setup({
     fail: (kind, count) => (count === 2 ? "file_conflict" : null),
   });
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   timers.run();
   await settle();
   await session.undo();
@@ -244,15 +244,15 @@ test("a failed save is not retried until the choice changes or the file reloads"
     fail: (kind) =>
       kind === "programs" && failures-- > 0 ? "midi_edit_failed" : null,
   });
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   timers.run();
   await settle();
   assert.equal(views.at(-1).error, "midi_edit_failed");
   assert.deepEqual(session.undo_stack, []);
   // The component proposes again after every update: no retry loop.
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   assert.equal(timers.pending.length, 0);
-  session.propose({ 0: 7 });
+  session.propose({ programs: { 0: 7 } });
   timers.run();
   await settle();
   assert.deepEqual(
@@ -262,18 +262,36 @@ test("a failed save is not retried until the choice changes or the file reloads"
   assert.equal(views.at(-1).error, null);
 });
 
-test("detaching cancels a waiting save and stops updates", async () => {
+test("detaching saves a change still waiting, then stops updates", async () => {
   const { session, timers, calls, views } = setup();
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 } });
   session.detach();
   assert.equal(timers.pending.length, 0);
-  session.propose({ 0: 7 });
-  assert.equal(timers.pending.length, 0);
-  assert.deepEqual(calls, []);
+  await settle();
+  assert.deepEqual(calls, [["programs", "bwv910", { 0: 6 }]]);
   assert.deepEqual(views, []);
+  session.propose({ programs: { 0: 7 } });
+  assert.equal(timers.pending.length, 0);
 });
 
-test("auto-save sends the programs through the catalog API with the current revision", async () => {
+test("detaching saves a held change; nothing waiting means nothing is saved", async () => {
+  const held = setup();
+  held.session.propose({ programs: { 0: 6 } }, [], { hold: true });
+  held.session.detach();
+  await settle();
+  assert.deepEqual(held.calls, [["programs", "bwv910", { 0: 6 }]]);
+  const idle = setup();
+  idle.session.propose({});
+  idle.session.detach();
+  // A conflict also leaves nothing to save.
+  const conflicted = setup();
+  conflicted.session.propose({ programs: { 0: 6 } }, [0], { hold: true });
+  conflicted.session.detach();
+  await settle();
+  assert.deepEqual([idle.calls, conflicted.calls], [[], []]);
+});
+
+test("auto-save sends instruments and mix through the catalog API with the current revision", async () => {
   const timers = fake_timers();
   const requests = [];
   const fetcher = async (url, options = {}) => {
@@ -286,20 +304,70 @@ test("auto-save sends the programs through the catalog API with the current revi
   const session = new MidiEditSession({
     asset_id: "bwv 910",
     current_bytes: () => "v1",
-    save_programs: (id, programs) =>
-      save_midi_programs(id, programs, fetcher, "/"),
+    save_changes: (id, changes) =>
+      save_midi_channels(id, changes, fetcher, "/"),
     replace_working_copy: async () => {},
     timers,
   });
-  session.propose({ 0: 6 });
+  session.propose({ programs: { 0: 6 }, mix: { 1: { volume: 0.5 } } });
   timers.run();
   await settle();
   assert.deepEqual(requests, [
     ["/api/environment-catalog/bwv%20910", "GET", null],
     [
-      "/api/environment-catalog/bwv%20910/midi/programs",
+      "/api/environment-catalog/bwv%20910/midi/channels",
       "POST",
-      JSON.stringify({ revision: 4, programs: { 0: 6 } }),
+      JSON.stringify({
+        revision: 4,
+        programs: { 0: 6 },
+        mix: { 1: { volume: 0.5 } },
+      }),
     ],
   ]);
+});
+
+test("mixer changes save with instruments as one change; empty parts are left out", async () => {
+  const timers = fake_timers();
+  const saved = [];
+  const session = new MidiEditSession({
+    asset_id: "a",
+    current_bytes: () => "v1",
+    save_changes: async (id, changes) => {
+      saved.push(changes);
+    },
+    replace_working_copy: async () => {},
+    timers,
+  });
+  session.propose({ programs: {}, mix: {} });
+  assert.equal(timers.pending.length, 0);
+  session.propose({ programs: {}, mix: { 0: { volume: 0.5, pan: -0.25 } } });
+  timers.run();
+  await settle();
+  assert.deepEqual(saved, [{ mix: { 0: { volume: 0.5, pan: -0.25 } } }]);
+  assert.deepEqual(session.undo_stack, ["v1"]);
+});
+
+test("a held proposal waits, and saves once the hold is released", async () => {
+  const timers = fake_timers();
+  const saved = [];
+  const session = new MidiEditSession({
+    asset_id: "a",
+    current_bytes: () => "v1",
+    save_changes: async (id, changes) => {
+      saved.push(changes);
+    },
+    replace_working_copy: async () => {},
+    timers,
+  });
+  const mix = { mix: { 1: { volume: 0.7 } } };
+  session.propose(mix);
+  // Playback starts before the delay ends: the waiting save is cancelled.
+  session.propose(mix, [], { hold: true });
+  assert.equal(timers.pending.length, 0);
+  session.propose({ mix: { 1: { volume: 0.6 } } }, [], { hold: true });
+  assert.equal(timers.pending.length, 0);
+  session.propose({ mix: { 1: { volume: 0.6 } } });
+  timers.run();
+  await settle();
+  assert.deepEqual(saved, [{ mix: { 1: { volume: 0.6 } } }]);
 });

@@ -337,7 +337,7 @@ their construction metadata), leaving the right panel to naming, folders, the tr
 with tooltips, and the time and length, below the "in:" line; `MidiTransport`, whose enabled states, Play/Resume label and time come from `MidiTransportState.js`),
 the file's original name (bold, with a
 download link for the working copy, plus an "original" link to the unchanged imported
-file once the working copy differs; `InventoryMidiFile`), **undo** and **redo** for the edit session (`MidiEditControls` over `MidiEditSession.js`, which owns the stacks, the debounced auto-save and error handling; a failed save is not retried until the choice changes or the record reloads; instrument choices made in the
+file once the working copy differs; `InventoryMidiFile`), **undo** and **redo** for the edit session (`MidiEditControls` over `MidiEditSession.js`, which owns the stacks, the debounced auto-save and error handling; a failed save is not retried until the choice changes or the record reloads; mixer volume and pan are saved too, per channel, as one change with any instrument choice (`mix_changes`, `save_midi_channels`; mute and solo are not saved; tracks sharing a channel must agree). Saving reloads the file, so changes made while playing or paused wait until playback ends or stops, or are saved when another record is selected; instrument choices made in the
 player are saved automatically to the record's working copy as the file's channel programs;
 undo and redo write back the exact earlier content; the stacks last until another record
 is selected; `InventoryMidiEditApi.js`) and the track controls (zoom, fit to view,

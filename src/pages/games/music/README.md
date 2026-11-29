@@ -156,7 +156,9 @@ warning codes when adding the UI; the modules' messages are diagnostic text.
 lead and a 512-note work limit per pump. It uses context time for note starts,
 releases and sample offsets, never Date.now or a timeout per event. Each note
 owns an independent source through `MidiVoice.js`, a short attack/release gain
-and stereo pan. Voices are not assigned or matched by pitch. Late pumps skip
+and stereo pan. The file's channel mix at the note's start (CC7 volume, CC11 expression,
+CC10 pan, as `channel_gain` / `channel_pan` from the SDK timeline) scales the sample level
+and offsets its pan; the mixer's route buses apply on top. Voices are not assigned or matched by pitch. Late pumps skip
 notes already released and start still-active notes at the elapsed sample
 offset, preserving their original end time. Background-tab timer throttling
 can still cause missed notes; an AudioWorklet scheduler is outside this pass.

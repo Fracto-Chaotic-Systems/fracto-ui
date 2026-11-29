@@ -24,6 +24,13 @@ export function schedule_midi_voice(
     release + sample.release_seconds,
     nominal_start + window.duration,
   );
+  // The file's channel mix (CC7 volume, CC11 expression, CC10 pan) applies on
+  // top of the sample's own level and position; the mixer's route bus follows.
+  const level = sample.gain * (note.channel_gain ?? 1);
+  const position = Math.max(
+    -1,
+    Math.min(1, (sample.pan ?? 0) + (note.channel_pan ?? 0)),
+  );
   const source = context.createBufferSource();
   const gain = context.createGain();
   const pan = context.createStereoPanner();
@@ -47,7 +54,7 @@ export function schedule_midi_voice(
       choke_at = time;
       stop = Math.min(stop, time + 0.005);
       gain.gain.cancelScheduledValues(time);
-      gain.gain.setValueAtTime(sample.gain, time);
+      gain.gain.setValueAtTime(level, time);
       gain.gain.linearRampToValueAtTime(0, stop);
       source.stop(stop);
     },
@@ -66,15 +73,15 @@ export function schedule_midi_voice(
     source.connect(gain);
     gain.connect(pan);
     pan.connect(destination);
-    pan.pan.setValueAtTime(sample.pan, start);
-    gain.gain.setValueAtTime(one_shot ? sample.gain : 0, start);
+    pan.pan.setValueAtTime(position, start);
+    gain.gain.setValueAtTime(one_shot ? level : 0, start);
     if (!one_shot)
       gain.gain.linearRampToValueAtTime(
-        sample.gain,
+        level,
         Math.min(start + 0.005, release),
       );
     if (release < stop) {
-      gain.gain.setValueAtTime(sample.gain, release);
+      gain.gain.setValueAtTime(level, release);
       gain.gain.linearRampToValueAtTime(0, stop);
     }
     source.onended = cleanup;

@@ -17,7 +17,8 @@ import CoolIconLink from "../../utils/ui/CoolIconLink.jsx";
 import { InventoryNameRow } from "./InventoryStyles.jsx";
 import {
   instrument_programs,
-  save_midi_programs,
+  mix_changes,
+  save_midi_channels,
   replace_midi_working_copy,
 } from "./InventoryMidiEditApi.js";
 import MidiEditSession from "./MidiEditSession.js";
@@ -296,8 +297,8 @@ export function InventoryMidiFile({ asset }) {
 
 /**
  * Undo / redo for the record's working copy, in the right panel. The session
- * (`MidiEditSession.js`) saves instrument choices made in the player
- * automatically and writes back exact earlier content; it lasts until another
+ * (`MidiEditSession.js`) saves instrument choices and mixer volume/pan made in
+ * the player automatically and writes back exact earlier content; it lasts until another
  * record is selected (the component is keyed by record id).
  */
 const NO_EDITS = { can_undo: false, can_redo: false, busy: false, error: null };
@@ -313,7 +314,7 @@ function MidiEditControls({ asset, player, loaded_bytes, on_changed }) {
     const current = new MidiEditSession({
       asset_id: asset.id,
       current_bytes: () => loaded_bytes.current,
-      save_programs: save_midi_programs,
+      save_changes: save_midi_channels,
       replace_working_copy: replace_midi_working_copy,
       on_changed: () => changed.current?.(),
       on_update: set_view,
@@ -332,16 +333,24 @@ function MidiEditControls({ asset, player, loaded_bytes, on_changed }) {
     player.instruments,
     player.catalog?.registry,
   );
-  const pending = JSON.stringify(programs);
-  const conflicting = conflicts.join(",");
-  // Every instrument change is proposed; the session saves it after a short
-  // delay (and again once a save or reload has finished).
+  const { mix, conflicts: mix_conflicts } = mix_changes(player.mix);
+  const pending = JSON.stringify({ programs, mix });
+  const conflicting = [...conflicts, ...mix_conflicts].join(",");
+  // Saving reloads the file, which would stop playback and lose a pause's
+  // position: changes made while playing or paused wait until it ends or stops.
+  const hold = ["playing", "buffering", "paused"].includes(
+    player.snapshot.status,
+  );
+  const waiting = hold && Object.keys(mix).length > 0;
+  // Every instrument and mixer change is proposed; the session saves it after
+  // a short delay (and again once a save or reload has finished).
   useEffect(() => {
     session.current?.propose(
       JSON.parse(pending),
       conflicting ? conflicting.split(",").map(Number) : [],
+      { hold },
     );
-  }, [pending, conflicting, view]);
+  }, [pending, conflicting, hold, view]);
   return (
     <>
       <InventoryNameRow>
@@ -366,6 +375,15 @@ function MidiEditControls({ asset, player, loaded_bytes, on_changed }) {
           )}
         </p>
       )}
+      {mix_conflicts.length > 0 && (
+        <p role="alert">
+          {text("midi_mix_conflict").replace(
+            "{channels}",
+            mix_conflicts.map((channel) => channel + 1).join(", "),
+          )}
+        </p>
+      )}
+      {waiting && <p role="status">{text("midi_mix_waiting")}</p>}
       {view.error && <p role="alert">{text(view.error)}</p>}
     </>
   );

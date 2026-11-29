@@ -1,6 +1,14 @@
 /** Delay before a changed instrument choice is saved, so quick changes merge. */
 export const AUTO_SAVE_DELAY_MS = 300;
 
+// `{ programs, mix }` without empty parts, in a stable order.
+const non_empty = (changes) =>
+  Object.fromEntries(
+    ["programs", "mix"]
+      .filter((key) => changes?.[key] && Object.keys(changes[key]).length)
+      .map((key) => [key, changes[key]]),
+  );
+
 const DEFAULT_TIMERS = {
   set: (callback, ms) => setTimeout(callback, ms),
   clear: (timer) => clearTimeout(timer),
@@ -11,13 +19,16 @@ const DEFAULT_TIMERS = {
  * published; the imported file never changes). The MIDI page creates one per
  * record.
  *
- * - `propose(programs, conflicts)`: the player's current instrument choices as
- *   per-channel programs. A non-empty proposal is saved automatically after
- *   `AUTO_SAVE_DELAY_MS`; a newer proposal restarts the delay. Nothing is
- *   saved while a channel has conflicting choices, while a save or step is
- *   running, or until the record has reloaded after a change (`reloaded()`).
- *   A proposal whose save failed is not retried until it changes or the record
- *   reloads.
+ * - `propose(changes, conflicts, { hold })`: the player's current changes as
+ *   `{ programs, mix }` (per-channel instruments and mixer volume/pan). A
+ *   non-empty proposal is saved automatically after `AUTO_SAVE_DELAY_MS`; a
+ *   newer proposal restarts the delay. Nothing is saved while a channel has
+ *   conflicting settings, while `hold` is set (the MIDI page holds mixer
+ *   changes during playback, since saving reloads the file), while a save or
+ *   step is running, or until the record has reloaded after a change
+ *   (`reloaded()`). A proposal whose save failed is not retried until it
+ *   changes or the record reloads.
+ *   A change still waiting when the component detaches is saved then.
  * - `undo()` / `redo()`: write back the exact earlier content. Each save or
  *   step pushes the bytes it replaced; a save clears the redo stack.
  * - A `file_conflict` (the record changed elsewhere) keeps the stacks, reports
@@ -31,7 +42,7 @@ export default class MidiEditSession {
   constructor({
     asset_id,
     current_bytes,
-    save_programs,
+    save_changes,
     replace_working_copy,
     on_changed = async () => {},
     on_update = () => {},
@@ -41,7 +52,7 @@ export default class MidiEditSession {
     Object.assign(this, {
       asset_id,
       current_bytes,
-      save_programs,
+      save_changes,
       replace_working_copy,
       on_changed,
       on_update,
@@ -57,6 +68,8 @@ export default class MidiEditSession {
     this.failed = null;
     this.timer = null;
     this.scheduled = null;
+    // A proposal waiting for its hold to end (saved on detach if still held).
+    this.held = null;
     this.active = true;
   }
 
@@ -69,10 +82,18 @@ export default class MidiEditSession {
     };
   }
 
-  /** The component unmounted: cancel a pending save and stop notifying. */
+  /**
+   * The component unmounted (another record, or the page closed): stop
+   * notifying. A change still waiting (for its delay or a hold) is saved now
+   * rather than lost.
+   */
   detach() {
+    const pending = this.scheduled ?? this.held;
     this.active = false;
     this.cancel();
+    this.held = null;
+    if (pending && !this.busy && !this.awaiting && this.current_bytes())
+      void this.save(JSON.parse(pending));
   }
 
   /** The record's working copy was (re)loaded into the player. */
@@ -81,17 +102,18 @@ export default class MidiEditSession {
     this.failed = null;
   }
 
-  propose(programs, conflicts = []) {
-    const signature = JSON.stringify(programs ?? {});
-    if (
+  propose(changes, conflicts = [], { hold = false } = {}) {
+    const signature = JSON.stringify(non_empty(changes));
+    const blocked =
       !this.active ||
       signature === "{}" ||
       conflicts.length > 0 ||
       this.busy ||
       this.awaiting ||
       signature === this.failed ||
-      !this.current_bytes()
-    ) {
+      !this.current_bytes();
+    this.held = !blocked && hold ? signature : null;
+    if (blocked || hold) {
       this.cancel();
       return;
     }
@@ -111,13 +133,13 @@ export default class MidiEditSession {
     this.scheduled = null;
   }
 
-  async save(programs) {
+  async save(changes) {
     const before = this.current_bytes();
     if (!before || this.busy) return;
     await this.apply(
-      () => this.save_programs(this.asset_id, programs),
+      () => this.save_changes(this.asset_id, changes),
       { undo: [...this.undo_stack, before], redo: [] },
-      JSON.stringify(programs),
+      JSON.stringify(changes),
     );
   }
 

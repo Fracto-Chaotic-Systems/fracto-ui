@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-const MidiParser = createRequire(import.meta.resolve("@fracto/sdk/music/MidiEvents.js"))("midi-parser-js");
+const MidiParser = createRequire(
+  import.meta.resolve("@fracto/sdk/music/MidiEvents.js"),
+)("midi-parser-js");
 import {
   events_from_midi,
   MidiFileError,
@@ -87,6 +89,8 @@ test("default tempo, running status, long notes, buffer views and track metadata
     program: 7,
     bank_msb: 0,
     bank_lsb: 0,
+    channel_gain: 1,
+    channel_pan: 0,
     start_seconds: 0,
     key_release_seconds: 10,
     end_seconds: 10,
@@ -332,5 +336,36 @@ test("trailing export bytes are isolated from parsing and reported", () => {
   assert.equal(result.notes[0].end_seconds, 0.5);
   assert.deepEqual(result.warnings, [
     { code: "trailing_bytes_ignored", count: 8 },
+  ]);
+});
+
+test("notes carry their channel's volume, expression and pan from when they start", () => {
+  const { notes } = song([
+    ...cc(0, 7, 80),
+    ...cc(0, 10, 127),
+    ...on(0, 60),
+    ...cc(0, 11, 64),
+    ...on(0, 62),
+    // Another channel keeps the GM defaults.
+    ...on(0, 64, 1),
+    ...off(480, 60),
+    ...off(0, 62),
+    ...off(0, 64, 1),
+    // Reset All Controllers restores expression only.
+    ...cc(0, 121, 0),
+    ...on(0, 65),
+    ...off(480, 65),
+    ...end(),
+  ]);
+  const mix = notes.map((note) => [
+    note.pitch,
+    Number(note.channel_gain.toFixed(4)),
+    Number(note.channel_pan.toFixed(4)),
+  ]);
+  assert.deepEqual(mix, [
+    [60, 0.64, 1],
+    [62, Number((0.64 * (64 / 127) ** 2).toFixed(4)), 1],
+    [64, 1, 0],
+    [65, 0.64, 1],
   ]);
 });
