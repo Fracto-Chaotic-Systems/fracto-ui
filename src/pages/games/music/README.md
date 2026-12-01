@@ -1,5 +1,12 @@
 # MIDI playback modules
 
+GrandB playback uses the asset service's `/instruments/grandb/samples` route.
+`useMidiPlayer` supplies the discovered asset origin, including any production
+API prefix, for both initial playback and catalog-backed assignments. Browser
+sample eviction or replay can fetch the local server again; the server retains
+the imported MP3 in its instrument volume and does not re-download it from S3.
+Import failures produce a retryable playback error, with no direct S3 fallback.
+
 ## Bounded sample allocation (2026-11-15)
 
 The default 256 MiB managed sample budget is retained. `MidiSampleSession.js`
