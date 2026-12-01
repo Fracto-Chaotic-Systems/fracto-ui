@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { start_track_clock } from "./MidiTrackPlayback.js";
 
 // The playhead follows the player while playing, holds its place while paused
@@ -18,15 +18,19 @@ export function track_clock_position(status, frame, playback_id, duration) {
 
 export default function useMidiTrackClock(status, playback_id, read, duration) {
   const [frame, set_frame] = useState(null);
+  const held_frame = useMemo(() => {
+    if (!HELD_STATUSES.has(status)) return null;
+    const snapshot = read();
+    return snapshot?.playback_id === playback_id ? snapshot : null;
+  }, [status, playback_id, read]);
   useEffect(() => {
-    if (HELD_STATUSES.has(status)) {
-      // Take the exact held position once (the clock is frozen).
-      const snapshot = read();
-      if (snapshot?.playback_id === playback_id) set_frame(snapshot);
-      return;
-    }
     if (status !== "playing") return;
     return start_track_clock(read, set_frame);
   }, [status, playback_id, read]);
-  return track_clock_position(status, frame, playback_id, duration);
+  return track_clock_position(
+    status,
+    HELD_STATUSES.has(status) ? held_frame : frame,
+    playback_id,
+    duration,
+  );
 }

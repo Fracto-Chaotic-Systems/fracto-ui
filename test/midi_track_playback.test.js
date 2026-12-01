@@ -265,3 +265,29 @@ test("the playhead holds its place while paused or buffering", async () => {
     "stale playback",
   );
 });
+
+test("held playheads render their frozen position before effects and reject stale playback", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { default: useMidiTrackClock } =
+    await import("../src/pages/games/music/useMidiTrackClock.js");
+  const read = () => ({
+    playback_id: 4,
+    position_seconds: 12.5,
+    clock_started: true,
+  });
+  function Position({ status, playback_id }) {
+    const clock = useMidiTrackClock(status, playback_id, read, 60);
+    return createElement("span", null, `${clock.position}:${clock.running}`);
+  }
+  for (const status of ["paused", "buffering"]) {
+    assert.equal(
+      renderToStaticMarkup(createElement(Position, { status, playback_id: 4 })),
+      "<span>12.5:false</span>",
+    );
+    assert.equal(
+      renderToStaticMarkup(createElement(Position, { status, playback_id: 5 })),
+      "<span>0:false</span>",
+    );
+  }
+});
