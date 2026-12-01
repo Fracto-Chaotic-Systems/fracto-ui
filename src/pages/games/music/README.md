@@ -680,6 +680,10 @@ paused resumes) and `restart()` (stop, then play from the beginning); its status
 `paused`. `useMidiPlayer` exposes `pause` and `restart`. The MIDI page uses them in its
 right-panel transport, with the time and length beside it.
 
+The track clock derives its paused/buffering position from the frozen player
+snapshot during rendering. Its effect only subscribes to animation frames while
+playing; held positions need no synchronous state update inside an effect.
+
 On the MIDI page the track interface is the whole upper-middle area: `TrackSection` and
 `TrackViewport` take the container's full height and scroll inside it, and the page's frame has no border or padding of
 its own while keeping its size when there are few tracks.
