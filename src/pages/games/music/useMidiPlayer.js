@@ -74,6 +74,7 @@ export default function useMidiPlayer() {
   useEffect(() => {
     let active = true;
     const player = new MidiPlaybackController({
+      sample_root: `${service_origin("asset")}/instruments/grandb/samples`,
       // The player fixes its library; shared controller/Legacy support is retained.
       instrument_registry: INSTRUMENT_REGISTRY.with_library(SOUND_LIBRARY_ID),
       catalog_loader: async (signal) => {
