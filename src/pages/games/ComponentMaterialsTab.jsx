@@ -34,7 +34,7 @@ export default function ComponentMaterialsTab({ document }) {
   useEffect(() => {
     const controller = new AbortController();
     fetch_inventory_assets(
-      `${import.meta.env.BASE_URL}api/environment-catalog?category=material`,
+      `${import.meta.env.BASE_URL}api/asset/environment-catalog?category=material`,
       { signal: controller.signal },
     )
       .then((assets) =>

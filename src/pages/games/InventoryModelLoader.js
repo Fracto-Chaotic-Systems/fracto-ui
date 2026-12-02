@@ -14,7 +14,7 @@ export const inventory_file_url = (asset, file) => {
     return asset.file_urls[file];
   }
   return new URL(
-    `${import.meta.env.BASE_URL}api/environment-catalog/${encodeURIComponent(asset.id)}/files/${file.split("/").map(encodeURIComponent).join("/")}`,
+    `${import.meta.env.BASE_URL}api/asset/environment-catalog/${encodeURIComponent(asset.id)}/files/${file.split("/").map(encodeURIComponent).join("/")}`,
     window.location.origin,
   ).href;
 };

@@ -6,7 +6,7 @@ import {
 } from "./InventoryCatalog.js";
 
 const endpoint = (id) =>
-  `${import.meta.env.BASE_URL}api/environment-catalog/${encodeURIComponent(id)}`;
+  `${import.meta.env.BASE_URL}api/asset/environment-catalog/${encodeURIComponent(id)}`;
 async function request(id, options = {}) {
   const response = await fetch(endpoint(id), {
     credentials: "include",

@@ -17,7 +17,7 @@ test("each MIDI file is posted raw with its name and target folder", async () =>
   assert.deepEqual(result, { id: "my-song", duplicate: false });
   assert.equal(
     calls[0][0],
-    "/api/environment-catalog/midi/import?file_name=My+Song.mid&folder_path=songs%2Fnew",
+    "/api/asset/environment-catalog/midi/import?file_name=My+Song.mid&folder_path=songs%2Fnew",
   );
   assert.equal(calls[0][1], "POST");
   assert.equal(calls[0][2], file);

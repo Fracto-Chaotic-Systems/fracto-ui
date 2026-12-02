@@ -68,7 +68,7 @@ export default function InventoryImport({ on_imported, category }) {
         selected[0].name.replace(/\.[^.]+$/, "");
       const prepared = await prepare_inventory_import(files, async () => {
         const response = await fetch(
-          `${import.meta.env.BASE_URL}api/environment-catalog/import/inspect`,
+          `${import.meta.env.BASE_URL}api/asset/environment-catalog/import/inspect`,
           {
             method: "POST",
             credentials: "include",
@@ -97,7 +97,7 @@ export default function InventoryImport({ on_imported, category }) {
     set_message("importing");
     try {
       const response = await fetch(
-        `${import.meta.env.BASE_URL}api/environment-catalog/import`,
+        `${import.meta.env.BASE_URL}api/asset/environment-catalog/import`,
         {
           method: "POST",
           credentials: "include",

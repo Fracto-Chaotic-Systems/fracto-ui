@@ -327,7 +327,7 @@ test("saving one attribution value keeps the rest of the record", async () => {
   );
   assert.equal(await catalog.save_field("creator_name", "Ada Lovelace"), true);
   const patch = requests.find((request) => request.options.method === "PATCH");
-  assert.match(patch.url, /api\/environment-catalog\/grass$/);
+  assert.match(patch.url, /api\/asset\/environment-catalog\/grass$/);
   assert.deepEqual(JSON.parse(patch.options.body), {
     revision: "r1",
     attribution: {

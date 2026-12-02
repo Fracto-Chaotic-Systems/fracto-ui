@@ -1,5 +1,5 @@
 import { validate_component_document } from "@fracto/sdk/FractoComponentDocument.js";
-const base = () => `${import.meta.env.BASE_URL}api/component-documents`;
+const base = () => `${import.meta.env.BASE_URL}api/data/component-documents`;
 export async function component_request(
   path = "",
   { signal, ...options } = {},

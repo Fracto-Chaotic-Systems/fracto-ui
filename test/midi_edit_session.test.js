@@ -313,9 +313,9 @@ test("auto-save sends instruments and mix through the catalog API with the curre
   timers.run();
   await settle();
   assert.deepEqual(requests, [
-    ["/api/environment-catalog/bwv%20910", "GET", null],
+    ["/api/asset/environment-catalog/bwv%20910", "GET", null],
     [
-      "/api/environment-catalog/bwv%20910/midi/channels",
+      "/api/asset/environment-catalog/bwv%20910/midi/channels",
       "POST",
       JSON.stringify({
         revision: 4,

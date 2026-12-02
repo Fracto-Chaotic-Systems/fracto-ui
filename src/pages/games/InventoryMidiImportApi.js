@@ -15,7 +15,7 @@ export async function import_midi_file(
 ) {
   const query = new URLSearchParams({ file_name: file.name, folder_path });
   const response = await request(
-    `${base}api/environment-catalog/midi/import?${query}`,
+    `${base}api/asset/environment-catalog/midi/import?${query}`,
     {
       method: "POST",
       credentials: "include",

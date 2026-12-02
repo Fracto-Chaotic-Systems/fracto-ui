@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetch_inventory_assets } from "./InventoryAssetRequest.js";
 export default function useInventoryAssets(category) {
-  const catalog_url = `${import.meta.env.BASE_URL}api/environment-catalog?category=${encodeURIComponent(category)}`;
+  const catalog_url = `${import.meta.env.BASE_URL}api/asset/environment-catalog?category=${encodeURIComponent(category)}`;
   const [assets, set_assets] = useState([]),
     [selected, set_selected] = useState(null);
   const [loading, set_loading] = useState(true),

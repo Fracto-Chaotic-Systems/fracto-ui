@@ -43,10 +43,10 @@ test("component proxy relays saves and conflicts without forwarding browser serv
   });
   process.env.FRACTO_DATA_PORT = String(await start(data));
   const app = express();
-  app.use("/api/component-documents", create_component_documents_proxy());
+  app.use("/api/data/component-documents", create_component_documents_proxy());
   const port = await start(http.createServer(app));
   const response = await fetch(
-    `http://127.0.0.1:${port}/api/component-documents/test`,
+    `http://127.0.0.1:${port}/api/data/component-documents/test`,
     {
       method: "PUT",
       headers: {

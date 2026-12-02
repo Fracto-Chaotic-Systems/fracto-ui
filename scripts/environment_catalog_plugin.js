@@ -27,7 +27,15 @@ export function environment_catalog_plugin() {
         create_component_documents_proxy(),
       );
       server.middlewares.use(
+        "/api/data/component-documents",
+        create_component_documents_proxy(),
+      );
+      server.middlewares.use(
         "/api/environment-catalog",
+        create_environment_catalog_proxy(),
+      );
+      server.middlewares.use(
+        "/api/asset/environment-catalog",
         create_environment_catalog_proxy(),
       );
     },

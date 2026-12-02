@@ -3,7 +3,7 @@ export default function useInventoryFolders(category, assets, on_folders) {
   const [folders, set_folders] = useState([]),
     [error, set_error] = useState(false);
   const [attempt, set_attempt] = useState(0);
-  const url = `${import.meta.env.BASE_URL}api/environment-catalog/folders?category=${encodeURIComponent(category)}`;
+  const url = `${import.meta.env.BASE_URL}api/asset/environment-catalog/folders?category=${encodeURIComponent(category)}`;
   useEffect(() => {
     const controller = new AbortController();
     fetch(url, {

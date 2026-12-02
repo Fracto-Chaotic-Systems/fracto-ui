@@ -19,7 +19,7 @@ export default function useInventoryMove({
   const [busy, set_busy] = useState(false),
     [error, set_error] = useState("");
   const folder_target = target.kind === "folder";
-  const base = `${import.meta.env.BASE_URL}api/environment-catalog`;
+  const base = `${import.meta.env.BASE_URL}api/asset/environment-catalog`;
   const endpoint = `${base}/${encodeURIComponent(target.id)}`;
   const begin = async () => {
     if (disabled || busy || moving) return;

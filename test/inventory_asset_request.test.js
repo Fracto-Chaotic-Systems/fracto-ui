@@ -7,10 +7,10 @@ test("category request retains session and returns all grass entries", async () 
     id,
   }));
   const result = await fetch_inventory_assets(
-    "/api/environment-catalog?category=material",
+    "/api/asset/environment-catalog?category=material",
     {
       request: async (url, options) => {
-        assert.equal(url, "/api/environment-catalog?category=material");
+        assert.equal(url, "/api/asset/environment-catalog?category=material");
         assert.equal(options.credentials, "include");
         assert.equal(options.cache, "no-store");
         assert.ok(options.signal);

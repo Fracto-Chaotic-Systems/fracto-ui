@@ -10,7 +10,7 @@ import MaterialMetadataEditor from "./MaterialMetadataEditor.jsx";
 import MaterialFacts from "./MaterialFacts.jsx";
 const text = (key) => AppText.get(MATERIAL_TEXT[key]);
 const endpoint = (id) =>
-  `${import.meta.env.BASE_URL}api/environment-catalog/${encodeURIComponent(id)}/construction`;
+  `${import.meta.env.BASE_URL}api/asset/environment-catalog/${encodeURIComponent(id)}/construction`;
 async function request(id, options = {}) {
   const response = await fetch(endpoint(id), {
     credentials: "include",

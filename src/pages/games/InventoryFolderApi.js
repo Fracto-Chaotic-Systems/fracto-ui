@@ -30,7 +30,7 @@ export const inventory_child_folder = (parent, name) =>
 
 export async function create_inventory_folder({ category, folder_path }) {
   const response = await fetch(
-    `${import.meta.env.BASE_URL}api/environment-catalog/folders?category=${encodeURIComponent(category)}`,
+    `${import.meta.env.BASE_URL}api/asset/environment-catalog/folders?category=${encodeURIComponent(category)}`,
     {
       method: "POST",
       credentials: "include",

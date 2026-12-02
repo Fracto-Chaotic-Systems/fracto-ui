@@ -19,7 +19,9 @@ app.use("/api/component-publications", create_component_publications_proxy());
 app.use("/api/media-runtime", create_media_runtime_proxy());
 app.use("/api/component-construction", create_component_planner_proxy());
 app.use("/api/environment-catalog", create_environment_catalog_proxy());
+app.use("/api/asset/environment-catalog", create_environment_catalog_proxy());
 app.use("/api/component-documents", create_component_documents_proxy());
+app.use("/api/data/component-documents", create_component_documents_proxy());
 
 app.use(express.static(dist_directory, { index: false }));
 app.get("/", (request, response) => response.sendFile(index_file));

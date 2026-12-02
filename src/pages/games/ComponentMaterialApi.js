@@ -3,7 +3,7 @@ import {
   COMPONENT_MATERIAL_LIMIT,
 } from "@fracto/sdk/FractoComponentTools.js";
 export async function resolve_component_material(reference, signal) {
-  const url = `${import.meta.env.BASE_URL}api/environment-catalog/${encodeURIComponent(reference.id)}/construction/runtime?revision=${encodeURIComponent(reference.revision)}`;
+  const url = `${import.meta.env.BASE_URL}api/asset/environment-catalog/${encodeURIComponent(reference.id)}/construction/runtime?revision=${encodeURIComponent(reference.revision)}`;
   const response = await fetch(url, {
     credentials: "include",
     cache: "no-store",

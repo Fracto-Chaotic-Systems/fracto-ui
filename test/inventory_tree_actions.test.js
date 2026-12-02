@@ -5,6 +5,9 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 
+const root_helpers = readFileSync(new URL("../src/pages/games/InventoryRoot.js", import.meta.url), "utf8").replace(/^import[^;]+;\r?\n/gm, "").replace(/^export /gm, "");
+const tree_state_helpers = readFileSync(new URL("../src/pages/games/InventoryTreeState.js", import.meta.url), "utf8").replace(/^export /gm, "");
+
 const delete_hook = readFileSync(
   new URL("../src/pages/games/useInventoryDelete.js", import.meta.url),
   "utf8",
@@ -49,6 +52,7 @@ const rename_source = readFileSync(
 ).replace(/^import[^;]+;\r?\n/gm, "");
 const compiled = transformSync(
   [
+    root_helpers,
     folder_api,
     delete_hook,
     rename_hook,
@@ -243,7 +247,7 @@ test("New folder creates one child of the selected folder through the shared fol
   assert.equal(posts(f).length, 1);
   assert.match(
     posts(f)[0].url,
-    /api\/environment-catalog\/folders\?category=material$/,
+    /api\/asset\/environment-catalog\/folders\?category=material$/,
   );
   assert.deepEqual(JSON.parse(posts(f)[0].options.body), {
     category: "material",
@@ -541,6 +545,8 @@ const tree_source = readFileSync(
 ).replace(/^import[^;]+;\r?\n/gm, "");
 const tree_compiled = transformSync(
   [
+    root_helpers,
+    tree_state_helpers,
     folder_api,
     new_folder_hook,
     new_folder_component,
@@ -570,7 +576,7 @@ function tree_fixture() {
     useMemo: (compute) => compute(),
     useState(initial) {
       const index = cursor++;
-      if (!(index in states)) states[index] = initial;
+      if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial;
       return [
         states[index],
         (value) => {
@@ -582,6 +588,8 @@ function tree_fixture() {
     AppText: { get: (key) => key },
     INVENTORY_CATALOG_TEXT: text,
     INVENTORY_TEXT: text,
+    AppSettings: { get: () => ({}), on_settings_changed() {} },
+    KEY_GAMES_CATALOG_TREE_STATE: "catalog-tree-state",
     build_inventory_asset_tree: () => ({ nodes: [], folder_keys: [] }),
     CoolTree: "tree",
     InventoryTreeHost: "div",
@@ -635,33 +643,18 @@ function tree_fixture() {
   return { render, find, requests };
 }
 
-test("tree New folder uses the inline name row, creates root-level folders and has no path help", async () => {
-  const f = tree_fixture();
-  const initial = f.render();
-  assert.ok(f.find(initial, "button", "new_folder"));
-  assert.equal(f.find(initial, "small"), undefined);
-  assert.equal(f.find(initial, "label"), undefined);
-  f.find(initial, "button", "new_folder").props.onClick();
-  const editing = f.render();
-  assert.equal(f.find(editing, "small"), undefined);
-  assert.equal(f.find(editing, "input").props["aria-label"], "new_folder_name");
-  assert.deepEqual(
-    Array.from(f.find(editing, "form").props.children, (child) => child.type),
-    ["input", "icon", "icon"],
-  );
-  f.find(editing, "input").props.onChange({
-    target: { value: "Plants/Herbs" },
-  });
-  await f.find(f.render(), "form").props.onSubmit({ preventDefault() {} });
-  assert.equal(f.requests.length, 0);
-  assert.ok(f.find(f.render(), "p", "folder_name_invalid"));
-  f.find(f.render(), "input").props.onChange({ target: { value: "Plants" } });
-  await f.find(f.render(), "form").props.onSubmit({ preventDefault() {} });
-  assert.deepEqual(JSON.parse(f.requests[0].options.body), {
-    category: "material",
-    folder_path: "Plants",
-  });
-  assert.equal(f.find(f.render(), "form"), undefined);
+test("tree root selection exposes top-level folder creation through the details panel", async () => {
+  const tree = tree_fixture(), folders = [];
+  const view = tree.render({ on_folder_select: path => folders.push(path) });
+  assert.equal(tree.find(view, "button", "new_folder"), undefined);
+  tree.find(view, "tree").props.on_select(["root"], { items: [{ isLeaf: false }] });
+  assert.deepEqual(folders, ["/"]);
+  const details = fixture({ kind: "root", path: "", label: "materials root" });
+  details.find(details.render(), "button", "new_folder").props.onClick();
+  details.find(details.render(), "input").props.onChange({ target: { value: "Plants" } });
+  await details.find(details.render(), "form").props.onSubmit({ preventDefault() {} });
+  assert.deepEqual(JSON.parse(details.requests[0].options.body), { category: "material", folder_path: "Plants" });
+  assert.match(details.requests[0].url, /api\/asset\/environment-catalog\/folders/);
 });
 
 test("choosing a component document leaf opens it instead of selecting a folder", () => {
@@ -717,8 +710,8 @@ test("model details show Move to folder under the name and save only the folder"
   assert.ok(
     line_text(
       fixture({ kind: "model", id: "grass", label: "Grass" }).render(),
-    ).includes("in_folder folder_root"),
-    "the category root reads in: Category root",
+    ).includes("in_folder root_material"),
+    "the category root uses its materials root label",
   );
   const name_row = parts.findIndex(
     (node) =>
@@ -754,7 +747,7 @@ test("model details show Move to folder under the name and save only the folder"
   const patch = f.requests.find(
     (request) => request.options.method === "PATCH",
   );
-  assert.match(patch.url, /api\/environment-catalog\/grass$/);
+  assert.match(patch.url, /api\/asset\/environment-catalog\/grass$/);
   assert.deepEqual(JSON.parse(patch.options.body), {
     revision,
     attribution: { creator_name: "Ada", source_url: "" },
@@ -854,7 +847,7 @@ test("a selected folder shows in: <parent> with a pencil and moves under a new p
   await folder_edit(f.render()).props.on_click();
   f.find(f.render(), "select").props.onChange({ target: { value: "" } });
   await f.find(f.render(), "form").props.onSubmit({ preventDefault() {} });
-  assert.match(f.requests[0].url, /api\/environment-catalog\/manage$/);
+  assert.match(f.requests[0].url, /api\/asset\/environment-catalog\/manage$/);
   assert.deepEqual(JSON.parse(f.requests[0].options.body), {
     action: "move-folder",
     category: "material",
@@ -864,7 +857,7 @@ test("a selected folder shows in: <parent> with a pencil and moves under a new p
   assert.equal(f.changed(), 1);
   assert.equal(f.find(f.render(), "form"), undefined);
   const root = fixture({ kind: "folder", path: "plants", label: "plants" });
-  assert.ok(lines(root.render()).includes("in_folder folder_root"));
+  assert.ok(lines(root.render()).includes("in_folder root_material"));
 });
 
 test("a folder move conflict keeps the editor and reports the error", async () => {

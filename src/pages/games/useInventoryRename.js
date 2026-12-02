@@ -12,7 +12,7 @@ export default function useInventoryRename({
   const [revision, set_revision] = useState("");
   const [busy, set_busy] = useState(false),
     [error, set_error] = useState("");
-  const endpoint = `${import.meta.env.BASE_URL}api/environment-catalog`;
+  const endpoint = `${import.meta.env.BASE_URL}api/asset/environment-catalog`;
   const begin = async () => {
     if (disabled || busy || editing) return;
     set_error("");

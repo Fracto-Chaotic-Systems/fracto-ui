@@ -27,7 +27,7 @@ export default function MaterialSearchPanel({ on_choose, disabled = false }) {
     });
     if (query.snapshot) params.set("snapshot", query.snapshot);
     fetch(
-      `${import.meta.env.BASE_URL}api/environment-catalog/materials/search?${params}`,
+      `${import.meta.env.BASE_URL}api/asset/environment-catalog/materials/search?${params}`,
       {
         credentials: "include",
         cache: "no-store",

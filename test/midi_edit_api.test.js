@@ -58,9 +58,9 @@ test("saving reads the current revision, then posts the programs", async () => {
   };
   await save_midi_programs("bwv910", { 0: 6 }, fetcher, "/");
   assert.deepEqual(calls, [
-    ["/api/environment-catalog/bwv910", "GET", null],
+    ["/api/asset/environment-catalog/bwv910", "GET", null],
     [
-      "/api/environment-catalog/bwv910/midi/programs",
+      "/api/asset/environment-catalog/bwv910/midi/programs",
       "POST",
       JSON.stringify({ revision: "a".repeat(64), programs: { 0: 6 } }),
     ],
@@ -86,7 +86,7 @@ test("undo and redo send the exact earlier bytes with the current revision", asy
   await replace_midi_working_copy("bwv910", bytes, "undo", fetcher, "/");
   assert.equal(
     calls[1][0],
-    `/api/environment-catalog/bwv910/midi/working?revision=${"c".repeat(64)}&reason=undo`,
+    `/api/asset/environment-catalog/bwv910/midi/working?revision=${"c".repeat(64)}&reason=undo`,
   );
   assert.equal(calls[1][1], "POST");
   assert.equal(calls[1][2], bytes);
@@ -138,7 +138,7 @@ test("instrument and mixer changes are posted together, without empty parts", as
     "/",
   );
   assert.deepEqual(requests[1], [
-    "/api/environment-catalog/song/midi/channels",
+    "/api/asset/environment-catalog/song/midi/channels",
     "POST",
     JSON.stringify({ revision: "r1", mix: { 0: { pan: 0.5 } } }),
   ]);

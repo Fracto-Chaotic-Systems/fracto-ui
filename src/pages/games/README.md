@@ -388,6 +388,11 @@ and triangle statistics update with the slider. Reset and asset selection restor
 Instance GPU buffers are released with the preview's normal disposal lifecycle.
 
 `GamesInventory.jsx` owns preview controls and loading/retry status.
+Inventory listing, catalog operations and preview resources use the canonical
+`/api/asset/environment-catalog` namespace on both public and direct UI origins.
+The public nginx already forwards `/api/asset/`; an absent legacy catalog location
+must not turn every inventory into a retry screen. Database table import supplies
+registry records; the asset service still requires its catalog and resource files.
 `InventoryPreviewControls.jsx` holds the right-panel preview controls shared by
 every asset page (materials and components today; MIDI and areas are expected to
 follow): `PreviewRange` (labelled slider; only finite in-range values are
@@ -498,7 +503,7 @@ to history. Blank fields remain null; filling basic attribution marks it recorde
 but unverified rather than claiming license verification.
 
 `useInventoryCatalog.js` loads the current record from the same-origin
-`/api/environment-catalog/:id` endpoint. Save writes attribution fields and an
+`/api/asset/environment-catalog/:id` endpoint. Save writes attribution fields and an
 optional modification note directly to the registered canonical `asset.json`.
 The asset service's catalog store preserves all other fields, serializes
 writers, rejects stale revisions, and replaces the file atomically. Failures keep
@@ -1237,7 +1242,7 @@ override its executable). Docker development/build/runtime stages include Blende
 and the NumPy exporter dependency. Conversions time out after two minutes and
 failed conversions do not publish an asset. Embedded Blender scripts are disabled.
 
-`InventoryImport.jsx` uploads a ZIP envelope to POST `/api/environment-catalog/import`.
+`InventoryImport.jsx` uploads a ZIP envelope to POST `/api/asset/environment-catalog/import`.
 The envelope is generated locally from the selected files; no absolute host paths
 are sent. Browser/server validation shares SDK `FractoAssetArchive.js`. Inputs
 support GLB, glTF, FBX, OBJ/MTL and 3DS, including bounded ZIP/RAR downloads. Limits are
@@ -1250,7 +1255,7 @@ stages files before adding an index entry. A failed import leaves existing asset
 untouched. If a process crashes during an import, an operator should verify no
 import is running before removing a leftover `.catalog-import.lock`.
 
-GET `/api/environment-catalog` provides the live list and declared preview files.
+GET `/api/asset/environment-catalog` provides the live list and declared preview files.
 GET `/:id/files/*file` serves only resources declared by that registered record.
 The model loader resolves accompanying local files, rejects external resource
 fetches, and frames models automatically. Compressed glTF extensions requiring

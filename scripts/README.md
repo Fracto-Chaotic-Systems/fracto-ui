@@ -23,11 +23,17 @@ strips caller machine/service tokens, propagates disconnect cancellation and use
 a 180-second deadline. It never reads AI credentials or builds inference context.
 
 `component_documents_proxy.js` is a bounded, transport-only proxy to the data
-service's `/component-documents` endpoint, mounted at `/api/component-documents`
-by the Vite catalog plugin and production `serve_ui.js`. Data-service auth and
+service's `/component-documents` endpoint. Clients use the canonical
+`/api/data/component-documents` path; Vite and direct UI ports proxy it and retain
+the legacy `/api/component-documents` alias. Data-service auth and
 origin checks own authorization. No browser-supplied internal token is forwarded.
 
 `environment_catalog_plugin.js` mounts the transport-only catalog proxy in Vite.
+Inventory clients use `/api/asset/environment-catalog`, matching the established
+public nginx `/api/asset/` route. Vite and direct UI servers mount the same path;
+the older `/api/environment-catalog` mount remains for compatibility. Listing,
+preview files, catalog edits, model imports and MIDI operations share the canonical
+namespace, so public deployments need no additional compatibility location.
 `environment_catalog_proxy.js` streams requests to the loopback asset service
 selected by `FRACTO_ASSET_PORT`, forwarding necessary content/session/origin/range
 headers while excluding internal service tokens supplied by browsers. A bounded

@@ -4,7 +4,7 @@ import http from "node:http";
 import express from "express";
 import { create_environment_catalog_proxy } from "../scripts/environment_catalog_proxy.js";
 
-test("catalog proxy relays the HTTP contract without forwarding browser service tokens", async (t) => {
+for (const prefix of ["/api/environment-catalog", "/api/asset/environment-catalog"]) test(`${prefix} relays the catalog contract without browser service tokens`, async (t) => {
   const previous = process.env.FRACTO_ASSET_PORT;
   t.after(() => {
     if (previous === undefined) delete process.env.FRACTO_ASSET_PORT;
@@ -36,10 +36,10 @@ test("catalog proxy relays the HTTP contract without forwarding browser service 
   });
   process.env.FRACTO_ASSET_PORT = String(await start(asset));
   const app = express();
-  app.use("/api/environment-catalog", create_environment_catalog_proxy());
+  app.use(prefix, create_environment_catalog_proxy());
   const port = await start(http.createServer(app));
   const response = await fetch(
-    `http://127.0.0.1:${port}/api/environment-catalog/import`,
+    `http://127.0.0.1:${port}${prefix}/import`,
     {
       method: "POST",
       headers: {

@@ -86,7 +86,7 @@ async function request(
   fetcher = fetch,
   base = import.meta.env.BASE_URL,
 ) {
-  const response = await fetcher(`${base}api/environment-catalog/${path}`, {
+  const response = await fetcher(`${base}api/asset/environment-catalog/${path}`, {
     credentials: "include",
     cache: "no-store",
     signal: AbortSignal.timeout(60000),
