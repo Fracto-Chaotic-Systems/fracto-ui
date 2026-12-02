@@ -1,6 +1,9 @@
 import { Fragment } from "react";
 import AppText from "../../AppText.jsx";
-import { INSTRUMENT_TRANSFER_TEXT } from "../../text/AdminText.jsx";
+import {
+  INSTRUMENT_TRANSFER_TEXT,
+  ASSET_FILE_TRANSFER_TEXT,
+} from "../../text/AdminText.jsx";
 import {
   transfer_active,
   transfer_bytes,
@@ -17,16 +20,14 @@ import {
   TransferError,
 } from "./InstrumentTransferStyles.jsx";
 
-const text = (key, values = {}) => {
-  let result =
-    AppText.get(INSTRUMENT_TRANSFER_TEXT[key]) ??
-    AppText.get(INSTRUMENT_TRANSFER_TEXT.working) ??
-    "";
+const lookup = (copy, key, values = {}) => {
+  let result = AppText.get(copy[key]) ?? AppText.get(copy.working) ?? "";
   for (const [name, value] of Object.entries(values))
     result = result.replaceAll(`{${name}}`, String(value));
   return result;
 };
 export default function InstrumentTransferView({
+  kind,
   source_url,
   server_url,
   configured,
@@ -43,6 +44,9 @@ export default function InstrumentTransferView({
   on_cancel,
   on_reload,
 }) {
+  const copy =
+    kind === "assets" ? ASSET_FILE_TRANSFER_TEXT : INSTRUMENT_TRANSFER_TEXT;
+  const text = (key, values) => lookup(copy, key, values);
   const active = transfer_active(job),
     busy = !!pending || active || uncertain;
   const expired = transfer_expired(job),
@@ -50,7 +54,7 @@ export default function InstrumentTransferView({
   const summary = job?.summary,
     progress = job?.progress;
   const phase =
-    active && INSTRUMENT_TRANSFER_TEXT[`phase_${job.phase}`]
+    active && copy[`phase_${job.phase}`]
       ? `phase_${job.phase}`
       : `state_${job?.state}`;
   const status = uncertain

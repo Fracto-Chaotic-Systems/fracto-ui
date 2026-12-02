@@ -136,6 +136,33 @@ export const INSTRUMENT_TRANSFER_TEXT = Object.fromEntries(
     `${ADMIN_FOLDER}/instrument_transfer_${key}`,
   ]),
 );
+const asset_file_transfer_copy = {
+  ...Object.fromEntries(
+    Object.entries(instrument_transfer_copy).map(([key, value]) => [
+      key,
+      value
+        .replaceAll("Instrument", "Asset file")
+        .replaceAll("instrument", "asset"),
+    ]),
+  ),
+  title: "Asset file synchronization",
+  note: "Send this server’s catalogued models, textures, media and source files to the selected server after importing their tables. Preview first to review files and space required. Table data is transferred separately.",
+  preview: "Preview asset files",
+  apply: "Send asset files",
+  apply_source: "Send files and make destination catalog match source",
+  preview_note:
+    "Matching files are reused. Differing files are replaced with verified source bytes and backups are retained. The source asset catalog is published last. Destination-only catalog entries require a manual merge. Unrelated disk files are retained; external URLs and rendered image caches are not copied.",
+  error_manual_merge_required:
+    "The destination has asset catalog entries absent from this server. Merge the catalogs manually before synchronizing to avoid hiding those assets.",
+  error_storage_not_ready:
+    "The destination asset storage is not ready. Check its persistent models storage configuration and access, then preview again.",
+};
+export const ASSET_FILE_TRANSFER_TEXT = Object.fromEntries(
+  Object.keys(asset_file_transfer_copy).map((key) => [
+    key,
+    `${ADMIN_FOLDER}/asset_file_transfer_${key}`,
+  ]),
+);
 const SYNC_PEER_CONFIGURATION_ERROR =
   "FRACTO_DATABASE_SYNC_PEERS must be a JSON object mapping server URLs to endpoint and token entries. Setting it to true does not configure a peer. Correct the setting and recreate the server container to load the new environment.";
 const SYNC_JOB_MISSING_ERROR =
@@ -143,15 +170,17 @@ const SYNC_JOB_MISSING_ERROR =
 const SYNC_PEER_AUTHORIZATION_ERROR =
   "The selected server rejected this server’s sync token. Configure the same pair-specific token in FRACTO_DATABASE_SYNC_PEERS on both servers, then recreate the affected containers to load it.";
 export const LOCAL_SERVER_TRANSFER_TEXT = {
-  title: "Mesh and instrument transfers",
-  note: "Export instruments from this server or synchronize mesh files with another server. Choose a trusted connection for each operation.",
+  title: "Asset, mesh and instrument transfers",
+  note: "Send asset files or instruments from this server, or synchronize mesh files with another server. Choose a trusted connection for each operation.",
+  asset_target: "Asset file destination",
   mesh_target: "Mesh synchronization partner",
   instrument_target: "Instrument export destination",
   choose: "Choose a server",
   choose_note: "Choose a server to open the preview and transfer controls.",
   loading: "Loading configured connections…",
   reload: "Reload connections",
-  empty: "No other trusted servers are configured for this feature. Configure a transfer peer, then reload connections.",
+  empty:
+    "No other trusted servers are configured for this feature. Configure a transfer peer, then reload connections.",
   error: "Could not load trusted connections. Reload connections to try again.",
 };
 
@@ -426,6 +455,12 @@ export const KEY_ADMIN_REPOSITORY_NONE = `${ADMIN_FOLDER}/repository_none`;
 export const KEY_ADMIN_COPY_HASH = `${ADMIN_FOLDER}/copy_full_hash`;
 export const KEY_ADMIN_VIEW_GITHUB = `${ADMIN_FOLDER}/view_github`;
 export const APP_ADMIN_TEXT = {
+  ...Object.fromEntries(
+    Object.entries(asset_file_transfer_copy).map(([key, value]) => [
+      ASSET_FILE_TRANSFER_TEXT[key],
+      value,
+    ]),
+  ),
   ...Object.fromEntries(
     Object.entries(instrument_transfer_copy).map(([key, value]) => [
       INSTRUMENT_TRANSFER_TEXT[key],

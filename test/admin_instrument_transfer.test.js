@@ -44,7 +44,7 @@ const deferred = () => {
   });
   return { promise, resolve };
 };
-function harness(overrides = {}, stored = null) {
+function harness(overrides = {}, stored = null, kind) {
   const saved = new Map(
     stored ? [["instrument-transfer:http://source:http://peer", stored]] : [],
   );
@@ -86,12 +86,44 @@ function harness(overrides = {}, stored = null) {
     },
   );
   const component = new Controller({
+    kind,
     source_url: "http://source/",
     server_url: "http://peer/",
   });
   component.componentDidMount();
   return { component, saved };
 }
+
+test("asset controller uses asset endpoints and separate recovery storage", async () => {
+  let previews = 0;
+  const h = harness(
+    {
+      asset_file_transfer_peers: async () => ({
+        protocol_version: 1,
+        peers: [{ peer: "http://peer" }],
+      }),
+      asset_file_transfer_preview: async () => {
+        previews++;
+        return ready();
+      },
+    },
+    null,
+    "assets",
+  );
+  await tick();
+  assert.equal(h.component.state.configured, true);
+  await h.component.preview();
+  assert.equal(previews, 1);
+  assert.equal(
+    h.saved.get("asset-file-transfer:http://source:http://peer"),
+    "job",
+  );
+  assert.equal(
+    h.saved.has("instrument-transfer:http://source:http://peer"),
+    false,
+  );
+  h.component.componentWillUnmount();
+});
 
 test("apply requires an unexpired compatible preview with no conflicts", () => {
   assert.equal(model.transfer_can_apply(ready()), true);
@@ -404,7 +436,7 @@ test("browser API sends versioned JSON through the admin service and preserves s
 test("view shows direction, disables older receivers, and rejects incomplete receipts", () => {
   const catalogs = runInNewContext(
     read("../src/text/AdminText.jsx").replace(/^export /gm, "") +
-      ";({ INSTRUMENT_TRANSFER_TEXT, APP_ADMIN_TEXT })",
+      ";({ INSTRUMENT_TRANSFER_TEXT, ASSET_FILE_TRANSFER_TEXT, APP_ADMIN_TEXT })",
   );
   const View = runInNewContext(
     transformSync(stripped("../src/pages/admin/InstrumentTransferView.jsx"), {
@@ -423,9 +455,10 @@ test("view shows direction, disables older receivers, and rejects incomplete rec
       TransferError: "p",
     },
   );
-  const render = (job) =>
+  const render = (job, kind) =>
     renderToStaticMarkup(
       React.createElement(View, {
+        kind,
         source_url: "http://source",
         server_url: "http://peer",
         configured: true,
@@ -433,6 +466,8 @@ test("view shows direction, disables older receivers, and rejects incomplete rec
       }),
     );
   const old = render({ ...ready(), publication_supported: false });
+  const asset=render({...ready(),state:"blocked",error:{code:"instrument_transfer_manual_merge_required"}},"assets");
+  assert.match(asset,/Asset file synchronization/);assert.match(asset,/Merge the catalogs manually/);assert.doesNotMatch(asset,/Instrument export/);
   assert.match(old, /http:\/\/source/);
   assert.match(old, /http:\/\/peer/);
   assert.match(old, /data-primary="true" disabled/);

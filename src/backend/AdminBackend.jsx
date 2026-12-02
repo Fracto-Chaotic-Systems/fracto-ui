@@ -3,12 +3,53 @@ import { request_json } from "./BackendUtils.jsx";
 import { stream_chat } from "@fracto/sdk/chat/ChatClient.js";
 
 export class AdminBackend {
-  static table_transfer = (action, body) =>
-    request_json(`${service_origin("admin")}/table-transfer/${action}`, body === undefined ? {} : {
+  static asset_file_transfer_peers = (signal) =>
+    request_json(`${service_origin("admin")}/asset-file-transfer/peers`, {
+      signal,
+    });
+  static asset_file_transfer_preview = (peer, signal) =>
+    request_json(`${service_origin("admin")}/asset-file-transfer/jobs`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ protocol_version: 1, peer }),
+      signal,
     });
+  static asset_file_transfer_job = (id, signal) =>
+    request_json(
+      `${service_origin("admin")}/asset-file-transfer/jobs/${encodeURIComponent(id)}`,
+      { signal },
+    );
+  static asset_file_transfer_apply = (id, plan_sha256, signal) =>
+    request_json(
+      `${service_origin("admin")}/asset-file-transfer/jobs/${encodeURIComponent(id)}/apply`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocol_version: 1, plan_sha256 }),
+        signal,
+      },
+    );
+  static asset_file_transfer_cancel = (id, signal) =>
+    request_json(
+      `${service_origin("admin")}/asset-file-transfer/jobs/${encodeURIComponent(id)}/cancel`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocol_version: 1 }),
+        signal,
+      },
+    );
+  static table_transfer = (action, body) =>
+    request_json(
+      `${service_origin("admin")}/table-transfer/${action}`,
+      body === undefined
+        ? {}
+        : {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+    );
   static instrument_transfer_peers = (signal) =>
     request_json(`${service_origin("admin")}/instrument-transfer/peers`, {
       signal,

@@ -1,6 +1,17 @@
 # fracto-ui
 
-Assets inventory uses a transport-only `/api/environment-catalog` proxy to the
+Admin → Servers → This server includes **Asset file synchronization** alongside
+mesh and instrument tools. Select a trusted destination, preview the full asset
+library and its replacement/space counts, then explicitly send files. Import SQL
+table groups separately. Models, textures, media, originals and metadata are
+copied together; destination-only catalog entries require a manual merge.
+The asset controller reuses instrument progress/cancel/receipt handling with
+separate API routes, translated text and recovery storage per source/destination.
+`npm run test:asset-files` verifies these controls. Both servers need the matching
+root/admin/asset/UI versions and persistent models storage; see root
+`deploy/ASSET_FILE_TRANSFER.md` for scope and setup.
+
+Assets inventory uses a transport-only `/api/asset/environment-catalog` proxy to the
 asset service. Imports, catalog files and conversion belong to that service;
 database access belongs to the data service. Both Vite and this UI's static
 `scripts/serve_ui.js` use the same streaming proxy with bounded upstream timeouts.

@@ -15,6 +15,7 @@ export default class AdminInstrumentTransfer extends Component {
   static propTypes = {
     server_url: PropTypes.string.isRequired,
     source_url: PropTypes.string.isRequired,
+    kind: PropTypes.string,
   };
   state = {
     configured: false,
@@ -28,10 +29,14 @@ export default class AdminInstrumentTransfer extends Component {
     cancel_requested: false,
   };
   generation = 0;
+  api = (action, ...args) =>
+    AdminBackend[
+      `${this.props.kind === "assets" ? "asset_file_transfer" : "instrument_transfer"}_${action}`
+    ](...args);
   componentDidMount() {
     this.active = true;
     this.abort = new AbortController();
-    this.storage_key = `instrument-transfer:${normalize(this.props.source_url)}:${normalize(this.props.server_url)}`;
+    this.storage_key = `${this.props.kind === "assets" ? "asset-file-transfer" : "instrument-transfer"}:${normalize(this.props.source_url)}:${normalize(this.props.server_url)}`;
     try {
       this.job_id = sessionStorage.getItem(this.storage_key);
     } catch {
@@ -72,9 +77,7 @@ export default class AdminInstrumentTransfer extends Component {
     this.loading_peers = true;
     if (this.active) this.setState({ loading: true, connection_error: null });
     try {
-      const result = await AdminBackend.instrument_transfer_peers(
-        this.abort.signal,
-      );
+      const result = await this.api("peers", this.abort.signal);
       if (result?.protocol_version !== 1 || !Array.isArray(result.peers))
         throw Object.assign(new Error(), {
           code: "instrument_transfer_upgrade_required",
@@ -112,9 +115,7 @@ export default class AdminInstrumentTransfer extends Component {
     const id = this.job_id,
       generation = this.generation;
     try {
-      const job = this.accept(
-        await AdminBackend.instrument_transfer_job(id, this.abort.signal),
-      );
+      const job = this.accept(await this.api("job", id, this.abort.signal));
       if (this.active && this.job_id === id && this.generation === generation)
         this.setState({
           job,
@@ -157,7 +158,8 @@ export default class AdminInstrumentTransfer extends Component {
     });
     try {
       const job = this.accept(
-        await AdminBackend.instrument_transfer_preview(
+        await this.api(
+          "preview",
           normalize(this.props.server_url),
           this.abort.signal,
         ),
@@ -188,11 +190,7 @@ export default class AdminInstrumentTransfer extends Component {
     this.setState({ pending: "apply", error: null });
     try {
       const updated = this.accept(
-        await AdminBackend.instrument_transfer_apply(
-          job.id,
-          job.plan_sha256,
-          this.abort.signal,
-        ),
+        await this.api("apply", job.id, job.plan_sha256, this.abort.signal),
       );
       if (this.active) this.setState({ job: updated, uncertain: false });
     } catch (error) {
@@ -226,10 +224,7 @@ export default class AdminInstrumentTransfer extends Component {
     this.setState({ pending: "cancel", error: null });
     try {
       const updated = this.accept(
-        await AdminBackend.instrument_transfer_cancel(
-          this.job_id,
-          this.abort.signal,
-        ),
+        await this.api("cancel", this.job_id, this.abort.signal),
       );
       if (this.active)
         this.setState({
@@ -252,6 +247,7 @@ export default class AdminInstrumentTransfer extends Component {
     return (
       <InstrumentTransferView
         {...this.state}
+        kind={this.props.kind}
         source_url={this.props.source_url}
         server_url={this.props.server_url}
         on_preview={this.preview}
