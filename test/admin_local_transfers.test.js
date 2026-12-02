@@ -12,8 +12,8 @@ function fixture(backend = {}) {
   const source = readFileSync(new URL("../src/pages/admin/AdminLocalTransfers.jsx", import.meta.url), "utf8").replace(/^import[\s\S]*?;\r?\n/gm, "").replace("export default class", "class");
   const Controller = runInNewContext(transformSync(source, {loader:"jsx"}).code+";AdminLocalTransfers", {
     React, Component: class {constructor(props){this.props=props;}setState(next){Object.assign(this.state,typeof next==="function"?next(this.state):next);}},
-    AdminBackend:{asset_file_transfer_peers:async()=>{requests.push("assets");return {protocol_version:1,peers:[{peer:"https://ec2"}]};},mesh_sync_peers:async()=>{requests.push("meshes");return {peers:["http://dev/","https://mesh-peer/"]};},instrument_transfer_peers:async()=>{requests.push("instruments");return {protocol_version:1,peers:[{peer:"https://instrument-peer"}]};},...backend},
-    AppText:{get:key=>key},INSTRUMENT_TRANSFER_TEXT:{title:"instrument-title"},ASSET_FILE_TRANSFER_TEXT:{title:"asset-title"},MESH_SYNC_TEXT:{title:"Mesh file synchronization"},
+    AdminBackend:{mesh_sync_peers:async()=>{requests.push("meshes");return {peers:["http://dev/","https://mesh-peer/"]};},instrument_transfer_peers:async()=>{requests.push("instruments");return {protocol_version:1,peers:[{peer:"https://instrument-peer"}]};},...backend},
+    AppText:{get:()=>"Instrument export"},INSTRUMENT_TRANSFER_TEXT:{title:"instrument-title"},MESH_SYNC_TEXT:{title:"Mesh file synchronization"},
     text:{title:"Mesh and instrument transfers",mesh_target:"Mesh synchronization partner",instrument_target:"Instrument export destination",choose:"Choose a server",reload:"Reload connections",error:"connections failed",empty:"no peers"},
     AdminDatabaseSync:"mesh-controller",AdminInstrumentTransfer:"instrument-controller",
   });
@@ -22,25 +22,15 @@ function fixture(backend = {}) {
   return {controller,nodes,requests};
 }
 
-test("This server shows all features before a target is selected and loads separate trusted connections",async()=>{
+test("This server shows both features before a target is selected and loads separate trusted connections",async()=>{
   const h=fixture();
-  assert.equal(h.nodes().filter(n=>n.type==="fieldset").length,3);
-  assert.equal(h.nodes().filter(n=>n.type==="select").length,3);
+  assert.equal(h.nodes().filter(n=>n.type==="fieldset").length,2);
+  assert.equal(h.nodes().filter(n=>n.type==="select").length,2);
   h.controller.componentDidMount();await tick();
-  assert.deepEqual(h.requests,["meshes","instruments","assets"]);
-  assert.deepEqual(Array.from(h.controller.state.assets.peers),["https://ec2"]);
+  assert.deepEqual(h.requests,["meshes","instruments"]);
   assert.deepEqual(Array.from(h.controller.state.meshes.peers),["https://mesh-peer"]);
   assert.deepEqual(Array.from(h.controller.state.instruments.peers),["https://instrument-peer"]);
   assert.equal(h.nodes().some(n=>n.type==="mesh-controller"||n.type==="instrument-controller"),false);
-  h.controller.componentWillUnmount();
-});
-
-test("asset targets use independent controls and never start a transfer on selection",async()=>{
-  const h=fixture({asset_file_transfer_peers:async()=>({protocol_version:1,peers:[{peer:"https://ec2"}]})});
-  h.controller.componentDidMount();await tick();h.controller.select("assets","https://ec2");
-  const asset=h.nodes().find(n=>n.type==="instrument-controller"&&n.props.kind==="assets");
-  assert.equal(asset.props.server_url,"https://ec2");assert.equal(asset.props.source_url,"http://dev");
-  assert.equal(h.controller.state.instruments.selected,"");assert.equal(h.controller.state.meshes.selected,"");
   h.controller.componentWillUnmount();
 });
 
