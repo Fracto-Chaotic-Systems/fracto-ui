@@ -4,6 +4,9 @@
 shows inserts, changed IDs and destination collation warnings returned by the
 data service. Changed records require an explicit authored-version choice;
 destination unique-key and relationship conflicts stop the import.
+The UI passes bundle files through unchanged. New exports are version 2 portable
+bundles; updated destinations accept both versions 1 and 2. Unsupported engine,
+column and value errors explain when an adapter cannot preserve data safely.
 
 The selected remote server has an `AdminInstrumentTransfer` panel for a one-way
 export from this server to that connection. Preview reviews matching/missing

@@ -3,6 +3,10 @@ import { AdminBackend } from "../../backend/AdminBackend.jsx";
 
 const LIMIT = 32 * 1024 * 1024;
 const errors = {
+  transfer_engine_unsupported: "This database engine has no configured table-transfer adapter.",
+  transfer_unsupported_column: "A selected table uses a column type or generated column that this adapter cannot transfer safely.",
+  transfer_value_unsupported: "The bundle contains an unsupported or invalid typed value. Export it again from an updated server.",
+  transfer_value_not_preserved: "The destination cannot preserve a value exactly or accept it under its constraints. No changes were saved; a manual conversion or merge is required.",
   transfer_complex_merge_required: "A complicated merge is required: different IDs share a unique value, or linked records conflict. Resolve these records at the authoring server and export again. No changes were saved.",
   transfer_preview_changed: "Destination data changed after preview. Preview the file again before importing.",
   transfer_requires_associated_tables: "This file omits associated tables. Export the complete group again.",
