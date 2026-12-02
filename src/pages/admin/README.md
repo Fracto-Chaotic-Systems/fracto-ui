@@ -1,5 +1,10 @@
 # Admin pages
 
+`AdminTableTransfer.jsx` provides file export/import for This server. Its preview
+shows inserts, changed IDs and destination collation warnings returned by the
+data service. Changed records require an explicit authored-version choice;
+destination unique-key and relationship conflicts stop the import.
+
 The selected remote server has an `AdminInstrumentTransfer` panel for a one-way
 export from this server to that connection. Preview reviews matching/missing
 files, transfer bytes, conflicts and required/free destination space. Apply sends

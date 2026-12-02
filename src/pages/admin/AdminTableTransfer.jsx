@@ -59,6 +59,7 @@ export default function AdminTableTransfer() {
     </fieldset>
     <p><label>Import bundle <input type="file" accept=".json,application/json" disabled={busy} onChange={readFile} /></label></p>
     {preview && <div>
+      {preview.warnings?.length > 0 && <ul aria-label="Import compatibility notes">{preview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
       <table><caption>Import preview</caption><thead><tr><th>Table</th><th>New</th><th>Changed</th><th>Unchanged</th></tr></thead>
         <tbody>{preview.summary.map((t) => <tr key={t.name}><td>{t.name}</td><td>{t.inserted}</td><td>{t.updated}</td><td>{t.unchanged}</td></tr>)}</tbody></table>
       {preview.conflict_count > 0 && <>

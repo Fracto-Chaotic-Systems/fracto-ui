@@ -58,3 +58,13 @@ test("complicated merge errors are visible and leave no import action available"
   assert.match(h.nodes().find((n) => n.props.role === "alert").props.children, /complicated merge.*No changes were saved/);
   assert.equal(h.button("Import reviewed bundle"), undefined);
 });
+
+test("destination collation notes are visible on a valid import preview", async () => {
+  const warning = "assets: destination text collations differ; destination unique-key rules are checked.";
+  const h = harness(async (action) => action === "groups" ? { groups: [] } : { expected: "token", summary: [], conflicts: [], conflict_count: 0, warnings: [warning] });
+  await tick(); h.render();
+  h.nodes().find((n) => n.type === "input" && n.props.type === "file").props.onChange({ target: { files: [{ size: 2, text: async () => "{}" }] } });
+  await tick(); h.render();
+  assert.ok(h.nodes().some((n) => n.type === "li" && n.props.children === warning));
+  assert.equal(h.button("Import reviewed bundle").props.disabled, false);
+});
