@@ -142,6 +142,19 @@ const SYNC_JOB_MISSING_ERROR =
   "This preview is no longer available, usually because the admin service restarted or the preview expired. Run a fresh preview before syncing.";
 const SYNC_PEER_AUTHORIZATION_ERROR =
   "The selected server rejected this server’s sync token. Configure the same pair-specific token in FRACTO_DATABASE_SYNC_PEERS on both servers, then recreate the affected containers to load it.";
+export const LOCAL_SERVER_TRANSFER_TEXT = {
+  title: "Mesh and instrument transfers",
+  note: "Export instruments from this server or synchronize mesh files with another server. Choose a trusted connection for each operation.",
+  mesh_target: "Mesh synchronization partner",
+  instrument_target: "Instrument export destination",
+  choose: "Choose a server",
+  choose_note: "Choose a server to open the preview and transfer controls.",
+  loading: "Loading configured connections…",
+  reload: "Reload connections",
+  empty: "No other trusted servers are configured for this feature. Configure a transfer peer, then reload connections.",
+  error: "Could not load trusted connections. Reload connections to try again.",
+};
+
 export const MESH_SYNC_TEXT = {
   title: "Mesh file synchronization",
   conflict_preview: "Showing conflict examples:",

@@ -1,6 +1,7 @@
 import AdminServerClients from "./AdminServerClients.jsx";
 import AdminDatabaseSync from "./AdminDatabaseSync.jsx";
 import AdminTableTransfer from "./AdminTableTransfer.jsx";
+import AdminLocalTransfers from "./AdminLocalTransfers.jsx";
 import AdminInstrumentTransfer from "./AdminInstrumentTransfer.jsx";
 import AdminServerTime from "./AdminServerTime.jsx";
 import { server_times, format_server_uptime } from "./AdminServerTimes.js";
@@ -671,6 +672,7 @@ export class AdminServers extends Component {
                 </MarkdownDocument>
               )}
               {is_local_server && <AdminTableTransfer />}
+              {is_local_server && <AdminLocalTransfers source_url={globalThis.location?.origin || ""} />}
               {selected_server && !is_local_server && (
                 <AdminDatabaseSync
                   key={`sync:${selected_server}`}

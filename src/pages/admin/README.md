@@ -1,5 +1,14 @@
 # Admin pages
 
+This server also mounts `AdminLocalTransfers.jsx`: mesh synchronization and
+instrument export are always visible, with independent target selectors loaded
+from each feature's configured peer allowlist. The address book is not required
+to find these tools or choose a trusted target. No target, preview or write is
+chosen automatically. Selecting a target mounts the existing controllers and
+preserves their checks, confirmation flows, polling and per-peer job recovery.
+Local target lists ignore responses after unmount or a newer reload. Remote
+server entries retain their original transfer panels.
+
 `AdminTableTransfer.jsx` provides file export/import for This server. Its preview
 shows inserts, changed IDs and destination collation warnings returned by the
 data service. Changed records require an explicit authored-version choice;
