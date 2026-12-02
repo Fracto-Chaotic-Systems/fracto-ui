@@ -3,6 +3,12 @@ import { request_json } from "./BackendUtils.jsx";
 import { stream_chat } from "@fracto/sdk/chat/ChatClient.js";
 
 export class AdminBackend {
+  static table_transfer = (action, body) =>
+    request_json(`${service_origin("admin")}/table-transfer/${action}`, body === undefined ? {} : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   static instrument_transfer_peers = (signal) =>
     request_json(`${service_origin("admin")}/instrument-transfer/peers`, {
       signal,
