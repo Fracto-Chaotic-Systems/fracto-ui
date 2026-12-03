@@ -6,13 +6,23 @@ import { transformSync } from "esbuild";
 import React from "react";
 import { setImmediate } from "node:timers";
 import {
-  TransferPeerHealth,
   healthy_transfer_peers,
   normalize_transfer_url,
 } from "../src/pages/admin/TransferPeerHealth.js";
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function fixture(backend = {}, health_backend = {}) {
+const observed = (id, status = "ready", error = null) => ({
+  health: { contract_version: 1, startup_id: id, status, services: {} },
+  error,
+});
+
+function fixture(
+  backend = {},
+  remote_health = {
+    "https://mesh-peer/": observed("mesh"),
+    "https://instrument-peer/": observed("instrument"),
+  },
+) {
   const requests = [];
   const source = readFileSync(
     new URL("../src/pages/admin/AdminLocalTransfers.jsx", import.meta.url),
@@ -36,24 +46,13 @@ function fixture(backend = {}, health_backend = {}) {
           callback?.();
         }
       },
-      TransferPeerHealth,
       healthy_transfer_peers,
       normalize_transfer_url,
-      AbortSignal,
-      ServerBackend: {
-        health: async () => ({
-          contract_version: 1,
-          startup_id: "local",
-          status: "ready",
-          services: {},
-        }),
-        health_at: async (url) => ({
-          contract_version: 1,
-          startup_id: url,
-          status: "ready",
-          services: {},
-        }),
-        ...health_backend,
+      setInterval: () => {
+        throw Error("Transfer selectors must not poll health");
+      },
+      fetch: () => {
+        throw Error("Transfer selectors must not fetch health");
       },
       AdminBackend: {
         mesh_sync_peers: async () => {
@@ -85,7 +84,11 @@ function fixture(backend = {}, health_backend = {}) {
       AdminInstrumentTransfer: "instrument-controller",
     },
   );
-  const controller = new Controller({ source_url: "http://dev" });
+  const controller = new Controller({
+    source_url: "http://dev",
+    local_health: observed("local").health,
+    remote_health,
+  });
   const nodes = () => {
     const result = [];
     const walk = (node) => {
@@ -198,13 +201,13 @@ test("a newer connection reload wins and unmounted panels ignore late responses"
 });
 
 test("both dropdowns show only healthy peers, omit self aliases, and clear an unhealthy destination", async () => {
-  let ready = true;
   const peers = [
     "http://dev/",
     "http://dev-alias",
     "https://ec2",
     "http://offline",
     "http://starting",
+    "http://unknown",
   ];
   const h = fixture(
     {
@@ -215,20 +218,11 @@ test("both dropdowns show only healthy peers, omit self aliases, and clear an un
       }),
     },
     {
-      health_at: async (url) => {
-        if (url === "http://offline") throw Error("offline");
-        return {
-          contract_version: 1,
-          services: {},
-          startup_id: url === "http://dev-alias" ? "local" : url,
-          status:
-            url === "http://starting"
-              ? "starting"
-              : ready
-                ? "ready"
-                : "degraded",
-        };
-      },
+      "http://dev/": observed("local"),
+      "http://dev-alias/": observed("local"),
+      "https://ec2/": observed("ec2"),
+      "http://offline/": observed("offline", "ready", "offline"),
+      "http://starting/": observed("starting", "starting"),
     },
   );
   h.controller.componentDidMount();
@@ -244,15 +238,24 @@ test("both dropdowns show only healthy peers, omit self aliases, and clear an un
   assert.equal(h.controller.state.instruments.selected, "");
   h.controller.select("instruments", "https://ec2");
   assert.ok(h.nodes().some((node) => node.type === "instrument-controller"));
-  ready = false;
-  await h.controller.health.refresh();
+  const update = (remote_health) => {
+    const previous = h.controller.props;
+    h.controller.props = { ...previous, remote_health };
+    h.controller.componentDidUpdate(previous);
+  };
+  update({
+    ...h.controller.props.remote_health,
+    "https://ec2/": observed("ec2", "degraded"),
+  });
   assert.equal(h.controller.state.instruments.selected, "");
   assert.equal(
     h.nodes().some((node) => node.type === "instrument-controller"),
     false,
   );
-  ready = true;
-  await h.controller.health.refresh();
+  update({
+    ...h.controller.props.remote_health,
+    "https://ec2/": observed("ec2"),
+  });
   assert.equal(h.controller.state.instruments.selected, "");
   h.controller.componentWillUnmount();
 });

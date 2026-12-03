@@ -2,14 +2,17 @@
 
 This server also mounts `AdminLocalTransfers.jsx`: mesh synchronization and
 instrument export are always visible, with independent target selectors loaded
-from each feature's configured peer allowlist. The address book is not required
-to find these tools or choose a trusted target. No target, preview or write is
+from each feature's configured peer allowlist intersected with the healthy
+servers already shown in the page's left-hand list. No target, preview or write is
 chosen automatically. Selecting a target mounts the existing controllers and
 preserves their checks, confirmation flows, polling and per-peer job recovery.
-`TransferPeerHealth.js` shares a health round across the two feature allowlists,
-refreshing every five seconds. Only fresh version-1 `ready`/`healthy` responses
-with a startup identity are selectable; unavailable, starting, degraded, unknown
-and responses older than fifteen seconds are excluded. The local startup ID
+`AdminServers` passes its existing local and remote health observations into the
+selectors. Its existing five-second refresh updates both the left-hand list and
+the dropdowns. `TransferPeerHealth.js` only filters these observations; it creates
+no fetches, timers, independent health round or freshness cache. Only known
+version-1 `ready`/`healthy` observations without errors and with a startup identity
+are selectable; configured peers absent from the page's server list are excluded.
+The local startup ID
 excludes self even through a different host/IP/proxy URL. Missing local identity
 keeps targets unavailable until it can be established. Health never adds an
 untrusted connection. A destination that loses health is deselected; recovery

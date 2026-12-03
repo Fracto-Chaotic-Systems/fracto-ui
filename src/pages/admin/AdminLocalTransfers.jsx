@@ -8,9 +8,7 @@ import {
 } from "../../text/AdminText.jsx";
 import AdminDatabaseSync from "./AdminDatabaseSync.jsx";
 import AdminInstrumentTransfer from "./AdminInstrumentTransfer.jsx";
-import ServerBackend from "../../backend/ServerBackend.jsx";
 import {
-  TransferPeerHealth,
   healthy_transfer_peers,
   normalize_transfer_url,
 } from "./TransferPeerHealth.js";
@@ -19,38 +17,30 @@ const empty = () => ({ loading: true, peers: [], selected: "", error: "" });
 
 /** This server owns outgoing actions; each feature has its own trusted targets. */
 export default class AdminLocalTransfers extends Component {
-  state = { meshes: empty(), instruments: empty(), health: null };
+  state = { meshes: empty(), instruments: empty() };
   requests = { meshes: 0, instruments: 0 };
   componentDidMount() {
     this.active = true;
-    this.health = new TransferPeerHealth({
-      read_local: () => ServerBackend.health(AbortSignal.timeout(4000)),
-      read_remote: (url) => ServerBackend.health_at(url),
-      on_change: (health) => {
-        if (!this.active) return;
-        this.setState((state) => {
-          const next = { health };
-          for (const kind of ["meshes", "instruments"])
-            if (
-              state[kind].selected &&
-              !healthy_transfer_peers(
-                state[kind].peers,
-                this.props.source_url,
-                health,
-              ).includes(state[kind].selected)
-            )
-              next[kind] = { ...state[kind], selected: "" };
-          return next;
-        });
-      },
-    });
-    this.health.start();
     void this.load("meshes");
     void this.load("instruments");
   }
   componentWillUnmount() {
     this.active = false;
-    this.health.stop();
+  }
+  componentDidUpdate(previous) {
+    if (
+      previous.local_health === this.props.local_health &&
+      previous.remote_health === this.props.remote_health
+    )
+      return;
+    const next = {};
+    for (const kind of ["meshes", "instruments"])
+      if (
+        this.state[kind].selected &&
+        !this.available_peers(kind).includes(this.state[kind].selected)
+      )
+        next[kind] = { ...this.state[kind], selected: "" };
+    if (Object.keys(next).length) this.setState(next);
   }
   load = async (kind) => {
     const request = ++this.requests[kind];
@@ -79,31 +69,23 @@ export default class AdminLocalTransfers extends Component {
         (url) => url !== normalize_transfer_url(this.props.source_url || ""),
       );
       if (this.active && request === this.requests[kind])
-        this.setState(
-          (state) => ({
-            [kind]: {
-              loading: false,
-              peers,
-              selected: peers.includes(state[kind].selected)
-                ? state[kind].selected
-                : "",
-              error: "",
-            },
-          }),
-          () => {
-            this.health.set_peers([
-              ...this.state.meshes.peers,
-              ...this.state.instruments.peers,
-            ]);
-            void this.health.refresh();
+        this.setState((state) => ({
+          [kind]: {
+            loading: false,
+            peers,
+            selected: peers.includes(state[kind].selected)
+              ? state[kind].selected
+              : "",
+            error: "",
           },
-        );
+        }));
     } catch {
       if (this.active && request === this.requests[kind])
         this.setState((state) => ({
           [kind]: {
             ...state[kind],
             peers: [],
+            selected: "",
             loading: false,
             error: text.error,
           },
@@ -118,14 +100,12 @@ export default class AdminLocalTransfers extends Component {
     healthy_transfer_peers(
       this.state[kind].peers,
       this.props.source_url,
-      this.state.health,
+      this.props.local_health,
+      this.props.remote_health,
     );
   render_feature = (kind) => {
     const state = this.state[kind];
     const peers = this.available_peers(kind);
-    const checking = state.peers.some(
-      (url) => !Object.hasOwn(this.state.health?.remote || {}, url),
-    );
     const selected = peers.includes(state.selected) ? state.selected : "";
     const title =
       kind === "meshes"
@@ -159,11 +139,9 @@ export default class AdminLocalTransfers extends Component {
         >
           {text.reload}
         </button>
-        {(state.loading || checking) && <p role="status">{text.loading}</p>}
+        {state.loading && <p role="status">{text.loading}</p>}
         {state.error && <p role="alert">{state.error}</p>}
-        {!state.loading && !checking && !state.error && !peers.length && (
-          <p>{text.empty}</p>
-        )}
+        {!state.loading && !state.error && !peers.length && <p>{text.empty}</p>}
         {!selected && peers.length > 0 && <p>{text.choose_note}</p>}
         {selected &&
           (kind === "meshes" ? (

@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  TransferPeerHealth,
   healthy_transfer_peers,
   normalize_transfer_url,
 } from "../src/pages/admin/TransferPeerHealth.js";
@@ -12,7 +11,12 @@ const health = (startup_id, status = "ready") => ({
   status,
   services: {},
 });
-test("destinations require fresh healthy identities and exclude the current server through every alias", () => {
+const observed = (startup_id, status = "ready", error = null) => ({
+  health: health(startup_id, status),
+  error,
+});
+
+test("selectors intersect trusted peers with the page's known healthy server observations and exclude self aliases", () => {
   const peers = [
     "http://dev",
     "http://dev-ip",
@@ -21,33 +25,26 @@ test("destinations require fresh healthy identities and exclude the current serv
     "http://failed",
     "http://unknown",
   ];
-  const snapshot = {
-    checked_at: 1000,
-    local: health("local"),
-    remote: {
-      "http://dev": health("local"),
-      "http://dev-ip": health("local"),
-      "https://ec2": health("other"),
-      "http://starting": health("starting", "starting"),
-      "http://failed": null,
-      "http://unknown": { contract_version: 1, status: "ready", services: {} },
-    },
+  const remote = {
+    "http://dev/": observed("local"),
+    "http://dev-ip/": observed("local"),
+    "https://ec2/": observed("other"),
+    "http://starting/": observed("starting", "starting"),
+    "http://failed/": observed("failed", "ready", "offline"),
+    "https://healthy-but-untrusted/": observed("untrusted"),
   };
+  const before = structuredClone(remote);
   assert.deepEqual(
-    healthy_transfer_peers(peers, "http://dev/", snapshot, 1000),
+    healthy_transfer_peers(peers, "http://dev/", health("local"), remote),
     ["https://ec2"],
   );
+  assert.deepEqual(remote, before);
   assert.deepEqual(
-    healthy_transfer_peers(peers, "http://dev/", snapshot, 16001),
+    healthy_transfer_peers(peers, "http://dev/", null, remote),
     [],
   );
   assert.deepEqual(
-    healthy_transfer_peers(
-      peers,
-      "http://dev/",
-      { ...snapshot, local: null },
-      1000,
-    ),
+    healthy_transfer_peers(peers, "http://dev/", health("local"), {}),
     [],
   );
   assert.equal(
@@ -56,75 +53,21 @@ test("destinations require fresh healthy identities and exclude the current serv
   );
   assert.equal(normalize_transfer_url("http://user:secret@example.com"), "");
 });
-test("shared health rounds remove failed and degraded peers and ignore responses after stop", async () => {
-  let timer,
-    now = 1000,
-    status = "ready",
-    fail = false,
-    local_fail = false,
-    reads = 0;
-  const changes = [];
-  const poller = new TransferPeerHealth({
-    now: () => now,
-    set_timer: (callback) => {
-      timer = callback;
-      return 1;
-    },
-    clear_timer: () => {},
-    read_local: () => {
-      if (local_fail) throw Error("offline");
-      return health("local");
-    },
-    read_remote: async () => {
-      reads++;
-      if (fail) throw Error("offline");
-      return health("remote", status);
-    },
-    on_change: (value) => changes.push(value),
-  });
-  poller.set_peers(["https://peer/", "https://peer"]);
-  poller.start();
-  await poller.refresh();
-  assert.equal(reads, 1);
+
+test("the next page health result directly updates available destinations without a second poller or freshness cache", () => {
+  const peer = "https://peer";
+  const available = (observation) =>
+    healthy_transfer_peers([peer], "http://dev", health("local"), {
+      [peer + "/"]: observation,
+    });
+  assert.deepEqual(available(observed("remote")), [peer]);
+  assert.deepEqual(available(observed("remote", "degraded")), []);
+  assert.deepEqual(available({ health: null, error: "unreachable" }), []);
+  assert.deepEqual(available(observed("remote", "healthy")), [peer]);
   assert.deepEqual(
-    healthy_transfer_peers(["https://peer"], "http://dev", poller.value, now),
-    ["https://peer"],
-  );
-  status = "degraded";
-  await poller.refresh();
-  assert.deepEqual(
-    healthy_transfer_peers(["https://peer"], "http://dev", poller.value, now),
+    available({
+      health: { contract_version: 1, status: "ready", services: {} },
+    }),
     [],
   );
-  status = "healthy";
-  await poller.refresh();
-  assert.equal(
-    healthy_transfer_peers(["https://peer"], "http://dev", poller.value, now)
-      .length,
-    1,
-  );
-  fail = true;
-  await poller.refresh();
-  assert.deepEqual(
-    healthy_transfer_peers(["https://peer"], "http://dev", poller.value, now),
-    [],
-  );
-  fail = false;
-  local_fail = true;
-  await poller.refresh();
-  assert.equal(poller.value.local, null);
-  local_fail = false;
-  await poller.refresh();
-  now += 16000;
-  timer();
-  assert.deepEqual(
-    healthy_transfer_peers(["https://peer"], "http://dev", changes.at(-1), now),
-    [],
-  );
-  poller.stop();
-  await Promise.resolve();
-  await Promise.resolve();
-  const count = changes.length;
-  await poller.refresh();
-  assert.equal(changes.length, count);
 });

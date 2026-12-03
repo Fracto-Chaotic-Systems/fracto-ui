@@ -672,7 +672,13 @@ export class AdminServers extends Component {
                 </MarkdownDocument>
               )}
               {is_local_server && <AdminTableTransfer />}
-              {is_local_server && <AdminLocalTransfers source_url={globalThis.location?.origin || ""} />}
+              {is_local_server && (
+                <AdminLocalTransfers
+                  source_url={globalThis.location?.origin || ""}
+                  local_health={health}
+                  remote_health={remote_health}
+                />
+              )}
               {selected_server && !is_local_server && (
                 <AdminDatabaseSync
                   key={`sync:${selected_server}`}

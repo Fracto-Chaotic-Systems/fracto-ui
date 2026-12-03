@@ -8,10 +8,9 @@ export class ServerBackend {
    * @returns {Promise<Object>} Health response from GET /healthz.
    * @calledBy AdminStatus
    */
-  static health = (signal) =>
+  static health = () =>
     request_json(`${service_origin("main")}/healthz`, {
       credentials: "omit",
-      signal,
     });
 
   /** Fetches public health data from another Fracto main server.
