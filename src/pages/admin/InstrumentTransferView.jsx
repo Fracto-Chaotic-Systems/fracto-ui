@@ -41,7 +41,6 @@ export default function InstrumentTransferView({
   on_preview,
   on_apply,
   on_cancel,
-  on_reload,
 }) {
   const active = transfer_active(job),
     busy = !!pending || active || uncertain;
@@ -119,9 +118,6 @@ export default function InstrumentTransferView({
           disabled={!configured || loading || busy}
         >
           {text(job || error ? "preview_again" : "preview")}
-        </button>
-        <button type="button" onClick={on_reload} disabled={loading || busy}>
-          {text("reload")}
         </button>
       </TransferActions>
       {job && (

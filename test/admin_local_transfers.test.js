@@ -111,7 +111,19 @@ test("This server shows both features before a target is selected and loads sepa
   const h = fixture();
   assert.equal(h.nodes().filter((n) => n.type === "fieldset").length, 2);
   assert.equal(h.nodes().filter((n) => n.type === "select").length, 2);
+  assert.equal(
+    h.nodes().some((node) => node.type === "button"),
+    false,
+  );
   h.controller.componentDidMount();
+  await tick();
+  assert.deepEqual(h.requests, ["meshes", "instruments"]);
+  const previous = h.controller.props;
+  h.controller.props = {
+    ...previous,
+    remote_health: { ...previous.remote_health },
+  };
+  h.controller.componentDidUpdate(previous);
   await tick();
   assert.deepEqual(h.requests, ["meshes", "instruments"]);
   assert.deepEqual(Array.from(h.controller.state.meshes.peers), [
@@ -170,7 +182,7 @@ test("explicit target choices mount the existing controls with correct direction
   h.controller.componentWillUnmount();
 });
 
-test("connection errors remain visible and reload recovers without automatically starting a transfer", async () => {
+test("connection errors retry on a server-list notification without automatically starting a transfer", async () => {
   let failed = true;
   const h = fixture({
     mesh_sync_peers: async () => {
@@ -182,7 +194,13 @@ test("connection errors remain visible and reload recovers without automatically
   await tick();
   assert.equal(h.controller.state.meshes.error, "connections failed");
   failed = false;
-  await h.controller.load("meshes");
+  const previous = h.controller.props;
+  h.controller.props = {
+    ...previous,
+    remote_health: { ...previous.remote_health },
+  };
+  h.controller.componentDidUpdate(previous);
+  await tick();
   assert.equal(h.controller.state.meshes.error, "");
   assert.ok(
     h.nodes().some((n) => n.type === "p" && n.props.children === "no peers"),

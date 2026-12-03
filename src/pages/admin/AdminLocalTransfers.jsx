@@ -21,6 +21,7 @@ export default class AdminLocalTransfers extends Component {
   requests = { meshes: 0, instruments: 0 };
   componentDidMount() {
     this.active = true;
+    this.source_startup_id = this.props.local_health?.startup_id;
     void this.load("meshes");
     void this.load("instruments");
   }
@@ -33,6 +34,15 @@ export default class AdminLocalTransfers extends Component {
       previous.remote_health === this.props.remote_health
     )
       return;
+    const startup_id = this.props.local_health?.startup_id;
+    const restarted =
+      startup_id &&
+      this.source_startup_id &&
+      startup_id !== this.source_startup_id;
+    if (startup_id) this.source_startup_id = startup_id;
+    for (const kind of ["meshes", "instruments"])
+      if (!this.state[kind].loading && (this.state[kind].error || restarted))
+        void this.load(kind);
     const next = {};
     for (const kind of ["meshes", "instruments"])
       if (
@@ -138,13 +148,6 @@ export default class AdminLocalTransfers extends Component {
             ))}
           </select>
         </label>{" "}
-        <button
-          type="button"
-          disabled={state.loading}
-          onClick={() => this.load(kind)}
-        >
-          {text.reload}
-        </button>
         {state.loading && <p role="status">{text.loading}</p>}
         {state.error && <p role="alert">{state.error}</p>}
         {!state.loading && !state.error && !peers.length && <p>{text.empty}</p>}
@@ -161,6 +164,7 @@ export default class AdminLocalTransfers extends Component {
               key={`instruments:${selected}`}
               server_url={selected}
               source_url={this.props.source_url || ""}
+              connection_state={this.props.remote_health}
             />
           ))}
       </fieldset>

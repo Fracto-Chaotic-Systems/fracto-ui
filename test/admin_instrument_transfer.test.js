@@ -106,6 +106,28 @@ test("apply requires an unexpired compatible preview with no conflicts", () => {
     assert.equal(model.transfer_can_apply({ ...ready(), ...patch }), false);
 });
 
+test("a server-list update retries a failed connection check without a reload button", async () => {
+  let failing = true,
+    calls = 0;
+  const h = harness({
+    instrument_transfer_peers: async () => {
+      calls++;
+      if (failing) throw Error("offline");
+      return { protocol_version: 1, peers: [{ peer: "http://peer" }] };
+    },
+  });
+  await tick();
+  assert.equal(h.component.state.configured, false);
+  failing = false;
+  const previous = h.component.props;
+  h.component.props = { ...previous, connection_state: {} };
+  h.component.componentDidUpdate(previous);
+  await tick();
+  assert.equal(h.component.state.configured, true);
+  assert.equal(calls, 2);
+  h.component.componentWillUnmount();
+});
+
 test("source replacement permits reviewed conflicts only when explicitly negotiated", () => {
   const job = ready();
   job.summary.conflict_files = 2;
@@ -433,6 +455,7 @@ test("view shows direction, disables older receivers, and rejects incomplete rec
       }),
     );
   const old = render({ ...ready(), publication_supported: false });
+  assert.doesNotMatch(old, /Reload connections/);
   assert.match(old, /http:\/\/source/);
   assert.match(old, /http:\/\/peer/);
   assert.match(old, /data-primary="true" disabled/);

@@ -701,6 +701,7 @@ export class AdminServers extends Component {
               {selected_server && !is_local_server && (
                 <AdminInstrumentTransfer
                   key={`instruments:${selected_server}`}
+                  connection_state={selected_remote}
                   server_url={selected_server}
                   source_url={globalThis.location?.origin || ""}
                 />

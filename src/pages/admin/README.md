@@ -8,7 +8,11 @@ chosen automatically. Selecting a target mounts the existing controllers and
 preserves their checks, confirmation flows, polling and per-peer job recovery.
 `AdminServers` passes its existing local and remote health observations into the
 selectors. Its existing five-second refresh updates both the left-hand list and
-the dropdowns. The parent also passes the same readable labels used in
+the dropdowns directly through props; there are no manual reload-connections
+buttons. Failed peer-configuration checks retry on subsequent server-list
+notifications, and a source restart refreshes the selectors' trusted allowlists.
+Healthy list updates do not trigger additional peer-configuration requests.
+The parent also passes the same readable labels used in
 the left-hand tree, including custom titles and discovered-name fallbacks.
 Dropdown option values and URL tooltips retain the actual peer addresses, so
 renaming a server does not change the transfer target. `TransferPeerHealth.js`

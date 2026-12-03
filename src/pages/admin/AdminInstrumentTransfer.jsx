@@ -15,6 +15,7 @@ export default class AdminInstrumentTransfer extends Component {
   static propTypes = {
     server_url: PropTypes.string.isRequired,
     source_url: PropTypes.string.isRequired,
+    connection_state: PropTypes.object,
   };
   state = {
     configured: false,
@@ -46,6 +47,13 @@ export default class AdminInstrumentTransfer extends Component {
     this.active = false;
     this.abort.abort();
     clearInterval(this.timer);
+  }
+  componentDidUpdate(previous) {
+    if (
+      previous.connection_state !== this.props.connection_state &&
+      !this.state.configured
+    )
+      void this.load_peers();
   }
   remember = (id) => {
     this.job_id = id;
@@ -257,7 +265,6 @@ export default class AdminInstrumentTransfer extends Component {
         on_preview={this.preview}
         on_apply={this.apply}
         on_cancel={this.cancel}
-        on_reload={this.load_peers}
       />
     );
   }

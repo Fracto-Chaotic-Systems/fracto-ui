@@ -5,8 +5,7 @@ const instrument_transfer_copy = {
   source: "From this server",
   destination: "To selected server",
   setup:
-    "Configure this connection as a trusted transfer peer on both servers, then reload connections.",
-  reload: "Reload connections",
+    "Configure this connection as a trusted transfer peer on both servers. Connection checks update automatically with the server list.",
   loading: "Checking connection…",
   configured: "Connection ready for preview.",
   preview: "Preview instrument export",
@@ -98,7 +97,7 @@ const instrument_transfer_copy = {
   error_origin:
     "This page’s address does not match the server’s configured UI address. Open the configured address before exporting.",
   error_configuration:
-    "The trusted peer configuration is invalid. Correct the server connection settings and reload connections.",
+    "The trusted peer configuration is invalid. Correct the server connection settings; checks retry automatically as the server list updates.",
   error_busy:
     "Another instrument operation is active. Wait for it to finish, then preview again.",
   error_missing:
@@ -150,10 +149,10 @@ export const LOCAL_SERVER_TRANSFER_TEXT = {
   choose: "Choose a server",
   choose_note: "Choose a server to open the preview and transfer controls.",
   loading: "Loading configured connections…",
-  reload: "Reload connections",
   empty:
     "No healthy trusted destinations are listed. Add the server to this page and configure its trusted connection.",
-  error: "Could not load trusted connections. Reload connections to try again.",
+  error:
+    "Could not load trusted connections. The next server-list update will retry automatically.",
 };
 
 export const MESH_SYNC_TEXT = {
