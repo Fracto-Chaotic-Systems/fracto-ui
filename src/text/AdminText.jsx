@@ -144,14 +144,15 @@ const SYNC_PEER_AUTHORIZATION_ERROR =
   "The selected server rejected this server’s sync token. Configure the same pair-specific token in FRACTO_DATABASE_SYNC_PEERS on both servers, then recreate the affected containers to load it.";
 export const LOCAL_SERVER_TRANSFER_TEXT = {
   title: "Mesh and instrument transfers",
-  note: "Export instruments from this server or synchronize mesh files with another server. Choose a trusted connection for each operation.",
+  note: "Export instruments from this server or synchronize mesh files with another server. Destinations include only healthy trusted servers; this server and its aliases are excluded. Health is refreshed automatically.",
   mesh_target: "Mesh synchronization partner",
   instrument_target: "Instrument export destination",
   choose: "Choose a server",
   choose_note: "Choose a server to open the preview and transfer controls.",
-  loading: "Loading configured connections…",
+  loading: "Checking configured connections and server health…",
   reload: "Reload connections",
-  empty: "No other trusted servers are configured for this feature. Configure a transfer peer, then reload connections.",
+  empty:
+    "No healthy destinations are currently available. Check the other servers and trusted connections, then reload connections.",
   error: "Could not load trusted connections. Reload connections to try again.",
 };
 

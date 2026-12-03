@@ -6,8 +6,17 @@ from each feature's configured peer allowlist. The address book is not required
 to find these tools or choose a trusted target. No target, preview or write is
 chosen automatically. Selecting a target mounts the existing controllers and
 preserves their checks, confirmation flows, polling and per-peer job recovery.
-Local target lists ignore responses after unmount or a newer reload. Remote
-server entries retain their original transfer panels.
+`TransferPeerHealth.js` shares a health round across the two feature allowlists,
+refreshing every five seconds. Only fresh version-1 `ready`/`healthy` responses
+with a startup identity are selectable; unavailable, starting, degraded, unknown
+and responses older than fifteen seconds are excluded. The local startup ID
+excludes self even through a different host/IP/proxy URL. Missing local identity
+keeps targets unavailable until it can be established. Health never adds an
+untrusted connection. A destination that loses health is deselected; recovery
+does not automatically select it or start a transfer. Running server jobs retain
+the existing leave/recovery behavior. Local target lists ignore responses after
+unmount or a newer reload. Remote server entries retain their original transfer
+panels.
 
 `AdminTableTransfer.jsx` provides file export/import for This server. Its preview
 shows inserts, changed IDs and destination collation warnings returned by the
