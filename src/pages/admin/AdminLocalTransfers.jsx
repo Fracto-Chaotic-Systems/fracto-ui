@@ -106,6 +106,12 @@ export default class AdminLocalTransfers extends Component {
   render_feature = (kind) => {
     const state = this.state[kind];
     const peers = this.available_peers(kind);
+    const labels = Object.fromEntries(
+      Object.entries(this.props.server_labels || {}).map(([url, label]) => [
+        normalize_transfer_url(url),
+        label,
+      ]),
+    );
     const selected = peers.includes(state.selected) ? state.selected : "";
     const title =
       kind === "meshes"
@@ -126,8 +132,8 @@ export default class AdminLocalTransfers extends Component {
           >
             <option value="">{text.choose}</option>
             {peers.map((url) => (
-              <option key={url} value={url}>
-                {url}
+              <option key={url} value={url} title={url}>
+                {labels[url] || url}
               </option>
             ))}
           </select>

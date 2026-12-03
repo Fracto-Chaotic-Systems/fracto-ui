@@ -88,6 +88,10 @@ function fixture(
     source_url: "http://dev",
     local_health: observed("local").health,
     remote_health,
+    server_labels: {
+      "https://mesh-peer/": "Mesh lab",
+      "https://instrument-peer/": "Music lab",
+    },
   });
   const nodes = () => {
     const result = [];
@@ -116,6 +120,16 @@ test("This server shows both features before a target is selected and loads sepa
   assert.deepEqual(Array.from(h.controller.state.instruments.peers), [
     "https://instrument-peer",
   ]);
+  assert.deepEqual(
+    h
+      .nodes()
+      .filter((node) => node.type === "option" && node.props.value)
+      .map((node) => [node.props.value, node.props.children]),
+    [
+      ["https://mesh-peer", "Mesh lab"],
+      ["https://instrument-peer", "Music lab"],
+    ],
+  );
   assert.equal(
     h
       .nodes()

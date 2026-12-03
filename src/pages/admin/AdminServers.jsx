@@ -540,6 +540,11 @@ export class AdminServers extends Component {
       health,
       error,
     );
+    const server_labels = Object.fromEntries(
+      server_tree[0].children
+        .filter((entry) => entry.key.startsWith("server:"))
+        .map((entry) => [entry.key.slice(7), entry.label]),
+    );
     const is_local_server = selected_server === THIS_SERVER_KEY;
     const selected_remote = is_local_server
       ? null
@@ -677,6 +682,7 @@ export class AdminServers extends Component {
                   source_url={globalThis.location?.origin || ""}
                   local_health={health}
                   remote_health={remote_health}
+                  server_labels={server_labels}
                 />
               )}
               {selected_server && !is_local_server && (

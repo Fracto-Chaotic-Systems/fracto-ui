@@ -8,7 +8,11 @@ chosen automatically. Selecting a target mounts the existing controllers and
 preserves their checks, confirmation flows, polling and per-peer job recovery.
 `AdminServers` passes its existing local and remote health observations into the
 selectors. Its existing five-second refresh updates both the left-hand list and
-the dropdowns. `TransferPeerHealth.js` only filters these observations; it creates
+the dropdowns. The parent also passes the same readable labels used in
+the left-hand tree, including custom titles and discovered-name fallbacks.
+Dropdown option values and URL tooltips retain the actual peer addresses, so
+renaming a server does not change the transfer target. `TransferPeerHealth.js`
+only filters the existing observations; it creates
 no fetches, timers, independent health round or freshness cache. Only known
 version-1 `ready`/`healthy` observations without errors and with a startup identity
 are selectable; configured peers absent from the page's server list are excluded.
