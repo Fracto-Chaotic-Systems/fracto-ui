@@ -1,5 +1,16 @@
 # UI backend clients
 
+`RemoteServerHealth.js` probes `/api/main/healthz` first on public/proxied server
+addresses. `/healthz` there can be UI HTML with no CORS permission, not a main
+health endpoint. Direct UI ports 3006/3106 map to main ports 3001/3101, which use
+`/healthz` directly. Custom-port fallback discovery is retained and cached; all
+health requests omit credentials and remain readable JSON requests, never opaque
+`no-cors` requests.
+
+Legacy `TilesBackend.upload_points` sends only its URL and point payload.
+`Access-Control-Allow-*` and exposed-header policies belong to the remote server's
+response; browser requests do not set them or attempt a `no-cors` workaround.
+
 `TilesBackend.start_terrain_cache` and `terrain_cache_job` start/poll the
 freeform selected-entry terrain-cache test on the tiles service.
 `TilesBackend.mesh_heat_map` and `mesh_inventory` provide abortable JSON reads

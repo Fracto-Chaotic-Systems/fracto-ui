@@ -193,15 +193,7 @@ export class TilesBackend {
   static upload_points = (short_code, tile_points, dir) => {
     const url = `${FRACTO_PROD_URL}/new_tile.php?short_code=${short_code}&dir=${dir}`;
     try {
-      axios.post(url, tile_points, {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Expose-Headers": "Access-Control-*",
-          "Access-Control-Allow-Methods": "GET,PUT,POST,DELETE,PATCH,OPTIONS",
-        },
-        mode: "no-cors",
-        crossdomain: true,
-      });
+      axios.post(url, tile_points);
     } catch (e) {
       console.log("upload_points error", e);
     }
