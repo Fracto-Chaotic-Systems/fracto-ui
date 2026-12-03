@@ -158,7 +158,7 @@ export const LOCAL_SERVER_TRANSFER_TEXT = {
 export const MESH_SYNC_TEXT = {
   title: "Mesh file synchronization",
   conflict_preview: "Showing conflict examples:",
-  note: "Share validated mesh files in both directions. Numerical tiles, database tables, and each server’s inventory journals stay local. Both servers must use the same mesh build profile and tile-source identity.",
+  note: "Share meshes between servers with matching numerical-source generations and build profiles. Preview reads the corresponding numerical tiles for validation and may recover stale meshes while retaining originals. Numerical tiles, database tables, and inventory journals are not transferred.",
   setup:
     "Configure this server as a trusted sync peer on both servers to share meshes.",
   preview: "Preview mesh sync",
@@ -186,6 +186,7 @@ export const MESH_SYNC_TEXT = {
   files: "files",
   bytes: "mesh bytes",
   skipped: "Unusable or stale source files excluded from sharing:",
+  recovered: "Stale meshes validated and recovered (originals retained):",
   errors: {
     sync_peer_unauthorized: SYNC_PEER_AUTHORIZATION_ERROR,
     invalid_sync_peer_configuration: SYNC_PEER_CONFIGURATION_ERROR,
@@ -194,7 +195,15 @@ export const MESH_SYNC_TEXT = {
     "Untrusted request origin":
       "This page’s address does not match FRACTO_UI_ORIGIN. Open the configured UI address or update that setting and recreate the container.",
     mesh_source_mismatch:
-      "Mesh source identities or build profiles differ. Configure matching tile-source generations and rebuild profiles before sharing meshes.",
+      "Mesh source generations or build profiles differ. Configure matching numerical-source generations and mesh build profiles on both servers.",
+    mesh_source_unavailable:
+      "A numerical source tile could not be read for validation. Restore source access, then preview and retry.",
+    mesh_tile_source_mismatch:
+      "A mesh does not match the destination’s numerical tile. Rebuild it from the correct source before sharing.",
+    mesh_content_mismatch:
+      "A mesh’s geometry does not match its numerical source and build profile. Rebuild the mesh before sharing.",
+    mesh_profile_mismatch:
+      "A mesh was built with a different profile. Rebuild it before sharing.",
     mesh_jobs_active:
       "Mesh generation or another mesh sync is active. Wait for it to finish on both servers before previewing.",
     mesh_sync_busy: "Another mesh sync is in progress. Wait for it to finish.",

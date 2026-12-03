@@ -1,5 +1,8 @@
 # UI text and translation
 
+`AdminText` registers portable mesh generation/profile errors, per-tile source
+and geometry validation failures, and the original-preserving recovery count.
+
 The component-stage text catalog includes Stage/Construction document view
 controls, Read/Edit labels, empty-state guidance and shared-save instructions.
 

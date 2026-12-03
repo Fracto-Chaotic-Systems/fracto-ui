@@ -1,5 +1,9 @@
 # Admin pages
 
+Mesh previews show how many legacy meshes were validated/recovered with original
+files retained, as well as unusable files excluded from sharing. Recovery happens
+on the owning tiles service during preview; the UI never rewrites mesh data.
+
 This server also mounts `AdminLocalTransfers.jsx`: mesh synchronization and
 instrument export are always visible, with independent target selectors loaded
 from each feature's configured peer allowlist intersected with the healthy

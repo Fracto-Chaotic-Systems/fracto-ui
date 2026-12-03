@@ -213,6 +213,11 @@ export default class AdminDatabaseSync extends Component {
             {text.skipped} {job.skipped}
           </p>
         )}
+        {!!job?.recovered && (
+          <p>
+            {text.recovered} {job.recovered}
+          </p>
+        )}
         {job?.status === "ready" && (
           <>
             <div
