@@ -3,6 +3,9 @@
 Mesh previews show how many legacy meshes were validated/recovered with original
 files retained, as well as unusable files excluded from sharing. Recovery happens
 on the owning tiles service during preview; the UI never rewrites mesh data.
+Progress distinguishes the metadata scan from source/receipt validation, with
+the actual phase count/total and trusted/full-check counters. Older peers without
+structured progress retain their existing text fallback.
 
 This server also mounts `AdminLocalTransfers.jsx`: mesh synchronization and
 instrument export are always visible, with independent target selectors loaded

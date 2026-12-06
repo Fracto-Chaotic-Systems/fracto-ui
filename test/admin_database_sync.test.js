@@ -38,6 +38,15 @@ function harness(backend, stored = null, kind = "database", catalogs = null) {
         }
       },
       PropTypes: new Proxy({}, { get: () => prop }),
+      React: {
+        Fragment: "fragment",
+        createElement: (type, props, ...children) => ({
+          type,
+          props,
+          children,
+        }),
+      },
+      CoolButton: "button",
       AdminBackend: backend,
       text: catalogs?.database || {
         errors: {
@@ -66,6 +75,47 @@ function harness(backend, stored = null, kind = "database", catalogs = null) {
   return { component, saved };
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test("mesh validation progress shows the actual phase, total and cached receipts rather than the earlier scan total", () => {
+  const source = readFileSync(
+    new URL("../src/text/AdminText.jsx", import.meta.url),
+    "utf8",
+  ).replace(/^export /gm, "");
+  const catalogs = runInNewContext(
+    source + ";({database:DATABASE_SYNC_TEXT,meshes:MESH_SYNC_TEXT})",
+  );
+  const { component } = harness({}, null, "meshes", catalogs);
+  component.state.loading = false;
+  component.state.configured = true;
+  component.state.job = {
+    status: "checking",
+    phase: "Old scan count: 131088",
+    inventory_progress: {
+      stage: "validating",
+      side: "local",
+      files_checked: 20,
+      files_total: 100,
+      trusted: 19,
+      verified: 1,
+    },
+  };
+  const view = component.render();
+  const nodes = [];
+  const visit = (node) => {
+    if (node && typeof node === "object") {
+      nodes.push(node);
+      for (const child of node.children || []) visit(child);
+    }
+  };
+  visit(view);
+  const progress = nodes.find((node) => node.type === "progress");
+  assert.equal(progress.props.value, 20);
+  assert.equal(progress.props.max, 100);
+  const rendered = JSON.stringify(view);
+  assert.ok(rendered.includes(catalogs.meshes.inventory_validating_local));
+  assert.ok(rendered.includes(catalogs.meshes.trusted));
+  assert.ok(!rendered.includes("Old scan count"));
+});
 
 test("rejected sync peer credentials use the real actionable text in both panels", async () => {
   const source = readFileSync(

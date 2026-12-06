@@ -165,6 +165,12 @@ export default class AdminDatabaseSync extends Component {
     const text = this.copy;
     const { configured, loading, pending, job, preferred, error } = this.state;
     const busy = pending || ["checking", "applying"].includes(job?.status);
+    const inventory =
+      this.props.kind === "meshes" &&
+      ["scanning", "validating"].includes(job?.inventory_progress?.stage) &&
+      ["local", "remote"].includes(job.inventory_progress.side)
+        ? job.inventory_progress
+        : null;
     return (
       <section
         aria-label={text.title}
@@ -187,13 +193,32 @@ export default class AdminDatabaseSync extends Component {
             <progress
               aria-label={text.title}
               value={
-                job?.progress?.files_total
-                  ? job.progress.files_processed
-                  : undefined
+                inventory?.stage === "validating"
+                  ? inventory.files_checked
+                  : job?.progress?.files_total
+                    ? job.progress.files_processed
+                    : undefined
               }
-              max={job?.progress?.files_total || undefined}
+              max={
+                (inventory?.stage === "validating"
+                  ? inventory.files_total
+                  : job?.progress?.files_total) || undefined
+              }
             />{" "}
-            {job?.phase || text.working}
+            {inventory ? (
+              <>
+                {text[`inventory_${inventory.stage}_${inventory.side}`]}:{" "}
+                {inventory.files_checked}
+                {inventory.stage === "validating" && (
+                  <>
+                    /{inventory.files_total} · {text.trusted}:{" "}
+                    {inventory.trusted} · {text.verified}: {inventory.verified}
+                  </>
+                )}
+              </>
+            ) : (
+              job?.phase || text.working
+            )}
           </div>
         )}
         {job?.progress && (
@@ -216,6 +241,11 @@ export default class AdminDatabaseSync extends Component {
         {!!job?.recovered && (
           <p>
             {text.recovered} {job.recovered}
+          </p>
+        )}
+        {!busy && typeof job?.trusted === "number" && (
+          <p>
+            {text.trusted}: {job.trusted} · {text.verified}: {job.verified}
           </p>
         )}
         {job?.status === "ready" && (

@@ -187,6 +187,12 @@ export const MESH_SYNC_TEXT = {
   bytes: "mesh bytes",
   skipped: "Unusable or stale source files excluded from sharing:",
   recovered: "Stale meshes validated and recovered (originals retained):",
+  trusted: "Trusted receipts reused",
+  verified: "Full source validations",
+  inventory_scanning_local: "Scanning this server’s file metadata",
+  inventory_scanning_remote: "Scanning selected server’s file metadata",
+  inventory_validating_local: "Checking this server’s validation receipts",
+  inventory_validating_remote: "Checking selected server’s validation receipts",
   errors: {
     sync_peer_unauthorized: SYNC_PEER_AUTHORIZATION_ERROR,
     invalid_sync_peer_configuration: SYNC_PEER_CONFIGURATION_ERROR,

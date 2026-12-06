@@ -2,6 +2,8 @@
 
 `AdminText` registers portable mesh generation/profile errors, per-tile source
 and geometry validation failures, and the original-preserving recovery count.
+It also registers metadata-scan and receipt-check phase labels and the trusted
+receipt/full source validation counters.
 
 The component-stage text catalog includes Stage/Construction document view
 controls, Read/Edit labels, empty-state guidance and shared-save instructions.
