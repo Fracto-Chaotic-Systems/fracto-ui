@@ -177,7 +177,9 @@ export default class AdminDatabaseSync extends Component {
       pending || ["checking", "applying", "cancelling"].includes(job?.status);
     const inventory =
       this.props.kind === "meshes" &&
-      ["scanning", "validating"].includes(job?.inventory_progress?.stage) &&
+      ["scanning", "validating", "catalog"].includes(
+        job?.inventory_progress?.stage,
+      ) &&
       ["local", "remote"].includes(job.inventory_progress.side)
         ? job.inventory_progress
         : null;
@@ -213,14 +215,14 @@ export default class AdminDatabaseSync extends Component {
             <progress
               aria-label={text.title}
               value={
-                inventory?.stage === "validating"
+                inventory && inventory.stage !== "scanning"
                   ? inventory.files_checked
                   : job?.progress?.files_total
                     ? job.progress.files_processed
                     : undefined
               }
               max={
-                (inventory?.stage === "validating"
+                (inventory && inventory.stage !== "scanning"
                   ? inventory.files_total
                   : job?.progress?.files_total) || undefined
               }
@@ -229,7 +231,7 @@ export default class AdminDatabaseSync extends Component {
               <>
                 {text[`inventory_${inventory.stage}_${inventory.side}`]}:{" "}
                 {inventory.files_checked}
-                {inventory.stage === "validating" && (
+                {inventory.stage !== "scanning" && (
                   <>
                     /{inventory.files_total} · {text.trusted}:{" "}
                     {inventory.trusted} · {text.verified}: {inventory.verified}
@@ -249,7 +251,23 @@ export default class AdminDatabaseSync extends Component {
           </p>
         )}
         {(error || job?.error) && (
-          <p role="alert">{error || error_message(job.error, text)}</p>
+          <p role="alert">
+            {error || error_message(job.error, text)}
+            {this.props.kind === "meshes" &&
+              Object.hasOwn(text.errors, job?.error || "") && (
+                <> ({job.error})</>
+              )}
+          </p>
+        )}
+        {job?.failure_phase && this.props.kind === "meshes" && (
+          <p>
+            {text.failed_during} {job.failure_phase}
+          </p>
+        )}
+        {!!job?.unverified && this.props.kind === "meshes" && (
+          <p>
+            {text.unverified}: {job.unverified}. {text.validation_deferred}
+          </p>
         )}
         {job?.status === "partial" && <p role="alert">{text.partial}</p>}
         {job?.status === "cancelled" && <p role="status">{text.cancelled}</p>}

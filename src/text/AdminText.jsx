@@ -162,7 +162,11 @@ export const MESH_SYNC_TEXT = {
     "Mesh sync stopped. Completed transfers and validation receipts are retained. Preview again to continue.",
   title: "Mesh file synchronization",
   conflict_preview: "Showing conflict examples:",
-  note: "Share meshes in bounded pages between servers with matching source generations and build profiles. Trusted validation receipts are reused; changed or unverified meshes are checked against their numerical tiles. Stale originals are retained during recovery.",
+  note: "Preview compares indexed mesh records without downloading tiles or rebuilding geometry. During sync, files needing transfer are validated once, then reuse durable receipts. Stale originals are retained during recovery. Both servers need matching source generations and build profiles.",
+  unverified: "Files awaiting source validation",
+  validation_deferred:
+    "These checks run only as files are copied. Preview counts are estimates until validation finishes.",
+  failed_during: "Failed during:",
   setup:
     "Configure this server as a trusted sync peer on both servers to share meshes.",
   preview: "Preview mesh sync",
@@ -184,19 +188,23 @@ export const MESH_SYNC_TEXT = {
   locking:
     "Mesh generation must be idle on both servers. It is blocked while sync holds each mesh store. Changes since this preview require a fresh preview.",
   complete:
-    "Mesh sync complete. Both servers have matching validated mesh files, registered in their live inventories.",
+    "Mesh sync complete. Both servers have matching ready-file inventories. Transferred files were validated before publication.",
   partial:
     "Some mesh files may already have been shared. Preview again and retry; files whose checksums already match will be skipped.",
   files: "files",
   bytes: "mesh bytes",
-  skipped: "Unusable or stale source files excluded from sharing:",
+  skipped: "Unusable source files excluded from sharing:",
   recovered: "Stale meshes validated and recovered (originals retained):",
   trusted: "Trusted receipts reused",
   verified: "Full source validations",
   inventory_scanning_local: "Scanning this server’s file metadata",
   inventory_scanning_remote: "Scanning selected server’s file metadata",
-  inventory_validating_local: "Checking this server’s validation receipts",
-  inventory_validating_remote: "Checking selected server’s validation receipts",
+  inventory_catalog_local: "Reading this server’s mesh inventory",
+  inventory_catalog_remote: "Reading selected server’s mesh inventory",
+  inventory_validating_local:
+    "Validating this server’s meshes against source tiles",
+  inventory_validating_remote:
+    "Validating selected server’s meshes against source tiles",
   errors: {
     sync_peer_unauthorized: SYNC_PEER_AUTHORIZATION_ERROR,
     invalid_sync_peer_configuration: SYNC_PEER_CONFIGURATION_ERROR,
@@ -217,6 +225,16 @@ export const MESH_SYNC_TEXT = {
     mesh_jobs_active:
       "Mesh generation or another mesh sync is active. Wait for it to finish on both servers before previewing.",
     mesh_sync_busy: "Another mesh sync is in progress. Wait for it to finish.",
+    mesh_session_busy:
+      "The mesh store is still completing an operation. Wait for it to finish, then preview again.",
+    mesh_connection_failed:
+      "The connection to a mesh service was interrupted after retries. Check both servers are running and reachable, then preview again. Completed transfers and receipts are retained.",
+    mesh_request_timeout:
+      "A mesh service did not respond before the request deadline after retries. Check connectivity and source-tile access, then preview again.",
+    mesh_verification_failed:
+      "The final mesh inventory checksums did not match. Completed copies are retained; preview again to repair remaining differences.",
+    mesh_sync_failed:
+      "Mesh synchronization failed. The last operation is shown below. Check the admin and tiles service logs, then preview again; completed copies and receipts are retained.",
     mesh_snapshot_changed:
       "Mesh files changed after the preview. Preview again before syncing.",
     mesh_checksum_mismatch:

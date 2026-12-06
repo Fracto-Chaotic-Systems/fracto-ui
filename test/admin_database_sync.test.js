@@ -127,6 +127,21 @@ test("mesh validation progress shows the actual phase, total and cached receipts
   assert.ok(!rendered.includes("Old scan count"));
 });
 
+test("metadata preview shows catalog progress and network failures include an actionable code and phase",()=>{
+  const source=readFileSync(new URL("../src/text/AdminText.jsx",import.meta.url),"utf8").replace(/^export /gm,"");
+  const catalogs=runInNewContext(source+";({database:DATABASE_SYNC_TEXT,meshes:MESH_SYNC_TEXT})");
+  const {component}=harness({},null,"meshes",catalogs);
+  component.state.job={status:"checking",inventory_progress:{stage:"catalog",side:"local",files_checked:5000,files_total:131088,trusted:629,verified:0}};
+  const nodes=[];const visit=node=>{if(node&&typeof node==="object"){nodes.push(node);for(const child of node.children||[])visit(child);}};
+  const view=component.render();visit(view);const bar=nodes.find(n=>n.type==="progress");
+  assert.equal(bar.props.value,5000);assert.equal(bar.props.max,131088);
+  assert.ok(JSON.stringify(view).includes(catalogs.meshes.inventory_catalog_local));
+  assert.ok(!JSON.stringify(view).includes(catalogs.meshes.inventory_validating_local));
+  component.state.job={status:"failed",error:"mesh_connection_failed",failure_phase:"Comparing mesh inventory pages"};
+  const failed=JSON.stringify(component.render());assert.ok(failed.includes(catalogs.meshes.errors.mesh_connection_failed));
+  assert.ok(failed.includes("mesh_connection_failed"));assert.ok(failed.includes("Comparing mesh inventory pages"));
+});
+
 test("rejected sync peer credentials use the real actionable text in both panels", async () => {
   const source = readFileSync(
     new URL("../src/text/AdminText.jsx", import.meta.url),

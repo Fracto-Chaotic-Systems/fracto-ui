@@ -1,8 +1,12 @@
 # fracto-ui
 
 Mesh synchronization uses protocol 3 pages through the admin service. The Servers
-panel shows receipt/validation progress, bounded conflict samples, and file/byte
-transfer counters. **Stop mesh sync** requests cancellation and continues polling
+panel shows indexed comparison progress, bounded conflict samples, and file/byte
+transfer counters. Unverified/legacy files are validated during copy, so preview
+does not download numerical tiles or rebuild geometry on metadata-capable peers.
+Older protocol-3 owners retain checked pages with an explicit validation label.
+Connection failures retry safe operations and show actionable codes plus the
+failed phase. **Stop mesh sync** requests cancellation and continues polling
 until cleanup finishes; completed transfers and validation receipts remain usable
 on the next preview. Deploy matching SDK, tiles, admin and UI revisions together.
 
