@@ -76,6 +76,16 @@ function harness(backend, stored = null, kind = "database", catalogs = null) {
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+test("mesh cancellation remains busy until authoritative cleanup and then permits a fresh preview",async()=>{
+  const calls=[];
+  const {component}=harness({mesh_sync_cancel:async id=>{calls.push(id);return {id,status:"cancelling"};},
+    mesh_sync_job:async id=>({id,status:"cancelled"})},null,"meshes");
+  component.active=true;component.state.job={id:"plan",status:"checking"};component.job_id="plan";
+  await component.cancel();assert.equal(component.state.job.status,"cancelling");assert.deepEqual(calls,["plan"]);
+  await component.refresh();assert.equal(component.state.job.status,"cancelled");
+  await component.refresh();assert.equal(component.state.job.status,"cancelled");
+});
+
 test("mesh validation progress shows the actual phase, total and cached receipts rather than the earlier scan total", () => {
   const source = readFileSync(
     new URL("../src/text/AdminText.jsx", import.meta.url),

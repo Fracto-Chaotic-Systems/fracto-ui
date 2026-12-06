@@ -4,11 +4,16 @@ import { stream_chat } from "@fracto/sdk/chat/ChatClient.js";
 
 export class AdminBackend {
   static table_transfer = (action, body) =>
-    request_json(`${service_origin("admin")}/table-transfer/${action}`, body === undefined ? {} : {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    request_json(
+      `${service_origin("admin")}/table-transfer/${action}`,
+      body === undefined
+        ? {}
+        : {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+    );
   static instrument_transfer_peers = (signal) =>
     request_json(`${service_origin("admin")}/instrument-transfer/peers`, {
       signal,
@@ -56,6 +61,15 @@ export class AdminBackend {
   static mesh_sync_job = (id) =>
     request_json(
       `${service_origin("admin")}/mesh-sync/jobs/${encodeURIComponent(id)}`,
+    );
+  static mesh_sync_cancel = (id) =>
+    request_json(
+      `${service_origin("admin")}/mesh-sync/jobs/${encodeURIComponent(id)}/cancel`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      },
     );
   static mesh_sync_apply = (id, preferred) =>
     request_json(

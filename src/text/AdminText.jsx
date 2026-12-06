@@ -156,9 +156,13 @@ export const LOCAL_SERVER_TRANSFER_TEXT = {
 };
 
 export const MESH_SYNC_TEXT = {
+  cancel: "Stop mesh sync",
+  cancelling: "Stopping…",
+  cancelled:
+    "Mesh sync stopped. Completed transfers and validation receipts are retained. Preview again to continue.",
   title: "Mesh file synchronization",
   conflict_preview: "Showing conflict examples:",
-  note: "Share meshes between servers with matching numerical-source generations and build profiles. Preview reads the corresponding numerical tiles for validation and may recover stale meshes while retaining originals. Numerical tiles, database tables, and inventory journals are not transferred.",
+  note: "Share meshes in bounded pages between servers with matching source generations and build profiles. Trusted validation receipts are reused; changed or unverified meshes are checked against their numerical tiles. Stale originals are retained during recovery.",
   setup:
     "Configure this server as a trusted sync peer on both servers to share meshes.",
   preview: "Preview mesh sync",
@@ -227,6 +231,10 @@ export const MESH_SYNC_TEXT = {
       "A mesh service returned an unexpected response. Check the proxy routes and matching mesh-sync code on both servers.",
     mesh_sync_storage_failed:
       "The tiles service could not verify its mesh storage. Check its mesh volume and service logs, then preview again.",
+    mesh_plan_storage_failed:
+      "The synchronization plan could not be stored on disk. Check free space in the admin service’s temporary storage and preview again.",
+    mesh_sync_cancelled:
+      "Mesh synchronization was stopped. Completed transfers are retained.",
     mesh_catalog_incompatible:
       "The peer does not provide a compatible mesh inventory. Install matching sync code on both servers.",
     mesh_catalog_limit:

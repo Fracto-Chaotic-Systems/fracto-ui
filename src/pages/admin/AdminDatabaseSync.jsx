@@ -82,7 +82,7 @@ export default class AdminDatabaseSync extends Component {
     if (
       !this.job_id ||
       this.polling ||
-      ["ready", "completed", "failed", "partial"].includes(
+      ["ready", "completed", "failed", "partial", "cancelled"].includes(
         this.state.job?.status,
       )
     )
@@ -116,7 +116,7 @@ export default class AdminDatabaseSync extends Component {
   preview = async () => {
     if (
       this.state.pending ||
-      ["checking", "applying"].includes(this.state.job?.status)
+      ["checking", "applying", "cancelling"].includes(this.state.job?.status)
     )
       return;
     this.job_id = null;
@@ -161,10 +161,20 @@ export default class AdminDatabaseSync extends Component {
       if (this.active) this.setState({ pending: false });
     }
   };
+  cancel = async () => {
+    try {
+      const job = await this.api("cancel", this.state.job.id);
+      if (this.active) this.setState({ job });
+    } catch (error) {
+      if (this.active)
+        this.setState({ error: error_message(error, this.copy) });
+    }
+  };
   render() {
     const text = this.copy;
     const { configured, loading, pending, job, preferred, error } = this.state;
-    const busy = pending || ["checking", "applying"].includes(job?.status);
+    const busy =
+      pending || ["checking", "applying", "cancelling"].includes(job?.status);
     const inventory =
       this.props.kind === "meshes" &&
       ["scanning", "validating"].includes(job?.inventory_progress?.stage) &&
@@ -188,6 +198,16 @@ export default class AdminDatabaseSync extends Component {
           on_click={this.preview}
           disabled={!configured || busy}
         />
+        {this.props.kind === "meshes" &&
+          ["checking", "applying", "cancelling"].includes(job?.status) && (
+            <CoolButton
+              content={
+                job.status === "cancelling" ? text.cancelling : text.cancel
+              }
+              on_click={this.cancel}
+              disabled={job.status === "cancelling"}
+            />
+          )}
         {busy && (
           <div role="status" aria-live="polite">
             <progress
@@ -232,6 +252,7 @@ export default class AdminDatabaseSync extends Component {
           <p role="alert">{error || error_message(job.error, text)}</p>
         )}
         {job?.status === "partial" && <p role="alert">{text.partial}</p>}
+        {job?.status === "cancelled" && <p role="status">{text.cancelled}</p>}
         {job?.status === "completed" && <p role="status">{text.complete}</p>}
         {!!job?.skipped && (
           <p>

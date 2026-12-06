@@ -1,5 +1,11 @@
 # fracto-ui
 
+Mesh synchronization uses protocol 3 pages through the admin service. The Servers
+panel shows receipt/validation progress, bounded conflict samples, and file/byte
+transfer counters. **Stop mesh sync** requests cancellation and continues polling
+until cleanup finishes; completed transfers and validation receipts remain usable
+on the next preview. Deploy matching SDK, tiles, admin and UI revisions together.
+
 Assets inventory uses a transport-only `/api/asset/environment-catalog` proxy to the
 asset service. Imports, catalog files and conversion belong to that service;
 database access belongs to the data service. Both Vite and this UI's static
