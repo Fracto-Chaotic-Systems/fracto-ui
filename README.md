@@ -9,6 +9,9 @@ Connection failures retry safe operations and show actionable codes plus the
 failed phase. **Stop mesh sync** requests cancellation and continues polling
 until cleanup finishes; completed transfers and validation receipts remain usable
 on the next preview. Deploy matching SDK, tiles, admin and UI revisions together.
+Updated peers use bounded transfer batches and overlap source preparation with
+destination writes. The panel shows acknowledged mesh files per second during
+sync; older peers use compatible single-file calls.
 
 Assets inventory uses a transport-only `/api/asset/environment-catalog` proxy to the
 asset service. Imports, catalog files and conversion belong to that service;

@@ -156,6 +156,7 @@ export const LOCAL_SERVER_TRANSFER_TEXT = {
 };
 
 export const MESH_SYNC_TEXT = {
+  files_per_second: "mesh files/second",
   cancel: "Stop mesh sync",
   cancelling: "Stopping…",
   cancelled:

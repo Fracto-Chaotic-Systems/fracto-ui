@@ -250,6 +250,13 @@ export default class AdminDatabaseSync extends Component {
             {job.progress.bytes_total} {text.bytes}
           </p>
         )}
+        {this.props.kind === "meshes" &&
+          Number.isFinite(job?.performance?.files_per_second) && (
+            <p>
+              {job.performance.files_per_second.toFixed(1)}{" "}
+              {text.files_per_second}
+            </p>
+          )}
         {(error || job?.error) && (
           <p role="alert">
             {error || error_message(job.error, text)}
