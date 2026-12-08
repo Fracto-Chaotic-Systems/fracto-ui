@@ -15,6 +15,10 @@ import InventoryMidiPreview, {
   InventoryMidiNotes,
 } from "./InventoryMidiPreview.jsx";
 import InventoryMidiImport from "./InventoryMidiImport.jsx";
+import InventoryExpressionPreview, {
+  InventoryExpressionNew,
+  InventoryExpressionNotes,
+} from "./InventoryExpressionPreview.jsx";
 import { catalog_category_kind } from "@fracto/sdk/FractoEnvironmentCatalog.js";
 import { inventory_root_label, is_inventory_root } from "./InventoryRoot.js";
 import { useEffect, useRef, useState } from "react";
@@ -104,6 +108,7 @@ export default function GamesInventory({
   const kind = catalog_category_kind(category);
   const media = kind === "media",
     midi = kind === "midi",
+    expression = kind === "expression",
     model = kind === "model";
   const [folders, set_folders] = useState([]);
   const [catalog_editing, set_catalog_editing] = useState(false);
@@ -143,6 +148,8 @@ export default function GamesInventory({
   const [midi_controls_host, set_midi_controls_host] = useState(null);
   const [midi_edit_host, set_midi_edit_host] = useState(null);
   const [midi_transport_host, set_midi_transport_host] = useState(null);
+  const [expression_controls_host, set_expression_controls_host] =
+    useState(null);
   const [reset, set_reset] = useState(0),
     [retry, set_retry] = useState(0);
   const set_option = (key, value) =>
@@ -174,6 +181,17 @@ export default function GamesInventory({
             />
           ) : media ? (
             <InventoryCaption>{text("media_add_help")}</InventoryCaption>
+          ) : expression ? (
+            <>
+              <InventoryExpressionNew
+                selected_folder={selected_folder}
+                on_created={async (id) => {
+                  set_selected_folder(null);
+                  await inventory.reload(id);
+                }}
+              />
+              <InventoryCaption>{text("expression_help")}</InventoryCaption>
+            </>
           ) : (
             <InventoryImport
               category={category}
@@ -242,6 +260,14 @@ export default function GamesInventory({
                       retry={retry}
                       on_status={set_status}
                     />
+                  ) : expression ? (
+                    <InventoryExpressionPreview
+                      asset={asset}
+                      retry={retry}
+                      on_status={set_status}
+                      controls_host={expression_controls_host}
+                      on_changed={(id) => inventory.reload(id)}
+                    />
                   ) : (
                     <InventoryPreview
                       asset={asset}
@@ -260,6 +286,7 @@ export default function GamesInventory({
                         "model_error",
                         "media_error",
                         "midi_error",
+                        "expression_error",
                       ].includes(status) && (
                         <button
                           onClick={() => {
@@ -291,7 +318,12 @@ export default function GamesInventory({
                       tab={catalog_tab}
                       on_tab={set_catalog_tab}
                       metadata={
-                        midi ? (
+                        expression ? (
+                          <InventoryExpressionNotes
+                            asset={asset}
+                            assets={inventory.assets}
+                          />
+                        ) : midi ? (
                           <InventoryMidiNotes
                             asset={asset}
                             playback_warnings={playback_warnings}
@@ -350,6 +382,9 @@ export default function GamesInventory({
                 />
                 {asset && !selected_folder && media && (
                   <InventoryMediaFacts asset={asset} />
+                )}
+                {asset && !selected_folder && expression && (
+                  <div ref={set_expression_controls_host} />
                 )}
                 {asset && !selected_folder && midi && (
                   <>
@@ -448,7 +483,15 @@ export default function GamesInventory({
         )}
       </InventoryWorkspace>
       <InventoryCaption>
-        {text(midi ? "midi_note" : media ? "media_note" : "note")}
+        {text(
+          midi
+            ? "midi_note"
+            : media
+              ? "media_note"
+              : expression
+                ? "expression_note"
+                : "note",
+        )}
       </InventoryCaption>
     </InventoryLayout>
   );

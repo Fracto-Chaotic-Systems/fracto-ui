@@ -8,7 +8,7 @@ export const INVENTORY_ROOT_FOLDER = "/";
 export const INVENTORY_ROOT_KEY = "root";
 export const is_inventory_root = (folder) => folder === INVENTORY_ROOT_FOLDER;
 
-/** "media root", "materials root", "components root" or "areas root". */
+/** "media root", "materials root", "characters root", "components root" or "areas root". */
 export const inventory_root_label = (category) =>
   AppText.get(INVENTORY_CATALOG_TEXT[`root_${category}`]);
 

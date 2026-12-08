@@ -12,6 +12,8 @@ import {
   GAMES_WORLDS,
   GAMES_PLAY,
   GAMES_INVENTORY,
+  GAMES_CHARACTERS,
+  GAMES_EXPRESSIONS,
   GAMES_COMPOSITES,
   GAMES_ENVIRONMENTS,
   GAMES_MEDIA,
@@ -33,6 +35,8 @@ import GamesWordnet from "./games/GamesWordnet.jsx";
 import GamesWorlds from "./games/GamesWorlds.jsx";
 import GamesPlay from "./games/GamesPlay.jsx";
 import GamesIngredients from "./games/GamesIngredients.jsx";
+import GamesCharacters from "./games/GamesCharacters.jsx";
+import GamesExpressions from "./games/GamesExpressions.jsx";
 import GamesComposites from "./games/GamesComposites.jsx";
 import GamesEnvironments from "./games/GamesEnvironments.jsx";
 import GamesMedia from "./games/GamesMedia.jsx";
@@ -40,6 +44,8 @@ import GamesMidi from "./games/GamesMidi.jsx";
 import {
   KEY_GAMES_PLAY,
   KEY_GAMES_INVENTORY,
+  KEY_GAMES_CHARACTERS,
+  KEY_GAMES_EXPRESSIONS,
   KEY_GAMES_MODELS,
   KEY_GAMES_COMPOSITES,
   KEY_GAMES_ENVIRONMENTS,
@@ -81,6 +87,16 @@ const SIDEBAR_LIST = [
     title_key: KEY_GAMES_INVENTORY,
     section_code: GAMES_INVENTORY,
     right_pane: <GamesIngredients />,
+  },
+  {
+    title_key: KEY_GAMES_CHARACTERS,
+    section_code: GAMES_CHARACTERS,
+    right_pane: <GamesCharacters />,
+  },
+  {
+    title_key: KEY_GAMES_EXPRESSIONS,
+    section_code: GAMES_EXPRESSIONS,
+    right_pane: <GamesExpressions />,
   },
   {
     title_key: KEY_GAMES_COMPOSITES,
@@ -174,6 +190,8 @@ export class Games extends Component {
           [
             GAMES_PLAY,
             GAMES_INVENTORY,
+            GAMES_CHARACTERS,
+            GAMES_EXPRESSIONS,
             GAMES_COMPOSITES,
             GAMES_ENVIRONMENTS,
             GAMES_MEDIA,

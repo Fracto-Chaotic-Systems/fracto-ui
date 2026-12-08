@@ -300,7 +300,7 @@ UI ports use a thin `/api/component-runtime` proxy. Neither path queries an
 authoring registry. Files are immutable and browser-cacheable; the optimized
 release totals about 38 MB, with visible sections and their nearby resources
 loaded first.
-Sidebar order is Overview, separator, worlds, music, play, assets group (MIDI, media, materials, components, areas), separator, wordnet, Settings, Status.
+Sidebar order is Overview, separator, worlds, music, play, assets group (MIDI, media, materials, characters, expressions, components, areas), separator, wordnet, Settings, Status.
 The assets group (text key `KEY_GAMES_MODELS`) uses the same labeled sidebar separator as Study’s bailiwicks group.
 Overview, Settings, and Status intentionally remain blank.
 
@@ -323,9 +323,23 @@ editing and attribution/rename actions are coordinated to avoid replacing drafts
 `MaterialSearchStyles.jsx` owns the compact stage browser's styling. See the
 asset service's `environment/MATERIAL_SEARCH.md` for fields and HTTP contracts.
 
-The four dedicated pages are **media**, **materials**, **components** and
-**areas**, with matching **all materials**, **all components**, **all areas**
-and **all media** titles. `GamesMedia.jsx` shows the shared catalog's media
+The dedicated pages are **media**, **materials**, **characters**, **components** and
+**areas**, with matching **all materials**, **all characters**, **all components**,
+**all areas** and **all media** titles. **characters** (`GamesCharacters.jsx`,
+category `character`, SDK kind `model`) holds 3D game characters such as the
+persona; it follows the materials/areas pattern (3D preview, Import folder,
+publication under the asset library's `characters` tier).
+**expressions** (`GamesExpressions.jsx`, category `expression`, SDK kind
+`expression`) holds facial-expression recipes: weights for ARKit face shapes
+(`@fracto/sdk/FractoExpressionCatalog.js`), with variants linked to their parent.
+`InventoryExpressionPreview.jsx` replaces the 3D preview: it loads a character from
+the characters catalog (`InventoryExpressionScene.js`, head-and-shoulders framing),
+sets its ARKit morph targets from the recipe at an intensity, and puts the controls
+(character, intensity, family, face-control sliders, save changes, save as variant,
+use this view as thumbnail) in the right panel. The toolbar's **new expression**
+creates a neutral recipe in the selected folder; the metadata tab lists the recipe.
+Requests go through `InventoryExpressionApi.js`; drafts and the remembered preview
+character are in `InventoryExpressionDraft.js`. `GamesMedia.jsx` shows the shared catalog's media
 category: the same tree, folders, catalog panel and naming, with
 `InventoryMediaPreview.jsx` (image, video or audio element and measured facts) in
 place of the 3D preview and its controls, chosen by the SDK's category kind.
@@ -355,17 +369,17 @@ be derived. **import midi** (`InventoryMidiImport.jsx`) imports one or more MIDI
 the selected folder (or the root), one at a time, reports each result, and opens the
 last one in the player. `GamesIngredients.jsx`, `GamesComposites.jsx`
 and `GamesEnvironments.jsx` provide their headings around the shared
-`GamesInventory.jsx` scaffold. Distinct page components unmount the previous
+`GamesInventory.jsx` scaffold, as does `GamesCharacters.jsx`. Distinct page components unmount the previous
 preview and own independent inventory state. Each page requests one database
-category: material, component or area. All use the data service’s shared
+category: material, character, component or area. All use the data service’s shared
 `environment_assets` table and `model_category` column through the asset service.
 Materials and areas import into their selected category and publish under
 ingredients or environments respectively. Existing component catalogs remain browsable.
 The internal `games_inventory` section and saved selection key remain stable.
-Materials and areas retain Import folder in the toolbar below the title.
+Materials, characters and areas retain Import folder in the toolbar below the title.
 Components replace it with **new component**, opening a blank construction stage.
 The former introductory message has been removed.
-Materials, components and areas omit the visible Assets list heading; each list retains its accessible label.
+Materials, characters, components and areas omit the visible Assets list heading; each list retains its accessible label.
 
 `InventoryMaterialPreview.js` repairs a specific FBX cutout-export convention:
 zero global opacity with the same texture assigned to color and alpha maps.
@@ -1288,7 +1302,7 @@ levels, 64 characters each, 512 characters overall; absolute/traversal-style,
 empty-segment and control-character paths are rejected.
 
 Each tree has one root element labeled for its catalog type ("media root",
-"materials root", "components root", "areas root"; `InventoryRoot.js`). Selecting it
+"materials root", "characters root", "components root", "areas root"; `InventoryRoot.js`). Selecting it
 opens the details panel with only the label and New folder, which creates a top-level
 folder; the root cannot be renamed, moved or deleted. Its selection is the reserved
 path "/", which no catalog folder can have. Subfolders are created from a selected

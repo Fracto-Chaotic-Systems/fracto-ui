@@ -350,6 +350,10 @@ export const INVENTORY_IMPORT_TEXT = Object.fromEntries(
 export const KEY_GAMES_INVENTORY = `${GAMES_FOLDER}/inventory`;
 export const KEY_GAMES_INVENTORY_TITLE = `${GAMES_FOLDER}/inventory_title`;
 export const KEY_GAMES_MODELS = `${GAMES_FOLDER}/models`;
+export const KEY_GAMES_CHARACTERS = `${GAMES_FOLDER}/characters`;
+export const KEY_GAMES_CHARACTERS_TITLE = `${GAMES_FOLDER}/characters_title`;
+export const KEY_GAMES_EXPRESSIONS = `${GAMES_FOLDER}/expressions`;
+export const KEY_GAMES_EXPRESSIONS_TITLE = `${GAMES_FOLDER}/expressions_title`;
 export const KEY_GAMES_COMPOSITES = `${GAMES_FOLDER}/composites`;
 export const KEY_GAMES_COMPOSITES_TITLE = `${GAMES_FOLDER}/composites_title`;
 export const KEY_GAMES_MIDI = `${GAMES_FOLDER}/midi`;
@@ -363,6 +367,8 @@ export const INVENTORY_CATALOG_TEXT = Object.fromEntries(
     "root_media",
     "root_midi",
     "root_material",
+    "root_character",
+    "root_expression",
     "root_component",
     "root_area",
     "loading",
@@ -526,6 +532,36 @@ export const INVENTORY_TEXT = Object.fromEntries(
     "midi_findings",
     "midi_findings_playback",
     "midi_text_heading",
+    "expression_view",
+    "expression_character",
+    "expression_no_character",
+    "expression_loading",
+    "expression_error",
+    "expression_no_morphs",
+    "expression_intensity",
+    "expression_family",
+    "expression_weights",
+    "expression_parent",
+    "expression_add_control",
+    "expression_remove",
+    "expression_save",
+    "expression_saving",
+    "expression_saved",
+    "expression_variant_name",
+    "expression_save_variant",
+    "expression_variant_saved",
+    "expression_variant_duplicate",
+    "expression_thumbnail",
+    "expression_thumbnail_saved",
+    "expression_conflict",
+    "expression_failed",
+    "expression_invalid",
+    "expression_new",
+    "expression_new_name",
+    "expression_create",
+    "expression_help",
+    "expression_note",
+    "expression_neutral",
   ].map((key) => [key, `${GAMES_FOLDER}/inventory_${key}`]),
 );
 export const PARCHMENT_PLATE_TEXT = Object.fromEntries(
@@ -1422,6 +1458,8 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_CATALOG_TEXT.root_media]: "media root",
   [INVENTORY_CATALOG_TEXT.root_midi]: "midi root",
   [INVENTORY_CATALOG_TEXT.root_material]: "materials root",
+  [INVENTORY_CATALOG_TEXT.root_character]: "characters root",
+  [INVENTORY_CATALOG_TEXT.root_expression]: "expressions root",
   [INVENTORY_CATALOG_TEXT.root_component]: "components root",
   [INVENTORY_CATALOG_TEXT.root_area]: "areas root",
   [INVENTORY_CATALOG_TEXT.folder_help]:
@@ -1437,6 +1475,10 @@ export const APP_GAMES_TEXT = {
   [KEY_GAMES_MODELS]: "assets",
   [KEY_GAMES_INVENTORY]: "materials",
   [KEY_GAMES_INVENTORY_TITLE]: "all materials",
+  [KEY_GAMES_CHARACTERS]: "characters",
+  [KEY_GAMES_CHARACTERS_TITLE]: "all characters",
+  [KEY_GAMES_EXPRESSIONS]: "expressions",
+  [KEY_GAMES_EXPRESSIONS_TITLE]: "all expressions",
   [KEY_GAMES_COMPOSITES]: "components",
   [KEY_GAMES_COMPOSITES_TITLE]: "all components",
   [KEY_GAMES_MIDI]: "MIDI",
@@ -1520,6 +1562,66 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_TEXT.midi_findings_playback]:
     "(playback, with the current instruments)",
   [INVENTORY_TEXT.midi_text_heading]: "Text in the file",
+  [INVENTORY_TEXT.expression_view]:
+    "Expression preview on {character}",
+  [INVENTORY_TEXT.expression_character]:
+    "Character",
+  [INVENTORY_TEXT.expression_no_character]:
+    "Import a character with ARKit face shapes on the characters page to preview expressions.",
+  [INVENTORY_TEXT.expression_loading]:
+    "Loading character…",
+  [INVENTORY_TEXT.expression_error]:
+    "The character could not be loaded. Retry, or choose another character.",
+  [INVENTORY_TEXT.expression_no_morphs]:
+    "This character has no ARKit face shapes, so expressions cannot change it.",
+  [INVENTORY_TEXT.expression_intensity]:
+    "Intensity",
+  [INVENTORY_TEXT.expression_family]:
+    "Family",
+  [INVENTORY_TEXT.expression_weights]:
+    "Face controls",
+  [INVENTORY_TEXT.expression_parent]:
+    "Variant of {name}",
+  [INVENTORY_TEXT.expression_add_control]:
+    "add a face control",
+  [INVENTORY_TEXT.expression_remove]:
+    "Remove {name}",
+  [INVENTORY_TEXT.expression_save]:
+    "save changes",
+  [INVENTORY_TEXT.expression_saving]:
+    "Saving…",
+  [INVENTORY_TEXT.expression_saved]:
+    "Saved.",
+  [INVENTORY_TEXT.expression_variant_name]:
+    "Variant name",
+  [INVENTORY_TEXT.expression_save_variant]:
+    "save as variant",
+  [INVENTORY_TEXT.expression_variant_saved]:
+    "Saved as {id}.",
+  [INVENTORY_TEXT.expression_variant_duplicate]:
+    "These settings are already catalogued as {id}.",
+  [INVENTORY_TEXT.expression_thumbnail]:
+    "use this view as thumbnail",
+  [INVENTORY_TEXT.expression_thumbnail_saved]:
+    "Thumbnail saved.",
+  [INVENTORY_TEXT.expression_conflict]:
+    "The expression changed elsewhere; it has been reloaded. Try again.",
+  [INVENTORY_TEXT.expression_failed]:
+    "The change could not be saved. Retry the operation.",
+  [INVENTORY_TEXT.expression_invalid]:
+    "Check the name and the face controls (each between 0 and 1).",
+  [INVENTORY_TEXT.expression_new]:
+    "new expression",
+  [INVENTORY_TEXT.expression_new_name]:
+    "New expression name",
+  [INVENTORY_TEXT.expression_create]:
+    "create",
+  [INVENTORY_TEXT.expression_help]:
+    "Expressions are recipes for a character's face: weights for its ARKit face shapes. Choose one to see it on a character; adjust the controls, then save changes or save as a variant.",
+  [INVENTORY_TEXT.expression_note]:
+    "Expression records share the catalog's folders, provenance and history with the other asset types. They hold no model: the same recipe works on every character with ARKit face shapes.",
+  [INVENTORY_TEXT.expression_neutral]:
+    "Neutral: no face controls are moved.",
   [INVENTORY_TEXT.media_loading]: "Loading media…",
   [INVENTORY_TEXT.media_error]:
     "The media file could not be shown. Retry, or check that the file is in the catalog record.",
