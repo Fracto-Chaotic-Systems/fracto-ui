@@ -48,3 +48,11 @@ export async function prepare_inventory_import(files, inspect) {
   if (!models.length) throw Error("no_model");
   return { files, models };
 }
+
+// Fracto's export pipelines put this file in the folder to declare the asset's
+// origin (root docs/decisions ADR-0012); the asset server reads it on import.
+export const PROVENANCE_FILE = "fracto-provenance.json";
+export const has_provenance_file = (files = []) =>
+  files.some(
+    (file) => file.path.split("/").at(-1).toLowerCase() === PROVENANCE_FILE,
+  );

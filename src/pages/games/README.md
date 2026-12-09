@@ -476,6 +476,12 @@ The left-hand tree follows that catalog, including imports after a page reload.
 and import it. Original files and ZIP/RAR archives are preserved, archive contents are safely
 expanded, and the new asset is registered and selected. Reimporting identical
 source files selects the existing asset. Name collisions receive a suffix.
+The dialog's "Fracto original" checkbox marks an asset made from scratch
+(`fracto_original: true` in the import manifest); when the folder holds a
+`fracto-provenance.json` (written by Fracto's export pipelines, see the asset
+server's `environment/README.md`) the checkbox is replaced by a note and the
+server reads the origin from the file (`has_provenance_file` in
+`InventoryImportData.js`). Root `docs/decisions` ADR-0012 has the policy.
 On narrow screens, controls move below the preview while the asset list stays
 alongside it; on phone widths the list stacks above the preview.
 `InventoryScene.js` loads the selected model through `InventoryModelLoader.js`, renders

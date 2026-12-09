@@ -345,6 +345,9 @@ export const INVENTORY_IMPORT_TEXT = Object.fromEntries(
     "archive_depth",
     "no_model",
     "import_busy",
+    "fracto_original",
+    "provenance_file",
+    "invalid_provenance",
   ].map((key) => [key, `${GAMES_FOLDER}/inventory_import_${key}`]),
 );
 export const KEY_GAMES_INVENTORY = `${GAMES_FOLDER}/inventory`;
@@ -1348,6 +1351,12 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_IMPORT_TEXT.files]: "{count} source files selected",
   [INVENTORY_IMPORT_TEXT.confirm]: "Import asset",
   [INVENTORY_IMPORT_TEXT.cancel]: "Cancel",
+  [INVENTORY_IMPORT_TEXT.fracto_original]:
+    "Fracto original: made from scratch, with no third-party parts",
+  [INVENTORY_IMPORT_TEXT.provenance_file]:
+    "Origin will be read from the folder's fracto-provenance.json.",
+  [INVENTORY_IMPORT_TEXT.invalid_provenance]:
+    "The folder's fracto-provenance.json is not valid. Fix or remove it, then retry. No asset was added.",
   [INVENTORY_IMPORT_TEXT.reading]: "Reading folder…",
   [INVENTORY_IMPORT_TEXT.importing]:
     "Importing asset… Blender models may take up to two minutes to convert.",

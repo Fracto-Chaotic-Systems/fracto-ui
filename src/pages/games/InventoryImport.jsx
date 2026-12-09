@@ -1,4 +1,5 @@
 import {
+  has_provenance_file,
   inventory_import_upload,
   prepare_inventory_import,
 } from "./InventoryImportData.js";
@@ -22,7 +23,8 @@ export default function InventoryImport({ on_imported, category }) {
     [name, set_name] = useState("");
   const [model, set_model] = useState(""),
     [busy, set_busy] = useState(false),
-    [message, set_message] = useState("");
+    [message, set_message] = useState(""),
+    [fracto_original, set_fracto_original] = useState(false);
   const report = (error) =>
     set_message(
       [
@@ -33,6 +35,7 @@ export default function InventoryImport({ on_imported, category }) {
         "archive_depth",
         "no_model",
         "import_busy",
+        "invalid_provenance",
         "blender_unavailable",
         "blender_missing_textures",
         "blender_no_mesh",
@@ -81,6 +84,7 @@ export default function InventoryImport({ on_imported, category }) {
         return result;
       });
       set_pending(prepared);
+      set_fracto_original(false);
       set_model(prepared.models[0]);
       set_name(folder_name);
       set_message("");
@@ -90,6 +94,7 @@ export default function InventoryImport({ on_imported, category }) {
       set_busy(false);
     }
   };
+  const provenance_file = has_provenance_file(pending?.files);
   const submit = async (event) => {
     event.preventDefault();
     if (busy) return;
@@ -106,6 +111,10 @@ export default function InventoryImport({ on_imported, category }) {
             name: name.trim(),
             model,
             model_category: category,
+            // A provenance file in the folder takes precedence on the server.
+            ...(fracto_original && !provenance_file
+              ? { fracto_original: true }
+              : {}),
           }),
         },
       );
@@ -176,6 +185,20 @@ export default function InventoryImport({ on_imported, category }) {
                     ))}
                   </select>
                 </label>
+                {provenance_file ? (
+                  <p>{text("provenance_file")}</p>
+                ) : (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={fracto_original}
+                      onChange={(event) =>
+                        set_fracto_original(event.target.checked)
+                      }
+                    />
+                    {text("fracto_original")}
+                  </label>
+                )}
                 <p>{text("files").replace("{count}", pending.files.length)}</p>
                 {message && <p role="status">{text(message)}</p>}
                 <ImportActions>

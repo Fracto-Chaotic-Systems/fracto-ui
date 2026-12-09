@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { unzipSync } from "three/addons/libs/fflate.module.js";
 import {
+  has_provenance_file,
   prepare_inventory_import,
   inventory_import_upload,
 } from "../src/pages/games/InventoryImportData.js";
@@ -62,4 +63,29 @@ test("inspection failures and malformed model paths never become selectable impo
     await assert.rejects(
       prepare_inventory_import([file("bush.rar")], async () => ({ models })),
     );
+});
+
+test("a fracto-provenance.json anywhere in the folder is noticed; the Fracto original option travels in the manifest", () => {
+  assert.equal(has_provenance_file([file("model.glb")]), false);
+  assert.equal(has_provenance_file(undefined), false);
+  assert.equal(
+    has_provenance_file([
+      file("model.glb"),
+      file("parts/Fracto-Provenance.json"),
+    ]),
+    true,
+  );
+  const upload = unzipSync(
+    inventory_import_upload([file("model.glb")], {
+      name: "Block",
+      model: "source/files/model.glb",
+      model_category: "material",
+      fracto_original: true,
+    }),
+  );
+  assert.equal(
+    JSON.parse(new TextDecoder().decode(upload["manifest.json"]))
+      .fracto_original,
+    true,
+  );
 });
