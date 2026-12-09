@@ -1,7 +1,7 @@
 {
   "contract_version": 1,
   "catalog_id": "fracto-ui",
-  "catalog_version": "1.2.28",
+  "catalog_version": "1.2.29",
   "access_profiles": [
     {
       "id": "public-entry",
@@ -2575,6 +2575,102 @@
         {
           "repository": "ui",
           "path": "src/pages/games/GamesIngredients.jsx"
+        }
+      ]
+    },
+    {
+      "id": "games-characters",
+      "area": "games",
+      "section": "games_characters",
+      "component": "src/pages/games/GamesCharacters.jsx",
+      "label": {
+        "key": "games/characters",
+        "text": "characters",
+        "source": "src/text/GamesText.jsx"
+      },
+      "title": {
+        "key": "games/characters_title",
+        "text": "all characters",
+        "source": "src/text/GamesText.jsx"
+      },
+      "settings": [],
+      "availability": "implemented",
+      "purpose": "Import and browse 3D characters in the shared asset catalog, inspect their models and edit catalog metadata.",
+      "inputs": [
+        "Local character asset folders",
+        "Folder navigation, model preview and attribution edits"
+      ],
+      "access": "service-api",
+      "environment": [],
+      "limitations": [
+        "Requires WebGL and the asset and data services. Model compatibility and imported materials require review."
+      ],
+      "related_features": [
+        "games-inventory",
+        "games-expressions"
+      ],
+      "sources": [
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesCharacters.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesInventory.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/InventoryImport.jsx"
+        }
+      ]
+    },
+    {
+      "id": "games-expressions",
+      "area": "games",
+      "section": "games_expressions",
+      "component": "src/pages/games/GamesExpressions.jsx",
+      "label": {
+        "key": "games/expressions",
+        "text": "expressions",
+        "source": "src/text/GamesText.jsx"
+      },
+      "title": {
+        "key": "games/expressions_title",
+        "text": "all expressions",
+        "source": "src/text/GamesText.jsx"
+      },
+      "settings": [],
+      "availability": "implemented",
+      "purpose": "Browse facial expression recipes and preview ARKit face-shape weights on a catalog character; save edited expressions and variants.",
+      "inputs": [
+        "Character selection, expression intensity and face-shape controls",
+        "Save expression weights, create variants and capture thumbnails"
+      ],
+      "access": "service-api",
+      "environment": [],
+      "limitations": [
+        "Preview requires a catalog character with compatible ARKit face shapes and WebGL.",
+        "Saving requires the asset service; stale revisions are rejected."
+      ],
+      "related_features": [
+        "games-characters"
+      ],
+      "sources": [
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesExpressions.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesInventory.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/InventoryExpressionPreview.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/InventoryExpressionApi.js"
         }
       ]
     },

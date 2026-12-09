@@ -2,8 +2,11 @@
 
 Games’ `games-inventory` feature is labeled **materials** and titled
 **all materials**; its feature ID, section and text keys remain stable.
-Components and areas follow it in the models group, below play.
-All three share the inventory scaffold and request their respective database
+Characters and expressions follow materials in the models group, before components
+and areas. Characters use the shared model catalog; expressions store facial
+weight recipes and preview them on compatible ARKit characters.
+Materials, characters, expressions, components and areas share the inventory
+scaffold and request their respective database
 categories. Materials and areas retain imports. Components initiate a blank
 stage and support persistent document save/load, session-local undo/redo, floors,
 calibrated model placement/transforms/removal and versioned footprint scattering.
@@ -16,7 +19,7 @@ the UI endpoint is a transport-only compatibility proxy.
 
 `catalog.json` is reviewed application reference data for future AI knowledge
 seeding. It covers the home entry page and every current sidebar destination:
-seven areas and 58 entries including home. It contains no user records, settings values,
+seven areas and 60 entries including home. It contains no user records, settings values,
 credentials, conversations, runtime observations or deployment-specific URLs.
 The UI does not load this catalog at runtime. Navigation still belongs to
 `App.jsx` and the area's `SIDEBAR_LIST` registrations.

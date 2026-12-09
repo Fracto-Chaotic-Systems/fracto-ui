@@ -31,7 +31,7 @@ test("UI extractor emits seven bounded area documents covering all feature state
         total + (document.text.match(/^### .*\([^\n]+\)$/gm) || []).length,
       0,
     ),
-    58,
+    60,
   );
   const admin = documents.find((document) => document.id === "admin").text;
   assert.ok(admin.includes("fracto AI"));
