@@ -677,7 +677,14 @@ export class AdminServers extends Component {
                   {markdown}
                 </MarkdownDocument>
               )}
-              {selected_server && <AdminMeshLevels key={selected_server} url={is_local_server ? null : selected_server} localName={server_name} remoteName={selected_name} />}
+              {selected_server && (
+                <AdminMeshLevels
+                  key={`mesh-levels:${selected_server}`}
+                  url={is_local_server ? null : selected_server}
+                  localName={server_name}
+                  remoteName={selected_name}
+                />
+              )}
               {is_local_server && <AdminTableTransfer />}
               {is_local_server && (
                 <AdminLocalTransfers
