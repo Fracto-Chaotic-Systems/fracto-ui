@@ -135,7 +135,7 @@ yields between samples, cancels on focal changes/unmount, and is independent of
 hover and the chart's Newton/legacy selection. The README's old 10-cycle setting
 was stale; the current Newton budget is 80.
 
-The scan keeps the 10 unique configurations with the highest discovery counts
+The scan keeps the 100 unique configurations with the highest discovery counts
 and displays each actual confidence percentage. There is no
 100% confidence cutoff. All nonescaping samples are examined, even after 100 results
 are found; a higher-confidence rediscovery replaces the retained version of the
@@ -153,7 +153,16 @@ checks. Discovery counts and the top-100 ranking include all qualifying sampled
 locations, not just boundaries.
 
 Scan results use the shared selectable `CoolTable` with columns pattern,
-confidence, discoveries, and seed point. Pattern cells use StudyUtils' `render_pattern_block`;
+confidence, discoveries, stability, multiplier magnitude `|λ|`, complex cycle
+multiplier `λ`, and seed point. Extra columns scroll horizontally within the
+550px results panel. Multiplier values use monospace with full numeric values
+in tooltips. The SDK computes `λ = ∏(2z)` from the retained, reduced cycle,
+including fixed points, rather than the original seed or candidate period.
+`|λ| < 1` is attracting and `|λ| > 1` is repelling, with a 1e-7 band around 1
+labeled "near neutral" because numerical precision cannot establish exact
+neutrality. Invalid or overflowing multipliers show "unavailable". Stability
+describes the refined orbit, not ordinary iteration from its seed; it is
+independent of product confidence. Pattern cells use StudyUtils' `render_pattern_block`;
 discovery counts appear in their own column immediately after confidence. Selecting a row
 sets the chart to Newton at that row's seed and keeps its orbital dots visible
 on the canvas outside hover. Hover temporarily explores other seeds; leaving

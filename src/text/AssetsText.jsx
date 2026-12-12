@@ -112,6 +112,14 @@ export const KEY_ASSETS_SURVEYS_TABLE_PATTERN = `${ASSETS_FOLDER}/seed_surveys_t
 export const KEY_ASSETS_SURVEYS_TABLE_CONFIDENCE = `${ASSETS_FOLDER}/seed_surveys_table_confidence`;
 export const KEY_ASSETS_SURVEYS_TABLE_DISCOVERIES = `${ASSETS_FOLDER}/seed_surveys_table_discoveries`;
 export const KEY_ASSETS_SURVEYS_TABLE_SEED = `${ASSETS_FOLDER}/seed_surveys_table_seed`;
+export const KEY_ASSETS_SURVEYS_TABLE_MULTIPLIER = `${ASSETS_FOLDER}/seed_surveys_table_multiplier`;
+export const KEY_ASSETS_SURVEYS_TABLE_MULTIPLIER_MAGNITUDE = `${ASSETS_FOLDER}/seed_surveys_table_multiplier_magnitude`;
+export const KEY_ASSETS_SURVEYS_TABLE_STABILITY = `${ASSETS_FOLDER}/seed_surveys_table_stability`;
+export const KEY_ASSETS_SURVEYS_ATTRACTING = `${ASSETS_FOLDER}/seed_surveys_attracting`;
+export const KEY_ASSETS_SURVEYS_REPELLING = `${ASSETS_FOLDER}/seed_surveys_repelling`;
+export const KEY_ASSETS_SURVEYS_NEAR_NEUTRAL = `${ASSETS_FOLDER}/seed_surveys_near_neutral`;
+export const KEY_ASSETS_SURVEYS_MULTIPLIER_UNAVAILABLE = `${ASSETS_FOLDER}/seed_surveys_multiplier_unavailable`;
+export const KEY_ASSETS_SURVEYS_MULTIPLIER_HELP = `${ASSETS_FOLDER}/seed_surveys_multiplier_help`;
 export const KEY_ASSETS_SURVEYS_DISCOVERIES = `${ASSETS_FOLDER}/seed_surveys_discoveries`;
 export const KEY_ASSETS_SURVEYS_SCAN_PROGRESS = `${ASSETS_FOLDER}/seed_surveys_scan_progress`;
 export const KEY_ASSETS_SURVEYS_SCAN_WAITING = `${ASSETS_FOLDER}/seed_surveys_scan_waiting`;
@@ -335,6 +343,15 @@ export const APP_ASSETS_TEXT = {
   [KEY_ASSETS_SURVEYS_TABLE_CONFIDENCE]: "confidence",
   [KEY_ASSETS_SURVEYS_TABLE_DISCOVERIES]: "discoveries",
   [KEY_ASSETS_SURVEYS_TABLE_SEED]: "seed point",
+  [KEY_ASSETS_SURVEYS_TABLE_MULTIPLIER]: "cycle multiplier λ",
+  [KEY_ASSETS_SURVEYS_TABLE_MULTIPLIER_MAGNITUDE]: "|λ|",
+  [KEY_ASSETS_SURVEYS_TABLE_STABILITY]: "stability",
+  [KEY_ASSETS_SURVEYS_ATTRACTING]: "attracting",
+  [KEY_ASSETS_SURVEYS_REPELLING]: "repelling",
+  [KEY_ASSETS_SURVEYS_NEAR_NEUTRAL]: "near neutral",
+  [KEY_ASSETS_SURVEYS_MULTIPLIER_UNAVAILABLE]: "unavailable",
+  [KEY_ASSETS_SURVEYS_MULTIPLIER_HELP]:
+    "λ = ∏(2z) over the refined cycle. |λ| < 1: attracting; |λ| > 1: repelling; within 10⁻⁷ of 1: near neutral. Stability describes the cycle, not convergence from its seed.",
   [KEY_ASSETS_SURVEYS_DISCOVERIES]: "discoveries: ${count}",
   [KEY_ASSETS_SURVEYS_SCAN_PROGRESS]:
     "${processed} of ${total} cached seeds processed (${remaining} remaining)",
