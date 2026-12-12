@@ -1,3 +1,8 @@
+import {
+  PAGE_MODE_OPERATOR,
+  PAGE_MODE_MANAGER,
+} from "../utils/PageAutomation.jsx";
+import MeshProductionPanel from "./MeshProductionPanel.jsx";
 import React from "react";
 import PropTypes from "prop-types";
 import styled from "styled-components";
@@ -55,10 +60,19 @@ export default function MeshHeatMapView({
   on_operation_change,
   on_operation_close,
 }) {
+  const [assigned, setAssigned] = React.useState(null);
+  const [draft, setDraft] = React.useState(null);
+  const manager = automation_mode === PAGE_MODE_MANAGER;
   const map_width = result?.width_px || params?.width_px || 1;
   const empty = result && !result.coverage.some((row) => row.mesh_count > 0);
   return (
     <>
+      <MeshProductionPanel
+        onLevels={setAssigned}
+        mode={automation_mode}
+        params={params}
+        draft={draft}
+      />
       <Panel>
         <MapColumn style={{ width: map_width + 2 }}>
           <MapArea>
@@ -91,9 +105,18 @@ export default function MeshHeatMapView({
         {Boolean(result?.coverage.length) && (
           <TableArea>
             <MeshCoverageTable
+              assigned={assigned}
               result={result}
-              on_transform={on_transform}
-              disabled={operation_busy}
+              on_transform={
+                manager
+                  ? ({ level }) => setDraft({ level, params })
+                  : on_transform
+              }
+              disabled={
+                manager
+                  ? !params
+                  : operation_busy || automation_mode !== PAGE_MODE_OPERATOR
+              }
             />
           </TableArea>
         )}

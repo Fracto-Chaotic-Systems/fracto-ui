@@ -647,3 +647,24 @@ export const APP_ADMIN_TEXT = {
       "Unable to read this attachment. Check the file format and try again.",
   },
 };
+
+export const MESH_LEVEL_TEXT = {
+ title:"Mesh production by tile level",
+ select:"Select a trusted peer to divide mesh production by tile level.",
+ help:"Enter levels from 2 to 34, separated by commas. Each level can belong to one server. Unlisted levels stay idle. Leave one field blank to pause that server. Assignments also limit manual requests and manager priorities.",
+ current:"Current levels",
+ pending:"Paused during reassignment",
+ idle:"Idle",
+ unrestricted:"All levels",
+ overlap:"Assign each level to only one server.",
+ invalid:"Use whole numbers from 2 to 34 without duplicates.",
+ busy:"Wait for active jobs and sync to finish, then reload both servers.",
+ retry:"Assignment incomplete. Review both lists and save again to finish.",
+ save:"Save both assignments",
+ reload:"Reload assignments",
+ loading:"Contacting both servers…",
+ saved:"Both servers confirmed their assignments.",
+ interrupted:"Save could not be confirmed. Reload both servers and check for paused assignments before retrying.",
+ admin:"An administrator session and trusted peer access are required.",
+ unavailable:"Cannot read both assignments. Check the trusted mesh peer, server versions and connection.",
+};

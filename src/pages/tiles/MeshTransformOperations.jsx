@@ -30,7 +30,16 @@ export default class MeshTransformOperations extends Component {
   componentDidUpdate(previous) {
     if (
       previous.automation_mode !== this.props.automation_mode &&
+      this.state.job?.distributed &&
+      ACTIVE.includes(this.state.job.status)
+    )
+      this.props.on_busy_change(
+        this.props.automation_mode === PAGE_MODE_OPERATOR,
+      );
+    if (
+      previous.automation_mode !== this.props.automation_mode &&
       this.props.automation_mode !== PAGE_MODE_OPERATOR &&
+      !this.state.job?.distributed &&
       ACTIVE.includes(this.state.job?.status)
     )
       this.stop();
@@ -60,9 +69,17 @@ export default class MeshTransformOperations extends Component {
       { job, starting: false, stopping: false, error_key: null },
       () => {
         const active = ACTIVE.includes(job.status);
-        this.props.on_busy_change(active);
+        this.props.on_busy_change(
+          active &&
+            (!job.distributed ||
+              this.props.automation_mode === PAGE_MODE_OPERATOR),
+        );
         if (active) {
-          if (this.props.automation_mode !== PAGE_MODE_OPERATOR) this.stop();
+          if (
+            this.props.automation_mode !== PAGE_MODE_OPERATOR &&
+            !job.distributed
+          )
+            this.stop();
           else this.timer = setTimeout(this.poll, 800);
         } else this.props.on_change();
       },
@@ -149,6 +166,7 @@ export default class MeshTransformOperations extends Component {
     }
   };
   render() {
+    if (this.props.automation_mode !== PAGE_MODE_OPERATOR) return null;
     return (
       <MeshTransformOperationsView
         {...this.state}

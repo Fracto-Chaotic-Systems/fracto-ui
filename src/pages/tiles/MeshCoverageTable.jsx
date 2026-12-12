@@ -33,7 +33,7 @@ const COLUMNS = [
   })),
 ];
 
-export function mesh_coverage_rows(result) {
+export function mesh_coverage_rows(result, assigned) {
   const colors = FractoColors.get_heat_map_greys_map(result.heat_map_buffer);
   const rows = result.coverage
     .slice()
@@ -53,19 +53,24 @@ export function mesh_coverage_rows(result) {
       };
     });
   const cutoff = rows.findIndex((row) => row.can_do > 50000);
-  return cutoff < 0 ? rows : rows.slice(0, cutoff + 1);
+  return cutoff < 0
+    ? rows
+    : rows.filter((r, i) => i <= cutoff || assigned?.includes(r.level));
 }
 
 export default function MeshCoverageTable({
   result,
   on_transform,
   disabled = false,
+  assigned,
 }) {
-  const rows = mesh_coverage_rows(result);
+  const rows = mesh_coverage_rows(result, assigned);
   const data = rows.map((row) => ({
     ...row,
     can_do:
-      row.can_do > 0 && !disabled ? (
+      row.can_do > 0 &&
+      !disabled &&
+      (!assigned || assigned.includes(row.level)) ? (
         <CoolStyles.LinkSpan
           as="button"
           type="button"
@@ -92,4 +97,5 @@ MeshCoverageTable.propTypes = {
   result: PropTypes.object.isRequired,
   on_transform: PropTypes.func.isRequired,
   disabled: PropTypes.bool,
+  assigned: PropTypes.array,
 };

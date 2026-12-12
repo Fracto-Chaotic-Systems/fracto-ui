@@ -1,0 +1,144 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { setImmediate as tick } from "node:timers/promises";
+import MeshGenerator from "../src/pages/tiles/MeshGenerator.js";
+const task = {
+  token: "attempt",
+  profile: { version: 1 },
+  source_sha256: "source",
+  metadata: { short_code: "01", bounds: { left: 0, right: 1 } },
+  scope: 3,
+};
+function setup(overrides = {}) {
+  const calls = [],
+    states = [];
+  const worker = {
+    terminate() {
+      this.closed = true;
+    },
+    postMessage(m) {
+      this.message = m;
+    },
+  };
+  const g = new MeshGenerator({
+    worker: () => worker,
+    notify: (v) => states.push(v),
+    profile: (v) => v.version === 1,
+    request: async (path, method, signal, body) => {
+      calls.push({ path, method, signal, body });
+      if (overrides[path]) return overrides[path]();
+      if (path === "claim") return task;
+      if (method === "GET") return [[1]];
+      return { sha256: "receipt", bytes: 4, source_sha256: "source" };
+    },
+  });
+  const send = (sha = "source") =>
+    worker.onmessage({
+      data: {
+        id: "attempt",
+        source_sha256: sha,
+        compressed: new ArrayBuffer(4),
+      },
+    });
+  return { calls, states, g, worker, send };
+}
+test("explicit participation, drain after tile, resume and stop", async () => {
+  const { g, worker, states, calls, send } = setup();
+  assert.equal(calls.length, 0);
+  g.start();
+  g.start();
+  await tick();
+  assert.equal(worker.message.id, task.token);
+  g.pause();
+  send();
+  await tick();
+  assert.equal(states.at(-1).stage, "paused");
+  assert.equal(states.at(-1).preview, "01");
+  assert.equal(states.at(-1).scope, 3);
+  assert.equal(states.at(-1).completed, 1);
+  assert.equal(states.at(-1).bytes, 4);
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["POST", "GET", "PUT"],
+  );
+  g.start();
+  await tick();
+  g.stop();
+  await tick();
+  assert.equal(calls.at(-1).path, "attempt/release");
+  assert.ok(worker.closed);
+});
+test("a late claim is returned after stop", async () => {
+  let resolve;
+  const { g, calls } = setup({
+    claim: () => new Promise((r) => (resolve = r)),
+  });
+  g.start();
+  g.stop();
+  resolve(task);
+  await tick();
+  assert.ok(calls[0].signal.aborted);
+  assert.equal(calls.at(-1).path, "attempt/release");
+});
+test("wrong digest is never uploaded", async () => {
+  const { g, calls, send, states } = setup();
+  g.start();
+  await tick();
+  send("wrong");
+  await tick();
+  g.stop();
+  assert.ok(!calls.some((c) => c.method === "PUT"));
+  assert.equal(states.at(-1).failed, 1);
+});
+test("receipt retry reuses the exact binary payload", async () => {
+  let n = 0;
+  const { g, calls, send, states } = setup({
+    "attempt/result": () => {
+      if (!n++) throw Error("lost");
+      return { sha256: "receipt", bytes: 4, source_sha256: "source" };
+    },
+  });
+  g.start();
+  await tick();
+  send();
+  await tick();
+  g.stop();
+  assert.equal(n, 2);
+  assert.equal(calls[2].body, calls[3].body);
+  assert.equal(states.at(-1).completed, 1);
+});
+test("idle and authorization responses are distinct", async () => {
+  for (const [stage, result] of [
+    ["waiting", {}],
+    ["busy", 429],
+    ["forbidden", 403],
+    ["incompatible", { ...task, profile: { version: 2 } }],
+  ]) {
+    const { g, states } = setup({
+      claim: () => {
+        if (typeof result === "number")
+          throw Object.assign(Error(), { status: result });
+        return result;
+      },
+    });
+    g.start();
+    await tick();
+    const latest = states.at(-1);
+    g.stop();
+    assert.equal(latest.stage, stage);
+  }
+});
+
+test("automation explicitly enables discovery and does not leak into operator claims", async () => {
+  const { g, calls } = setup({ automate: () => ({}), claim: () => ({}) });
+  g.start(true);
+  await tick();
+  g.pause();
+  g.start();
+  await tick();
+  g.stop();
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ["automate", "claim"],
+  );
+});

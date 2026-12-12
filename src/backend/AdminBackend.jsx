@@ -52,6 +52,12 @@ export class AdminBackend {
     );
   static mesh_sync_peers = () =>
     request_json(`${service_origin("admin")}/mesh-sync/peers`);
+  static mesh_levels = (action, body) =>
+    request_json(`${service_origin("admin")}/mesh-levels/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   static mesh_sync_preview = (server_url) =>
     request_json(`${service_origin("admin")}/mesh-sync/jobs`, {
       method: "POST",

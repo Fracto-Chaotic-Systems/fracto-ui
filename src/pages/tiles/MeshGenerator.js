@@ -1,0 +1,184 @@
+// One opt-in loop per tab. Pausing finishes the current tile. Stopping
+// invalidates the run immediately, even during a claim or worker response.
+export default class MeshGenerator {
+  constructor({ request, worker, notify, profile, now = Date.now }) {
+    Object.assign(this, { request, worker, notify, profile, now });
+    this.stats = { completed: 0, failed: 0, bytes: 0, elapsed: 0 };
+  }
+  emit(stage, fields = {}) {
+    Object.assign(this.stats, fields);
+    this.notify({
+      ...this.stats,
+      stage,
+      active: !!this.run,
+      draining: !!this.run?.draining,
+    });
+  }
+  start(automate = false) {
+    if (this.run) return;
+    const run = (this.run = { automate, started: this.now() });
+    this.next(run);
+  }
+  pause() {
+    const r = this.run;
+    if (!r) return;
+    r.draining = true;
+    if (r.timer) this.stop("paused");
+    else this.emit("draining");
+  }
+  stop(stage = "stopped") {
+    const r = this.run;
+    if (!r) return;
+    this.run = null;
+    clearTimeout(r.timer);
+    clearInterval(r.renew);
+    r.controller?.abort();
+    r.cancel?.();
+    r.worker?.terminate();
+    if (r.token) this.release(r.token);
+    this.stats.elapsed += this.now() - r.started;
+    this.emit(stage, { current: null });
+  }
+  release(token) {
+    this.request(token + "/release", "POST", AbortSignal.timeout(5000)).catch(
+      () => {},
+    );
+  }
+  async call(r, path, method = "POST", body) {
+    if (this.run !== r) throw Error("stopped");
+    const controller = (r.controller = new AbortController());
+    const timer = setTimeout(() => controller.abort(), 90000);
+    try {
+      return await this.request(path, method, controller.signal, body);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  build(r, task, tile) {
+    return new Promise((resolve, reject) => {
+      const w = (r.worker ??= this.worker());
+      const timer = setTimeout(() => reject(Error("timeout")), 120000);
+      r.cancel = () => reject(Error("cancelled"));
+      w.onmessage = ({ data }) => {
+        if (data.id !== task.token) return;
+        if (
+          data.error ||
+          data.source_sha256 !== task.source_sha256 ||
+          !(data.compressed instanceof ArrayBuffer)
+        )
+          reject(Error("invalid result"));
+        else resolve(data.compressed);
+      };
+      w.onerror = () => reject(Error("worker"));
+      try {
+        w.postMessage({ id: task.token, tile, metadata: task.metadata });
+      } catch (e) {
+        clearTimeout(timer);
+        reject(e);
+      }
+      r.buildTimer = timer;
+    }).finally(() => {
+      clearTimeout(r.buildTimer);
+      r.cancel = null;
+    });
+  }
+  async next(r) {
+    if (this.run !== r) return;
+    r.timer = null;
+    let wait = 2500;
+    this.emit("claiming");
+    try {
+      const task = await this.call(r, r.automate ? "automate" : "claim");
+      if (this.run !== r) {
+        if (task.token) this.release(task.token);
+        return;
+      }
+      if (!task.token) {
+        this.emit("waiting");
+        return;
+      }
+      r.token = task.token;
+      if (!this.profile(task.profile)) {
+        this.stop("incompatible");
+        return;
+      }
+      const token = r.token;
+      r.renew = setInterval(async () => {
+        try {
+          await this.request(
+            token + "/renew",
+            "POST",
+            AbortSignal.timeout(12000),
+          );
+        } catch {
+          if (this.run === r && r.token === token) this.stop("expired");
+        }
+      }, 20000);
+      this.emit("loadingSource", { current: task.metadata.short_code });
+      const tile = await this.call(r, token + "/source", "GET");
+      if (this.run !== r) return;
+      const start = this.now();
+      this.emit("building");
+      const bytes = await this.build(r, task, tile);
+      if (this.run !== r) return;
+      const built = this.now();
+      this.emit("uploading");
+      let receipt;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          receipt = await this.call(r, token + "/result", "PUT", bytes);
+          break;
+        } catch (e) {
+          if (attempt || e.status < 500 || this.run !== r) throw e;
+        }
+      }
+      if (this.run !== r) return;
+      if (
+        !receipt?.sha256 ||
+        receipt.bytes !== bytes.byteLength ||
+        receipt.source_sha256 !== task.source_sha256
+      )
+        throw Error("receipt");
+      r.token = null;
+      const completed = this.stats.completed + 1;
+      this.emit("savedTile", {
+        completed,
+        bytes: this.stats.bytes + bytes.byteLength,
+        build: built - start,
+        upload: this.now() - built,
+        rate:
+          (completed * 60000) /
+          Math.max(1000, this.stats.elapsed + this.now() - r.started),
+        preview: task.metadata.short_code,
+        scope:
+          task.scope || task.metadata.bounds.right - task.metadata.bounds.left,
+        current: null,
+      });
+      wait = 150;
+    } catch (e) {
+      if (this.run !== r) return;
+      if (e.status === 401 || e.status === 403) {
+        this.stop("forbidden");
+        return;
+      }
+      if (e.status === 429) {
+        this.emit("busy");
+        wait = 5000;
+      } else {
+        this.stats.failed++;
+        r.worker?.terminate();
+        r.worker = null;
+        this.emit("retry", { current: null });
+        wait = 5000;
+      }
+    } finally {
+      if (this.run === r) {
+        clearInterval(r.renew);
+        if (r.token) this.release(r.token);
+        r.token = null;
+        if (r.draining) this.stop("paused");
+        else r.timer = setTimeout(() => this.next(r), wait);
+      }
+    }
+  }
+}

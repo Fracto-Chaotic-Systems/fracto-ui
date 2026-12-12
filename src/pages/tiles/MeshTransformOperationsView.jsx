@@ -70,7 +70,11 @@ export default function MeshTransformOperationsView({
           />
         </React.Suspense>
       )}
-      <p role="status">{AppText.get(TEXT[status])}</p>
+      <p role="status">
+        {AppText.get(
+          TEXT[job?.paused && active && !stopping ? "paused" : status],
+        )}
+      </p>
       <progress
         max={selection.count}
         value={starting ? undefined : processed}
@@ -82,6 +86,11 @@ export default function MeshTransformOperationsView({
         </output>
         {` · ${AppText.get(TEXT.saved)}: ${saved} · ${AppText.get(TEXT.failed_count)}: ${job?.failed || 0}`}
       </p>
+      {job?.held > 0 && (
+        <p>
+          {AppText.get(TEXT.held)} <output>{job.held}</output>
+        </p>
+      )}
       {job?.short_code && (
         <p>
           {AppText.get(TEXT.last_tile)}: <output>{job.short_code}</output>
@@ -96,7 +105,7 @@ export default function MeshTransformOperationsView({
         disabled={
           active ||
           !operator ||
-          saved >= selection.count ||
+          saved + (job?.held || 0) >= selection.count ||
           ["changed", "lost"].includes(error_key)
         }
       />

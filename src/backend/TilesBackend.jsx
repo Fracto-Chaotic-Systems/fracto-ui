@@ -41,6 +41,24 @@ export class TilesBackend {
   static mesh_inventory = (options = {}) =>
     request_json(`${service_origin("tiles")}/mesh_inventory`, options);
 
+  static mesh_targets = (data, signal) =>
+    request_json(service_origin("tiles") + "/mesh-work/targets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal,
+    });
+  static mesh_production = (signal) =>
+    request_json(service_origin("tiles") + "/mesh-production", { signal });
+  static mesh_work = (path, method, signal, body) =>
+    request_json(service_origin("tiles") + "/mesh-work/" + path, {
+      method,
+      signal,
+      ...(body
+        ? { body, headers: { "Content-Type": "application/octet-stream" } }
+        : {}),
+    });
+
   static mesh_heat_map = (params, options = {}) =>
     request_json(
       `${service_origin("tiles")}/mesh_heat_map_buffer?${new URLSearchParams(params)}`,
