@@ -2,6 +2,7 @@ import React, { Component } from "react";
 import PropTypes from "prop-types";
 import styled from "styled-components";
 import AdminBackend from "../../backend/AdminBackend.jsx";
+import { meshAccessError } from "./meshAccessError.js";
 import { MESH_SHARING_TEXT as t } from "../../text/AdminText.jsx";
 
 const Panel = styled.section`
@@ -148,22 +149,20 @@ export default class AdminMeshSharing extends Component {
         saving: false,
         ...(settings && { draft: null, message: t.saved }),
       });
+      let remoteError = null;
       const remote = await AdminBackend.mesh_sharing(
         "peer",
         this.props.url,
         signal,
-      ).catch(() => null);
-      if (!controller.signal.aborted) this.setState({ remote });
+      ).catch((e) => {
+        remoteError = meshAccessError(e);
+        return null;
+      });
+      if (!controller.signal.aborted) this.setState({ remote, remoteError });
     } catch (e) {
       if (controller.signal.aborted) return;
       const error =
-        e.code === "sync_peer_not_configured"
-          ? t.untrusted
-          : e.status === 409
-            ? t.changed
-            : [401, 403].includes(e.status)
-              ? t.denied
-              : t.unavailable;
+        meshAccessError(e) ?? (e.status === 409 ? t.changed : t.unavailable);
       const denied =
         [401, 403].includes(e.status) || e.code === "sync_peer_not_configured";
       this.setState({
@@ -171,6 +170,7 @@ export default class AdminMeshSharing extends Component {
         saving: false,
         message: null,
         remote: null,
+        remoteError: null,
         ...(denied && { draft: null, local: null }),
       });
     } finally {
@@ -359,7 +359,7 @@ export default class AdminMeshSharing extends Component {
             </div>
             <p className="hint">
               {remote === null
-                ? t.offline
+                ? (this.state.remoteError ?? t.offline)
                 : remote === undefined
                   ? t.checking
                   : t.polling}

@@ -433,3 +433,25 @@ test("sync backend sends browser-authenticated narrow requests without peer secr
   assert.deepEqual(Object.keys(calls[1].options.headers), ["Content-Type"]);
   assert.ok(!JSON.stringify(calls).includes("token"));
 });
+
+test("mesh access errors identify origin, session, privilege and peer issues separately", () => {
+  const load = (file) =>
+    readFileSync(new URL("../src/" + file, import.meta.url), "utf8")
+      .replace(/^import .*;\r?\n/gm, "")
+      .replace(/^export /gm, "");
+  const text = runInNewContext(load("text/AdminText.jsx") + ";MESH_ACCESS_TEXT");
+  const describe = runInNewContext(
+    load("pages/admin/meshAccessError.js") + ";meshAccessError",
+    { text },
+  );
+  const origin = describe({status:403,code:"Untrusted request origin"});
+  assert.match(origin,/FRACTO_LAB_SYNC_ORIGIN/);
+  assert.doesNotMatch(origin,/administrator|login|sign.in/i);
+  assert.match(describe({status:401,code:"Authentication required"}),/sign-in/);
+  assert.match(describe({status:403,code:"Administrator access required"}),/administrator permission/);
+  assert.equal(describe({status:403,code:"sync_peer_unauthorized"}),text.peer);
+  assert.equal(describe({status:400,code:"sync_peer_not_configured"}),text.untrusted);
+  assert.equal(describe({status:409,code:"mesh_partner_mismatch"}),text.partner);
+  assert.equal(describe({status:403}),text.forbidden);
+  assert.equal(describe({status:409,code:"mesh_settings_changed"}),null);
+});

@@ -239,3 +239,9 @@ operator guide is in the admin service's MESH_SYNC.md.
 Reconciliation rows show each sender's last completed pass, cumulative checks,
 repairs queued, failed requests and latest failure. Queued repairs can still be
 waiting for delivery. Check pending transfers and conflicts for current work.
+
+Mesh sharing and level assignment use meshAccessError.js to distinguish
+origin configuration, missing login, insufficient privileges, assignment
+conflicts and peer token errors. A remote status denial is shown beside the
+monitor without clearing the local configuration. Lab sync can use the
+configured secondary LAN origin while mesh workers stay on the HTTPS UI.

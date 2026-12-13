@@ -141,6 +141,18 @@ const SYNC_JOB_MISSING_ERROR =
   "This preview is no longer available, usually because the admin service restarted or the preview expired. Run a fresh preview before syncing.";
 const SYNC_PEER_AUTHORIZATION_ERROR =
   "The selected server rejected this server’s sync token. Configure the same pair-specific token in FRACTO_DATABASE_SYNC_PEERS on both servers, then recreate the affected containers to load it.";
+const SYNC_ORIGIN_ERROR =
+  "This page’s address is not configured for synchronization. Check the exact protocol, hostname and port in FRACTO_UI_ORIGIN or, for lab sync, FRACTO_LAB_SYNC_ORIGIN. Recreate the container after changes.";
+export const MESH_ACCESS_TEXT = {
+  origin: SYNC_ORIGIN_ERROR,
+  login: "This server requested sign-in. For login-free lab access, check FRACTO_ADMIN_SYNC_LAB_BYPASS, FRACTO_AUTH_MODE and FRACTO_AUTH_REQUIRED.",
+  admin: "This account does not have administrator permission.",
+  forbidden: "The server refused this request. Check the server access policy.",
+  peer: SYNC_PEER_AUTHORIZATION_ERROR,
+  configuration: SYNC_PEER_CONFIGURATION_ERROR,
+  untrusted: "This server is not configured as a trusted replication peer.",
+  partner: "A server is assigned to another mesh partner. Review the current level assignment before changing partners.",
+};
 export const LOCAL_SERVER_TRANSFER_TEXT = {
   title: "Mesh and instrument transfers",
   note: "Destinations use the healthy servers already shown in this page’s server list, limited to trusted connections for each feature. This server and its aliases are excluded.",
@@ -212,7 +224,7 @@ export const MESH_SYNC_TEXT = {
     "HTTP 401":
       "An administrator login is required. For an isolated anonymous lab, enable FRACTO_ADMIN_SYNC_LAB_BYPASS with the exact UI origin on that server.",
     "Untrusted request origin":
-      "This page’s address does not match FRACTO_UI_ORIGIN. Open the configured UI address or update that setting and recreate the container.",
+      SYNC_ORIGIN_ERROR,
     mesh_source_mismatch:
       "Mesh source generations or build profiles differ. Configure matching numerical-source generations and mesh build profiles on both servers.",
     mesh_source_unavailable:
@@ -306,7 +318,7 @@ export const DATABASE_SYNC_TEXT = {
     "HTTP 401":
       "An administrator login is required. For an isolated anonymous lab, enable FRACTO_ADMIN_SYNC_LAB_BYPASS with the exact UI origin on that server.",
     "Untrusted request origin":
-      "This page’s address does not match FRACTO_UI_ORIGIN. Open the configured UI address or update that setting and recreate the container.",
+      SYNC_ORIGIN_ERROR,
     migration_version_mismatch:
       "The servers have different migration versions or checksums. Install identical migrations on both before syncing.",
     sync_protocol_mismatch:
@@ -665,7 +677,7 @@ export const MESH_LEVEL_TEXT = {
  loading:"Contacting both servers…",
  saved:"Both servers confirmed their assignments.",
  interrupted:"Save could not be confirmed. Reload both servers and check for paused assignments before retrying.",
- admin:"An administrator session and trusted peer access are required.",
+
  unavailable:"Cannot read both assignments. Check the trusted mesh peer, server versions and connection.",
 };
 
@@ -688,8 +700,7 @@ export const MESH_SHARING_TEXT = {
   loading: "Loading sharing settings…",
   saved: "Local settings saved.",
   changed: "Settings changed elsewhere. Discard edits to load the latest settings.",
-  denied: "Administrator or authorized lab access is required.",
-  untrusted: "This server is not configured as a trusted replication peer.",
+
   unavailable: "Cannot confirm local settings. Refresh before retrying.",
   monitor: "Delivery monitor",
   status: "Sharing status",

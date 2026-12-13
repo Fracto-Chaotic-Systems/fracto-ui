@@ -2,6 +2,7 @@ import React, { Component } from "react";
 import PropTypes from "prop-types";
 import { AdminBackend } from "../../backend/AdminBackend.jsx";
 import { check_division } from "@fracto/sdk/terrain/LevelAssignment.js";
+import { meshAccessError } from "./meshAccessError.js";
 import { MESH_LEVEL_TEXT as t } from "../../text/AdminText.jsx";
 
 const parse = (value) =>
@@ -58,11 +59,7 @@ export default class AdminMeshLevels extends Component {
         this.setState({
           loading: false,
           pair: null,
-          error: division
-            ? t.interrupted
-            : [401, 403].includes(e.status)
-              ? t.admin
-              : t.unavailable,
+          error: meshAccessError(e) ?? (division ? t.interrupted : t.unavailable),
         });
     }
   };
