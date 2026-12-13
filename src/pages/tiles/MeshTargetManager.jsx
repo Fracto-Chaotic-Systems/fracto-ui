@@ -128,7 +128,6 @@ export default class MeshTargetManager extends Component {
             </button>
           )}
         </div>
-        <p className="hint">{text("queueHint")}</p>
         <form
           ref={this.form}
           onSubmit={(e) => {

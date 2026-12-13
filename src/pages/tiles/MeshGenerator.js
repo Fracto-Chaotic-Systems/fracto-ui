@@ -1,14 +1,19 @@
 // One opt-in loop per tab. Pausing finishes the current tile. Stopping
 // invalidates the run immediately, even during a claim or worker response.
+const emptyStats = () => ({ completed: 0, failed: 0, bytes: 0, elapsed: 0 });
+
 export default class MeshGenerator {
   constructor({ request, worker, notify, profile, now = Date.now }) {
     Object.assign(this, { request, worker, notify, profile, now });
-    this.stats = { completed: 0, failed: 0, bytes: 0, elapsed: 0 };
+    this.stats = emptyStats();
   }
   emit(stage, fields = {}) {
     Object.assign(this.stats, fields);
     this.notify({
       ...this.stats,
+      averageBytes: this.stats.completed
+        ? this.stats.bytes / this.stats.completed
+        : null,
       stage,
       active: !!this.run,
       draining: !!this.run?.draining,
@@ -16,6 +21,8 @@ export default class MeshGenerator {
   }
   start(automate = false) {
     if (this.run) return;
+    if (this.pausedMode !== automate) this.stats = emptyStats();
+    this.pausedMode = undefined;
     const run = (this.run = { automate, started: this.now() });
     this.next(run);
   }
@@ -29,6 +36,7 @@ export default class MeshGenerator {
   stop(stage = "stopped") {
     const r = this.run;
     if (!r) return;
+    this.pausedMode = stage === "paused" ? r.automate : undefined;
     this.run = null;
     clearTimeout(r.timer);
     clearInterval(r.renew);
@@ -67,11 +75,16 @@ export default class MeshGenerator {
           !(data.compressed instanceof ArrayBuffer)
         )
           reject(Error("invalid result"));
-        else resolve(data.compressed);
+        else resolve(data);
       };
       w.onerror = () => reject(Error("worker"));
       try {
-        w.postMessage({ id: task.token, tile, metadata: task.metadata });
+        w.postMessage({
+          id: task.token,
+          tile,
+          metadata: task.metadata,
+          preview: true,
+        });
       } catch (e) {
         clearTimeout(timer);
         reject(e);
@@ -114,15 +127,19 @@ export default class MeshGenerator {
           if (this.run === r && r.token === token) this.stop("expired");
         }
       }, 20000);
-      this.emit("loadingSource", { current: task.metadata.short_code });
+      this.emit("loadingSource", {
+        current: task.metadata.short_code,
+        jobId: task.job_id,
+      });
       const tile = await this.call(r, token + "/source", "GET");
       if (this.run !== r) return;
       const start = this.now();
-      this.emit("building");
-      const bytes = await this.build(r, task, tile);
+      const frame = { tile, metadata: task.metadata };
+      this.emit("building", { frame });
+      const { compressed: bytes, geometry } = await this.build(r, task, tile);
       if (this.run !== r) return;
       const built = this.now();
-      this.emit("uploading");
+      this.emit("uploading", { frame: { ...frame, geometry } });
       let receipt;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {

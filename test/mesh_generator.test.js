@@ -32,12 +32,13 @@ function setup(overrides = {}) {
       return { sha256: "receipt", bytes: 4, source_sha256: "source" };
     },
   });
-  const send = (sha = "source") =>
+  const send = (sha = "source", geometry, bytes = 4) =>
     worker.onmessage({
       data: {
         id: "attempt",
         source_sha256: sha,
-        compressed: new ArrayBuffer(4),
+        geometry,
+        compressed: new ArrayBuffer(bytes),
       },
     });
   return { calls, states, g, worker, send };
@@ -49,9 +50,16 @@ test("explicit participation, drain after tile, resume and stop", async () => {
   g.start();
   await tick();
   assert.equal(worker.message.id, task.token);
+  assert.equal(worker.message.preview, true);
+  assert.equal(states.at(-1).frame.tile, worker.message.tile);
   g.pause();
-  send();
+  const geometry = { metadata: task.metadata };
+  send("source", geometry);
   await tick();
+  const uploading = states.find((s) => s.stage === "uploading");
+  assert.equal(uploading.frame.geometry, geometry);
+  assert.equal(uploading.frame.tile, worker.message.tile);
+  assert.equal(uploading.completed, 0);
   assert.equal(states.at(-1).stage, "paused");
   assert.equal(states.at(-1).preview, "01");
   assert.equal(states.at(-1).scope, 3);
@@ -67,6 +75,26 @@ test("explicit participation, drain after tile, resume and stop", async () => {
   await tick();
   assert.equal(calls.at(-1).path, "attempt/release");
   assert.ok(worker.closed);
+});
+test("average counts confirmed uploads across pauses and resets on a fresh start", async () => {
+  let bytes = 2048;
+  const { g, states, send } = setup({
+    "attempt/result": () => ({ sha256: "receipt", bytes, source_sha256: "source" }),
+  });
+  for (bytes of [2048, 4096]) {
+    g.start();
+    await tick();
+    g.pause();
+    send("source", undefined, bytes);
+    await tick();
+  }
+  assert.equal(states.at(-1).averageBytes, 3072);
+  g.start();
+  g.stop();
+  g.start();
+  assert.equal(states.at(-1).averageBytes, null);
+  assert.equal(states.at(-1).bytes, 0);
+  g.stop();
 });
 test("a late claim is returned after stop", async () => {
   let resolve;
@@ -104,6 +132,7 @@ test("receipt retry reuses the exact binary payload", async () => {
   await tick();
   g.stop();
   assert.equal(n, 2);
+  assert.equal(states.at(-1).averageBytes, 4);
   assert.equal(calls[2].body, calls[3].body);
   assert.equal(states.at(-1).completed, 1);
 });

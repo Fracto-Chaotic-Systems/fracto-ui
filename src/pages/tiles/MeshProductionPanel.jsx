@@ -42,7 +42,10 @@ const Panel = styled.section`
     padding: 0.55rem 0.8rem;
     background: #f3f7f8;
   }
-  header strong {
+  header .title {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.6rem;
     margin-right: auto;
   }
   article {
@@ -76,8 +79,7 @@ const Panel = styled.section`
   li .controls {
     margin-left: auto;
   }
-  .line + .line,
-  details {
+  .line + .line {
     margin-top: 0.55rem;
   }
   .hint {
@@ -122,14 +124,87 @@ const Panel = styled.section`
   button:hover:not(:disabled) {
     box-shadow: 0 0 0 2px #b4d8ce;
   }
-  summary {
-    cursor: pointer;
+  header .details-link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #08675c;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
   [role="alert"] {
     color: #953610;
   }
-  .preview {
-    overflow: auto;
+  .production-layout {
+    container-type: inline-size;
+    text-align: center;
+  }
+  .run-stats {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    width: 15rem;
+    margin: 0.75rem 1.5rem 0 0;
+    text-align: left;
+    vertical-align: top;
+  }
+  .run-stats > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+  .run-stats b {
+    text-align: right;
+  }
+  .run-stats + .workspace {
+    width: calc(100% - 16.5rem);
+  }
+  @container (max-width: 42rem) {
+    .run-stats {
+      margin: 0 0 1rem;
+      max-width: 100%;
+    }
+    .run-stats + .workspace {
+      display: block;
+      width: 100%;
+      margin: auto;
+    }
+  }
+  .workspace {
+    display: inline-block;
+    width: 100%;
+    max-width: 40rem;
+    vertical-align: top;
+    text-align: center;
+  }
+  .workspace .line,
+  .workspace .controls,
+  .workspace label {
+    justify-content: center;
+  }
+  .count {
+    font-size: 1rem;
+    color: #536776;
+    margin: 0 0 0.65rem;
+  }
+  .count b,
+  .count output {
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+  .workspace progress {
+    display: block;
+    margin: 0.65rem auto 0.3rem;
+  }
+  .workspace .controls {
+    width: 100%;
+  }
+  .workspace button {
+    min-width: 8rem;
+  }
+  .workspace .progress-count {
+    min-height: 1.5em;
   }
 `;
 const metric = (key, value) => (
@@ -154,7 +229,10 @@ export default class MeshProductionPanel extends Component {
     notify: (client) => {
       if (!this.alive) return;
       this.setState({ client });
-      if (client.stage === "loadingSource" && !this.state.status?.job)
+      if (
+        client.stage === "loadingSource" &&
+        (!this.state.status?.job || client.jobId !== this.state.status.job.id)
+      )
         this.poll();
     },
   });
@@ -214,14 +292,7 @@ export default class MeshProductionPanel extends Component {
     }
   };
   render() {
-    const {
-      status: s,
-      client: c,
-      offline,
-      pending,
-      actionError,
-      showPreview,
-    } = this.state;
+    const { status: s, client: c, offline, pending, actionError } = this.state;
     if (!s)
       return (
         <Panel>
@@ -231,7 +302,25 @@ export default class MeshProductionPanel extends Component {
     const { job: j, recovery: r, queue } = s;
     const auto = this.props.mode === PAGE_MODE_AUTOMATION;
     const manager = this.props.mode === PAGE_MODE_MANAGER;
+    const showBrowserStats =
+      !manager && Boolean(c.active || c.completed || c.failed);
+    const batch = j?.target_id
+      ? metric("batch", `${num(j.processed)}/${num(j.total)}`)
+      : null;
     const first = queue?.targets[0];
+    // Manual selections are already complete jobs. Discovery splits a run
+    // into many jobs, so never substitute the batch size for a missing total.
+    const run =
+      j && !j.target_id
+        ? { total: j.total, processed: j.processed, levels: [j.level] }
+        : !queue?.counting && (j || auto || manager)
+          ? queue?.run
+          : null;
+    const progress = run?.total ? run : null;
+    const bounds = c.frame?.metadata.bounds;
+    // Use a consistent relief across levels. The full navigator scope can
+    // dwarf a single tile when automation is scanning the whole index.
+    const previewScope = bounds ? (bounds.right - bounds.left) * 10 : 1;
     const supported =
       globalThis.isSecureContext &&
       globalThis.Worker &&
@@ -254,10 +343,88 @@ export default class MeshProductionPanel extends Component {
     const manage =
       s.allowed &&
       [PAGE_MODE_MANAGER, PAGE_MODE_OPERATOR].includes(this.props.mode);
+    const runControls = (
+      <>
+        <progress
+          value={queue?.counting ? undefined : (progress?.processed ?? 0)}
+          max={progress?.total || 1}
+          aria-label={label("production")}
+        />
+        <div className="line progress-count">
+          {progress && (
+            <>
+              <output>
+                {num(progress.processed)} / {num(progress.total)} ·{" "}
+                {Math.floor((progress.processed * 100) / progress.total)}%
+              </output>
+              {metric(
+                "remaining",
+                Math.max(0, progress.total - progress.processed),
+              )}
+            </>
+          )}
+        </div>
+        {!manager && (
+          <div className="line">
+            {blocked && <span role="status">{label(blocked)}</span>}
+            {!blocked && (
+              <div className="controls">
+                {!c.active ? (
+                  <button
+                    className="primary"
+                    disabled={
+                      offline || (!j && auto && (!first || queue?.paused))
+                    }
+                    onClick={() => this.generator.start(auto)}
+                  >
+                    {label(
+                      c.stage === "paused"
+                        ? "resume"
+                        : auto
+                          ? "autoStart"
+                          : "startClient",
+                    )}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      disabled={c.draining}
+                      onClick={() => this.generator.pause()}
+                    >
+                      {label("pauseClient")}
+                    </button>
+                    <button onClick={() => this.generator.stop()}>
+                      {label(auto ? "autoStop" : "stopClient")}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </>
+    );
     return (
       <Panel aria-label={label("production")}>
         <header>
-          <strong>{label("production")}</strong>
+          <span className="title">
+            <strong>{label("production")}</strong>
+            {["details", "info"].map((section) => (
+              <button
+                key={section}
+                type="button"
+                className="details-link"
+                aria-expanded={this.state.openSection === section}
+                onClick={() =>
+                  this.setState(({ openSection }) => ({
+                    openSection: openSection === section ? null : section,
+                  }))
+                }
+              >
+                {label(section + "Link")}
+              </button>
+            ))}
+          </span>
           {s.assigned_levels && (
             <span>
               {s.assignment_pending
@@ -270,6 +437,72 @@ export default class MeshProductionPanel extends Component {
           {metric("readyCount", s.ready)}
           {s.invalid > 0 && metric("invalidCount", s.invalid)}
         </header>
+        {this.state.openSection === "info" &&
+          (auto ? (
+            <article>
+              <strong>{label("automationTitle")}</strong>
+              <p className="hint">{label("autoHelp")}</p>
+              {queue && (
+                <p>
+                  {queue.paused
+                    ? label("queuePaused")
+                    : !first
+                      ? label("emptyQueue")
+                      : first.id === "default"
+                        ? label("wholeHint")
+                        : label("autoNext") +
+                          " · " +
+                          label("levelLabel") +
+                          " " +
+                          levels(first) +
+                          " · " +
+                          regionName(first.region)}
+                </p>
+              )}
+              {queue?.waiting && !j && !queue.paused && first && (
+                <p>{label("autoWaiting")}</p>
+              )}
+            </article>
+          ) : (
+            <article>{label(manager ? "queueHint" : "operatorHelp")}</article>
+          ))}
+        {this.state.openSection === "details" && (
+          <article aria-label={label("details")}>
+            {j ? (
+              <>
+                <div className="line">
+                  {metric("clients", j.clients)}
+                  {metric("rate", j.per_minute.toFixed(1))}
+                  {metric("jobSaved", j.created + j.reused)}
+                  {metric("held", j.held)}
+                  {metric("jobFailed", j.failed)}
+                </div>
+                <div className="line">
+                  {metric("queuedCount", j.queued)}
+                  {metric("leased", j.leased)}
+                  {metric("retried", j.retries)}
+                  {metric("bytes", size(j.bytes))}
+                </div>
+                <p className="hint">{label("scopeNote")}</p>
+              </>
+            ) : (
+              label("noActive")
+            )}
+            <footer>
+              <strong>{label("recovery")}</strong>
+              {metric("staleCount", s.stale)}
+              {r &&
+                [
+                  "recoverable",
+                  "recovered",
+                  "regenerate",
+                  "held",
+                  "publishing",
+                  "rolled_back",
+                ].map((k) => metric(k, r[k]))}
+            </footer>
+          </article>
+        )}
         {offline && <article role="alert">{label("unavailable")}</article>}
         {manager && (
           <MeshTargetManager
@@ -282,189 +515,124 @@ export default class MeshProductionPanel extends Component {
             refresh={this.poll}
           />
         )}
-        {auto && (
-          <article>
-            <strong>{label("automationTitle")}</strong>
-            <p className="hint">{label("autoHelp")}</p>
-            {queue && (
-              <p>
-                {queue.paused
-                  ? label("queuePaused")
-                  : !first
-                    ? label("emptyQueue")
-                    : first.id === "default"
-                      ? label("wholeHint")
-                      : label("autoNext") +
-                        " · " +
-                        label("levelLabel") +
-                        " " +
-                        levels(first) +
-                        " · " +
-                        regionName(first.region)}
-              </p>
-            )}
-            {queue?.waiting && !j && !queue.paused && first && (
-              <p>{label("autoWaiting")}</p>
-            )}
-          </article>
-        )}
-        {!manager && !auto && <article>{label("operatorHelp")}</article>}
+
         {s.enabled && (
           <article>
-            {j ? (
-              <>
-                <div className="line">
-                  <strong>
-                    {label(j.target_id ? "batch" : "manual")} ·{" "}
-                    {label("levelLabel")} {j.level} ·{" "}
-                    {label(j.paused ? "paused" : "activeJob")}
-                  </strong>
-                  <output>
-                    {num(j.processed)} / {num(j.total)}
-                  </output>
-                  {manage && (
-                    <div className="controls">
-                      <button
-                        disabled={pending}
-                        onClick={() =>
-                          this.control(j.paused ? "resume" : "pause")
-                        }
-                      >
-                        {label(j.paused ? "resumeJob" : "pauseJob")}
-                      </button>
-                      <button
-                        disabled={pending}
-                        onClick={() => this.control("cancel")}
-                      >
-                        {label("cancelJob")}
-                      </button>
-                    </div>
+            <div className="production-layout">
+              {showBrowserStats && (
+                <div className="run-stats">
+                  {metric("built", c.completed)}
+                  {batch}
+                  {metric("failures", c.failed)}
+                  {metric(
+                    "buildTime",
+                    c.build == null ? "—" : Math.round(c.build) + " ms",
+                  )}
+                  {metric(
+                    "uploadTime",
+                    c.upload == null ? "—" : Math.round(c.upload) + " ms",
+                  )}
+                  {metric("rate", (c.rate || 0).toFixed(1))}
+                  {metric("uploaded", size(c.bytes))}
+                  {metric(
+                    "averageMeshSize",
+                    c.averageBytes != null
+                      ? (c.averageBytes / 1024).toFixed(1) + " KiB"
+                      : "—",
                   )}
                 </div>
-                <progress
-                  value={j.processed}
-                  max={j.total || 1}
-                  aria-label={label("production")}
-                />
-                <div className="line">
-                  {metric("remaining", j.total - j.processed)}
-                  {metric("clients", j.clients)}
-                  {metric("rate", j.per_minute.toFixed(1))}
-                  {metric("jobSaved", j.created + j.reused)}
-                  {metric("held", j.held)}
-                  {metric("jobFailed", j.failed)}
-                </div>
-                <details>
-                  <summary>{label("details")}</summary>
+              )}
+
+              <div className="workspace">
+                {progress ? (
+                  <p className="count">
+                    {label(
+                      j?.paused
+                        ? "paused"
+                        : progress.finished
+                          ? "runFinished"
+                          : "runTotal",
+                    )}{" "}
+                    <b>{num(progress.total)}</b>{" "}
+                    {label(
+                      progress.levels.length > 1
+                        ? "tilesAcrossLevels"
+                        : progress.total === 1
+                          ? "tileAtLevel"
+                          : "tilesAtLevel",
+                    )}{" "}
+                    <b>{progress.levels.join(", ")}</b>
+                  </p>
+                ) : (
+                  <p className="count">
+                    {label(
+                      queue?.counting
+                        ? "countingRun"
+                        : j || c.current
+                          ? "activeJob"
+                          : "noActive",
+                    )}
+                  </p>
+                )}
+                {!manager && !blocked ? (
+                  <React.Suspense
+                    fallback={
+                      <>
+                        <p>{label("preview_loading")}</p>
+                        {runControls}
+                      </>
+                    }
+                  >
+                    <Preview frame={c.frame} scope={previewScope}>
+                      {runControls}
+                    </Preview>
+                  </React.Suspense>
+                ) : (
+                  runControls
+                )}
+              </div>
+            </div>
+            {j && (
+              <>
+                {(!j.target_id || manage) && (
                   <div className="line">
-                    {metric("queuedCount", j.queued)}
-                    {metric("leased", j.leased)}
-                    {metric("retried", j.retries)}
-                    {metric("bytes", size(j.bytes))}
+                    {!j.target_id && (
+                      <strong>
+                        {label("manual")} ·{" "}
+                        {label(j.paused ? "paused" : "activeJob")}
+                      </strong>
+                    )}
+                    {manage && (
+                      <div className="controls">
+                        <button
+                          disabled={pending}
+                          onClick={() =>
+                            this.control(j.paused ? "resume" : "pause")
+                          }
+                        >
+                          {label(j.paused ? "resumeJob" : "pauseJob")}
+                        </button>
+                        <button
+                          disabled={pending}
+                          onClick={() => this.control("cancel")}
+                        >
+                          {label("cancelJob")}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <p className="hint">{label("scopeNote")}</p>
-                </details>
+                )}
+                {!showBrowserStats && batch && (
+                  <div className="line">{batch}</div>
+                )}
               </>
-            ) : c.current ? (
-              label("activeJob")
-            ) : (
-              label("noActive")
             )}
             {actionError && <p role="alert">{label("actionError")}</p>}
           </article>
         )}
-        {!manager ? (
-          <article>
-            <div className="line">
-              <strong>{label("browser")}</strong>
-              <span role="status">
-                {label(blocked || (c.draining ? "draining" : c.stage))}{" "}
-                {c.current && <output>{c.current}</output>}
-              </span>
-              {!blocked && (
-                <div className="controls">
-                  {!c.active ? (
-                    <button
-                      className="primary"
-                      disabled={
-                        offline || (!j && auto && (!first || queue?.paused))
-                      }
-                      onClick={() => this.generator.start(auto)}
-                    >
-                      {label(
-                        c.stage === "paused"
-                          ? "resume"
-                          : auto
-                            ? "autoStart"
-                            : "startClient",
-                      )}
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        disabled={c.draining}
-                        onClick={() => this.generator.pause()}
-                      >
-                        {label("pauseClient")}
-                      </button>
-                      <button onClick={() => this.generator.stop()}>
-                        {label(auto ? "autoStop" : "stopClient")}
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            {Boolean(c.active || c.completed || c.failed) && (
-              <div className="line">
-                {metric("built", c.completed)}
-                {metric("failures", c.failed)}
-                {metric(
-                  "buildTime",
-                  c.build == null ? "—" : Math.round(c.build) + " ms",
-                )}
-                {metric(
-                  "uploadTime",
-                  c.upload == null ? "—" : Math.round(c.upload) + " ms",
-                )}
-                {metric("rate", (c.rate || 0).toFixed(1))}
-                {metric("uploaded", size(c.bytes))}
-              </div>
-            )}
-            {c.preview && (
-              <details
-                className="preview"
-                onToggle={(e) =>
-                  this.setState({ showPreview: e.currentTarget.open })
-                }
-              >
-                <summary>
-                  {label("preview")} · {c.preview}
-                </summary>
-                {showPreview && (
-                  <React.Suspense fallback={null}>
-                    <Preview short_code={c.preview} scope={c.scope} />
-                  </React.Suspense>
-                )}
-              </details>
-            )}
-          </article>
-        ) : blocked && blocked !== "managerMode" ? (
+        {(!s.enabled || (manager && blocked && blocked !== "managerMode")) && (
           <article>{label(blocked)}</article>
-        ) : null}
-        <footer>
-          <strong>{label("recovery")}</strong>
-          {metric("staleCount", s.stale)}
-          {r &&
-            [
-              "recoverable",
-              "recovered",
-              "regenerate",
-              "held",
-              "publishing",
-              "rolled_back",
-            ].map((k) => metric(k, r[k]))}
-        </footer>
+        )}
       </Panel>
     );
   }

@@ -81,6 +81,8 @@ function harness() {
     .replace(/^import[\s\S]*?;\r?\n/gm, "")
     .replace("export default class", "class");
   class Scene {
+    clear_mesh() {}
+    draw() {}
     install(...args) {
       installs.push(args);
     }
@@ -104,6 +106,7 @@ function harness() {
     setTimeout,
     clearTimeout,
     document: { createElement: canvas },
+    FractoCanvasBuffer: { buffer_to_canvas: (tile) => paints.push(tile) },
     paint_preview_tile: (...args) => paints.push(args),
     decode_preview_mesh: async (value) => value,
     TilesBackend: {
@@ -124,6 +127,28 @@ function harness() {
   component.componentDidMount();
   return { component, requests, installs, paints, disposed };
 }
+
+test("live source paints once and pairs with worker geometry without a mesh download", () => {
+  const { component, requests, paints, installs } = harness();
+  const frame = { tile: [[1]], metadata: { short_code: "010" } };
+  const update = (next) => {
+    const previous = component.props;
+    component.props = { ...previous, frame: next };
+    component.componentDidUpdate(previous);
+  };
+  update(frame);
+  assert.deepEqual(paints, [frame.tile]);
+  assert.equal(installs.length, 0);
+  const geometry = { metadata: frame.metadata };
+  update({ ...frame, geometry });
+  assert.equal(installs[0][0], geometry);
+  assert.equal(paints.length, 1);
+  update({ ...frame, tile: [[2]], metadata: { short_code: "011" } });
+  assert.equal(component.data, null);
+  assert.equal(component.state.displayed, "011");
+  assert.equal(requests.length, 0);
+  component.componentWillUnmount();
+});
 
 test("preview cancels superseded tiles, keeps both canvases synchronized and disposes on unmount", async () => {
   const h = harness();

@@ -10,24 +10,29 @@ import {
   paint_preview_tile,
 } from "./MeshTilePreviewData.js";
 import MeshTilePreviewScene from "./MeshTilePreviewScene.js";
+import FractoCanvasBuffer from "@fracto/sdk/FractoCanvasBuffer.js";
 
 const Preview = styled.div`
   .canvases {
     display: flex;
     justify-content: center;
-    gap: 1rem;
+    gap: min(1rem, 3%);
   }
   figure {
     margin: 0;
-    flex: 0 0 ${TILE_RENDER_WIDTH_PX}px;
+    flex: 0 1 ${TILE_RENDER_WIDTH_PX}px;
+    min-width: 0;
   }
   canvas {
     display: block;
-    width: ${TILE_RENDER_WIDTH_PX}px;
-    height: ${TILE_RENDER_WIDTH_PX}px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    background: #17212b;
     box-shadow: 5px 5px 10px #0004;
   }
   figcaption {
+    overflow-wrap: anywhere;
     text-align: center;
     margin: 0.5rem 0;
   }
@@ -46,6 +51,8 @@ const Preview = styled.div`
 
 export default class MeshTilePreview extends Component {
   static propTypes = {
+    children: PropTypes.node,
+    frame: PropTypes.object,
     short_code: PropTypes.string,
     scope: PropTypes.number.isRequired,
   };
@@ -68,10 +75,13 @@ export default class MeshTilePreview extends Component {
     } catch {
       this.setState({ webgl_failed: true });
     }
-    this.load();
+    if (this.props.frame) this.showFrame();
+    else this.load();
   }
   componentDidUpdate(previous) {
-    if (previous.short_code !== this.props.short_code) this.load();
+    if (this.props.frame && previous.frame !== this.props.frame)
+      this.showFrame();
+    else if (previous.short_code !== this.props.short_code) this.load();
     else if (previous.scope !== this.props.scope) this.install();
   }
   componentWillUnmount() {
@@ -88,6 +98,46 @@ export default class MeshTilePreview extends Component {
         this.props.scope,
         this.state.height,
       );
+  };
+  drawSource = () => {
+    const context = this.source.current.getContext("2d");
+    context.imageSmoothingEnabled = false;
+    context.clearRect(0, 0, TILE_RENDER_WIDTH_PX, TILE_RENDER_WIDTH_PX);
+    context.drawImage(
+      this.texture,
+      0,
+      0,
+      TILE_RENDER_WIDTH_PX,
+      TILE_RENDER_WIDTH_PX,
+    );
+  };
+  showFrame = () => {
+    const { tile, metadata, geometry } = this.props.frame;
+    const code = metadata.short_code;
+    try {
+      if (this.lastTile !== tile) {
+        this.data = null;
+        this.scene?.clear_mesh();
+        this.scene?.draw();
+        this.texture = document.createElement("canvas");
+        this.texture.width = this.texture.height = 256;
+        FractoCanvasBuffer.buffer_to_canvas(
+          tile,
+          this.texture.getContext("2d"),
+        );
+        this.drawSource();
+        this.lastTile = tile;
+      }
+      if (geometry) {
+        if (geometry.metadata.short_code !== code)
+          throw Error("Wrong preview tile");
+        this.data = geometry;
+        this.install();
+      }
+      this.setState({ displayed: code, status: null });
+    } catch {
+      this.setState({ status: "preview_failed" });
+    }
   };
   load = async () => {
     const sequence = ++this.sequence;
@@ -108,16 +158,7 @@ export default class MeshTilePreview extends Component {
       this.texture = document.createElement("canvas");
       this.texture.width = this.texture.height = 256;
       paint_preview_tile(data, this.texture);
-      const context = this.source.current.getContext("2d");
-      context.imageSmoothingEnabled = false;
-      context.clearRect(0, 0, TILE_RENDER_WIDTH_PX, TILE_RENDER_WIDTH_PX);
-      context.drawImage(
-        this.texture,
-        0,
-        0,
-        TILE_RENDER_WIDTH_PX,
-        TILE_RENDER_WIDTH_PX,
-      );
+      this.drawSource();
       this.install();
       this.setState({ status: null, displayed: code });
     } catch {
@@ -161,6 +202,7 @@ export default class MeshTilePreview extends Component {
           {message ? AppText.get(TEXT[message]) : null}
         </p>
         {webgl_failed && <p role="alert">{AppText.get(TEXT.preview_webgl)}</p>}
+        {this.props.children}
         <label>
           {AppText.get(TEXT.preview_height)}
           <input

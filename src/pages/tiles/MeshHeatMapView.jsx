@@ -7,6 +7,7 @@ import React from "react";
 import PropTypes from "prop-types";
 import styled from "styled-components";
 import AppText from "../../AppText.jsx";
+import CoolTabs from "../../utils/ui/CoolTabs.jsx";
 import { MESH_MAP_TEXT } from "../../text/TilesText.jsx";
 import MeshCoverageTable from "./MeshCoverageTable.jsx";
 import MeshTransformOperations from "./MeshTransformOperations.jsx";
@@ -60,78 +61,99 @@ export default function MeshHeatMapView({
   on_operation_change,
   on_operation_close,
 }) {
+  const [tab, setTab] = React.useState(0);
   const [assigned, setAssigned] = React.useState(null);
   const [draft, setDraft] = React.useState(null);
   const manager = automation_mode === PAGE_MODE_MANAGER;
   const map_width = result?.width_px || params?.width_px || 1;
   const empty = result && !result.coverage.some((row) => row.mesh_count > 0);
-  return (
+  const captureTarget = ({ level }) => {
+    setDraft({ level, params });
+    setTab(0);
+  };
+  // Keep the generator and any running transform mounted across tab switches.
+  const content = (
     <>
-      <MeshProductionPanel
-        onLevels={setAssigned}
-        mode={automation_mode}
-        params={params}
-        draft={draft}
-      />
-      <Panel>
-        <MapColumn style={{ width: map_width + 2 }}>
-          <MapArea>
-            <canvas
-              ref={canvas_ref}
-              width={map_width}
-              height={
-                result?.height_px ||
-                (params ? Math.round(params.width_px * params.aspect_ratio) : 1)
-              }
-              aria-label={AppText.get(MESH_MAP_TEXT.title)}
-            />
-            {loading && (
-              <progress aria-label={AppText.get(MESH_MAP_TEXT.loading)} />
-            )}
-          </MapArea>
-          {!loading && (error || !params || empty) && (
-            <p role="status">
-              {AppText.get(
-                MESH_MAP_TEXT[error ? "error" : !params ? "waiting" : "empty"],
-              )}
-              {error && (
-                <button type="button" onClick={on_retry}>
-                  {AppText.get(MESH_MAP_TEXT.retry)}
-                </button>
-              )}
-            </p>
-          )}
-        </MapColumn>
-        {Boolean(result?.coverage.length) && (
-          <TableArea>
-            <MeshCoverageTable
-              assigned={assigned}
-              result={result}
-              on_transform={
-                manager
-                  ? ({ level }) => setDraft({ level, params })
-                  : on_transform
-              }
-              disabled={
-                manager
-                  ? !params
-                  : operation_busy || automation_mode !== PAGE_MODE_OPERATOR
-              }
-            />
-          </TableArea>
-        )}
-      </Panel>
-      {operation && (
-        <MeshTransformOperations
-          key={operation.id}
-          selection={operation}
-          automation_mode={automation_mode}
-          on_busy_change={on_operation_busy}
-          on_change={on_operation_change}
-          on_close={on_operation_close}
+      <div hidden={tab !== 0}>
+        <MeshProductionPanel
+          onLevels={setAssigned}
+          mode={automation_mode}
+          params={params}
+          draft={draft}
         />
-      )}
+      </div>
+      <div hidden={tab !== 1}>
+        <Panel>
+          <MapColumn style={{ width: map_width + 2 }}>
+            <MapArea>
+              <canvas
+                ref={canvas_ref}
+                width={map_width}
+                height={
+                  result?.height_px ||
+                  (params
+                    ? Math.round(params.width_px * params.aspect_ratio)
+                    : 1)
+                }
+                aria-label={AppText.get(MESH_MAP_TEXT.title)}
+              />
+              {loading && (
+                <progress aria-label={AppText.get(MESH_MAP_TEXT.loading)} />
+              )}
+            </MapArea>
+            {!loading && (error || !params || empty) && (
+              <p role="status">
+                {AppText.get(
+                  MESH_MAP_TEXT[
+                    error ? "error" : !params ? "waiting" : "empty"
+                  ],
+                )}
+                {error && (
+                  <button type="button" onClick={on_retry}>
+                    {AppText.get(MESH_MAP_TEXT.retry)}
+                  </button>
+                )}
+              </p>
+            )}
+          </MapColumn>
+          {Boolean(result?.coverage.length) && (
+            <TableArea>
+              <MeshCoverageTable
+                assigned={assigned}
+                result={result}
+                on_transform={manager ? captureTarget : on_transform}
+                disabled={
+                  manager
+                    ? !params
+                    : operation_busy || automation_mode !== PAGE_MODE_OPERATOR
+                }
+              />
+            </TableArea>
+          )}
+        </Panel>
+        {operation && (
+          <MeshTransformOperations
+            key={operation.id}
+            selection={operation}
+            automation_mode={automation_mode}
+            on_busy_change={on_operation_busy}
+            on_change={on_operation_change}
+            on_close={on_operation_close}
+          />
+        )}
+      </div>
     </>
+  );
+  return (
+    <CoolTabs
+      labels={[
+        AppText.get(MESH_MAP_TEXT.client_mode),
+        AppText.get(MESH_MAP_TEXT.heat_map),
+      ]}
+      tab_index={tab}
+      on_tab_select={setTab}
+      selected_content={content}
+    />
   );
 }
 MeshHeatMapView.propTypes = {

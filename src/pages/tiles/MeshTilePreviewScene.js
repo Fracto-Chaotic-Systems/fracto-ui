@@ -9,7 +9,7 @@ export default class MeshTilePreviewScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(size, size);
+    this.renderer.setSize(size, size, false);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#17212b");
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.001, 1000);
