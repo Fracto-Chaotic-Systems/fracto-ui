@@ -226,3 +226,16 @@ default renderers. Servers retain custom title/timestamp renderers; social retai
 its custom document wrapper, link interactions and trusted raw-HTML media markup.
 Feature panels own scrolling and layout rather than duplicating Markdown styling.
 - `AdminChat.jsx` embeds assistant-ui with text/file chat through the administrator bridge, bounded recent history, incremental Markdown responses, errors and cancellation. Conversations are not persisted. `chat_attachments.js` reads up to four UTF-8 TXT, Markdown, JSON or CSV attachments locally, with a 4096-byte per-file limit, strict UTF-8/binary checks and JSON validation. Names and extracted text are included once in user-message context; raw files are never uploaded or saved. `chat_messages.js` fits recent messages into the existing 8192-byte/count limits without truncating the latest input or file text. The composer blocks oversized combined drafts while preserving them for editing. PDFs, images and richer document extraction remain unsupported.
+
+## Automatic mesh sharing
+
+AdminServers mounts AdminMeshSharing once for the selected remote server.
+The panel saves only local permissions and polls both senders every ten seconds.
+The monitor shows the saved configuration while a draft is being edited. An
+external settings change requires discarding the stale draft before saving.
+If the remote is offline, local controls remain available. The server-side
+operator guide is in the admin service's MESH_SYNC.md.
+
+Reconciliation rows show each sender's last completed pass, cumulative checks,
+repairs queued, failed requests and latest failure. Queued repairs can still be
+waiting for delivery. Check pending transfers and conflicts for current work.

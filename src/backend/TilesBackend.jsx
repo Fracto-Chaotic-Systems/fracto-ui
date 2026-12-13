@@ -45,6 +45,13 @@ export class TilesBackend {
   static mesh_inventory = (options = {}) =>
     request_json(`${service_origin("tiles")}/mesh_inventory`, options);
 
+  static mesh_failure_action = (data, signal) =>
+    request_json(service_origin("tiles") + "/mesh-work/failures", {
+      method: "POST",
+      headers: { ...meshHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal,
+    });
   static mesh_targets = (data, signal) =>
     request_json(service_origin("tiles") + "/mesh-work/targets", {
       method: "POST",

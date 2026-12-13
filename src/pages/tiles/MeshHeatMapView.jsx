@@ -2,6 +2,7 @@ import {
   PAGE_MODE_OPERATOR,
   PAGE_MODE_MANAGER,
 } from "../utils/PageAutomation.jsx";
+import MeshFailureRegistry from "./MeshFailureRegistry.jsx";
 import MeshProductionPanel from "./MeshProductionPanel.jsx";
 import React from "react";
 import PropTypes from "prop-types";
@@ -142,6 +143,7 @@ export default function MeshHeatMapView({
           />
         )}
       </div>
+      {tab === 2 && <MeshFailureRegistry />}
     </>
   );
   return (
@@ -149,6 +151,7 @@ export default function MeshHeatMapView({
       labels={[
         AppText.get(MESH_MAP_TEXT.client_mode),
         AppText.get(MESH_MAP_TEXT.heat_map),
+        AppText.get(MESH_MAP_TEXT.failures),
       ]}
       tab_index={tab}
       on_tab_select={setTab}

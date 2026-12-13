@@ -144,9 +144,13 @@ const Panel = styled.section`
     flex-direction: column;
     gap: 0.65rem;
     width: 15rem;
-    margin: 0.75rem 1.5rem 0 0;
+    margin: 0 1.5rem 0 0;
     text-align: left;
     vertical-align: top;
+  }
+  .run-stats .count {
+    margin: 0;
+    text-align: center;
   }
   .run-stats > span {
     display: flex;
@@ -521,6 +525,7 @@ export default class MeshProductionPanel extends Component {
             <div className="production-layout">
               {showBrowserStats && (
                 <div className="run-stats">
+                  <p className="count">{label("meshStats")}</p>
                   {metric("built", c.completed)}
                   {batch}
                   {metric("failures", c.failed)}

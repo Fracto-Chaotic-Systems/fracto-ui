@@ -62,10 +62,25 @@ and AppText supplies all operation labels.
 Each page owns its state and cleans up its subscriptions and timers when the
 Tiles sidebar switches pages. `TilesUtils` contains shared tile-page helpers.
 
-MeshTilePreview displays two 300px square canvases beneath the operation heading, using the shared TILE_RENDER_WIDTH_PX constant and Generate’s one-rem gap. It follows the latest successfully published tile sampled by job polling and retains the last preview after completion. Both canvases use the stored raw pattern/iteration data and the standard palette renderer; the right canvas displays the actual cached positions/UVs/triangles. Relief defaults to captured navigator scope / 25, with a local 0–200% height control, and mouse orbit/zoom. Preview requests are bounded, aborted on replacement/unmount, and isolated from construction errors. WebGL failure leaves the 2D view and job controls available. MeshTilePreviewData owns decompression/palette/height conversion; MeshTilePreviewScene owns demand rendering and GPU disposal. No mesh is rebuilt in the browser.
+MeshTilePreview displays two 300px square canvases beneath the operation heading, using the shared TILE_RENDER_WIDTH_PX constant and Generate’s one-rem gap. It follows the latest successfully published tile sampled by job polling and retains the last preview after completion. Both canvases use the stored raw pattern/iteration data and the standard palette renderer; the right canvas displays the actual cached positions/UVs/triangles. Relief defaults to captured navigator scope / 25, with a local 0–200% height control, and mouse orbit/zoom. Preview requests are bounded, aborted on replacement/unmount, and isolated from construction errors. WebGL failure leaves the 2D view and job controls available. MeshTilePreviewData owns decompression/palette/height conversion; MeshTilePreviewScene owns demand rendering and GPU disposal. This stored preview does not rebuild meshes. In client mode the browser worker instead supplies the numerical tile and generated geometry directly to the preview.
 
 The paired preview is lazy-loaded when an operation begins, keeping Three.js out of initial page loading. Live verification completed all 47 level-4 tiles in the default region and confirmed the local height control changes the mesh relief.
 
 While a transform is starting, queued, running or stopping, MeshHeatMap freezes its coverage image, counts and map parameters. Inventory polling and map refreshes pause, including navigator changes; in-flight responses are aborted and ignored. Terminal job notifications refresh the latest navigator region and resume ordinary polling. Tile/mesh previews and job progress continue independently.
 
 The preview status row always reserves one line, so waiting/loading messages cannot move the height control or operation progress. After the first tile is visible, routine per-tile loading text is suppressed while the existing canvases remain displayed; actual preview failures still appear in the reserved status row.
+
+## Mesh failure review
+
+MeshHeatMapView keeps client mode and heat map mounted while the failures
+tab is selected. MeshFailureRegistry loads only the current 25-row page,
+refreshes every ten seconds and cancels polling when hidden. Inspect shows
+the last diagnostic, timestamps and job ID. The browser's Failures statistic
+counts transient attempts too. The registry shows terminal tile failures and
+legacy holds from this server across browsers.
+
+Retry all covers open build failures on assigned levels across every page.
+The button count excludes legacy holds. Use individual retry after legacy
+review makes a tile eligible. If another process repaired the tile, retry
+checks the ready file for reuse. Dismiss hides an open record. Select Dismissed
+and Reopen to restore it. Resolved records remain available for inspection.

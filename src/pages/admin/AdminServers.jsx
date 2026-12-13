@@ -1,3 +1,4 @@
+import AdminMeshSharing from "./AdminMeshSharing.jsx";
 import AdminMeshLevels from "./AdminMeshLevels.jsx";
 import AdminServerClients from "./AdminServerClients.jsx";
 import AdminDatabaseSync from "./AdminDatabaseSync.jsx";
@@ -681,6 +682,14 @@ export class AdminServers extends Component {
                 <AdminMeshLevels
                   key={`mesh-levels:${selected_server}`}
                   url={is_local_server ? null : selected_server}
+                  localName={server_name}
+                  remoteName={selected_name}
+                />
+              )}
+              {selected_server && !is_local_server && (
+                <AdminMeshSharing
+                  key={`sharing:${selected_server}`}
+                  url={selected_server}
                   localName={server_name}
                   remoteName={selected_name}
                 />

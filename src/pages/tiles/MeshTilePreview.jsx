@@ -23,13 +23,20 @@ const Preview = styled.div`
     flex: 0 1 ${TILE_RENDER_WIDTH_PX}px;
     min-width: 0;
   }
+  .preview-surface {
+    background: #e8e8e8;
+    box-shadow: 5px 5px 10px #0004;
+  }
+  .canvases[data-waiting="true"] canvas {
+    opacity: 0;
+    pointer-events: none;
+  }
   canvas {
     display: block;
     width: 100%;
     height: auto;
     aspect-ratio: 1;
     background: #17212b;
-    box-shadow: 5px 5px 10px #0004;
   }
   figcaption {
     overflow-wrap: anywhere;
@@ -175,26 +182,33 @@ export default class MeshTilePreview extends Component {
     const message = status === "preview_loading" && displayed ? null : status;
     return (
       <Preview>
-        <div className="canvases">
+        <div
+          className="canvases"
+          data-waiting={!displayed && !this.props.short_code}
+        >
           <figure>
-            <canvas
-              ref={this.source}
-              width={TILE_RENDER_WIDTH_PX}
-              height={TILE_RENDER_WIDTH_PX}
-              aria-label={AppText.get(TEXT.preview_tile)}
-            />
+            <div className="preview-surface">
+              <canvas
+                ref={this.source}
+                width={TILE_RENDER_WIDTH_PX}
+                height={TILE_RENDER_WIDTH_PX}
+                aria-label={AppText.get(TEXT.preview_tile)}
+              />
+            </div>
             <figcaption>
               {AppText.get(TEXT.preview_tile)}
               {displayed && ` · ${displayed}`}
             </figcaption>
           </figure>
           <figure>
-            <canvas
-              ref={this.terrain}
-              width={TILE_RENDER_WIDTH_PX}
-              height={TILE_RENDER_WIDTH_PX}
-              aria-label={AppText.get(TEXT.preview_mesh)}
-            />
+            <div className="preview-surface">
+              <canvas
+                ref={this.terrain}
+                width={TILE_RENDER_WIDTH_PX}
+                height={TILE_RENDER_WIDTH_PX}
+                aria-label={AppText.get(TEXT.preview_mesh)}
+              />
+            </div>
             <figcaption>{AppText.get(TEXT.preview_mesh)}</figcaption>
           </figure>
         </div>
