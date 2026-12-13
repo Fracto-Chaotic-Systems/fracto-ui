@@ -6,6 +6,10 @@ import { request_json } from "./BackendUtils.jsx";
 const FRACTO_PROD_URL =
   import.meta.env.VITE_FRACTO_PROD_URL || "https://fracto.mikehallstudio.com";
 
+// A module instance belongs to one document, including when a tab is duplicated.
+const meshClient = globalThis.crypto?.randomUUID?.();
+const meshHeaders = meshClient ? { "X-Fracto-Mesh-Client": meshClient } : {};
+
 export class TilesBackend {
   static tile = (short_code, options = {}) =>
     request_json(
@@ -44,19 +48,23 @@ export class TilesBackend {
   static mesh_targets = (data, signal) =>
     request_json(service_origin("tiles") + "/mesh-work/targets", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...meshHeaders, "Content-Type": "application/json" },
       body: JSON.stringify(data),
       signal,
     });
   static mesh_production = (signal) =>
-    request_json(service_origin("tiles") + "/mesh-production", { signal });
+    request_json(service_origin("tiles") + "/mesh-production", {
+      signal,
+      headers: meshHeaders,
+    });
   static mesh_work = (path, method, signal, body) =>
     request_json(service_origin("tiles") + "/mesh-work/" + path, {
       method,
       signal,
-      ...(body
-        ? { body, headers: { "Content-Type": "application/octet-stream" } }
-        : {}),
+      headers: body
+        ? { ...meshHeaders, "Content-Type": "application/octet-stream" }
+        : meshHeaders,
+      body,
     });
 
   static mesh_heat_map = (params, options = {}) =>
