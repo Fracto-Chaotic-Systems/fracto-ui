@@ -1,3 +1,4 @@
+import { inference_status_text } from "../../text/AdminText.jsx";
 import AdminLogRetention from "./AdminLogRetention.jsx";
 import AdminServerTabs from "./AdminServerTabs.jsx";
 import AdminMeshSharing from "./AdminMeshSharing.jsx";
@@ -794,6 +795,7 @@ export class AdminServers extends Component {
                               >
                                 {markdown}
                               </MarkdownDocument>
+                              <p>{inference_status_text(selected_health?.inference)}</p>
                               <AdminLogRetention
                                 key={selected_server}
                                 url={is_local_server ? null : selected_server}

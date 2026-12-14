@@ -763,3 +763,21 @@ export const LOG_RETENTION_TEXT = {
   confirm: (n, size, name) => `Remove the ${n} listed ${n===1?"file":"files"} (${size}) from ${name}? This cannot be undone.`,
   done: ({removed,skipped,failed},size) => `Removed ${removed} (${size}). Skipped ${skipped}. Failed ${failed}.`,
 };
+
+export function inference_status_text(inference) {
+  const states = {
+    ready: "ready",
+    disabled: "disabled",
+    unavailable: "engine unavailable",
+    configuration_error: "configuration error",
+    model_missing: "model missing",
+    warming: "warming up",
+    checking: "checking",
+    busy: "busy",
+  };
+  if (!inference || !["required", "optional", "disabled"].includes(inference.policy))
+    return "AI inference: not reported";
+  if (inference.policy === "disabled") return "AI inference: disabled";
+  const state = Object.hasOwn(states, inference.state) ? states[inference.state] : "unknown";
+  return "AI inference: " + state + " (" + inference.policy + ")";
+}

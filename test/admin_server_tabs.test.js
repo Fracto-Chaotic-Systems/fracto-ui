@@ -78,3 +78,13 @@ test("server tabs open on general, support keyboard navigation and retain visite
   assert.equal(view.content[1].props.hidden, true);
   assert.equal(view.content[1].props.children, "meshes content");
 });
+
+test("inference availability is separate from server readiness", () => {
+  const label = runInNewContext(
+    read("text/AdminText.jsx").replace(/^export /gm, "") + ";inference_status_text",
+  );
+  assert.equal(label(), "AI inference: not reported");
+  assert.equal(label({policy:"optional",state:"model_missing"}), "AI inference: model missing (optional)");
+  assert.equal(label({policy:"disabled"}), "AI inference: disabled");
+  assert.equal(label({policy:"required",state:"ready"}), "AI inference: ready (required)");
+});
