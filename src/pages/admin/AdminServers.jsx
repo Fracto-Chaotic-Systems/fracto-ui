@@ -28,6 +28,8 @@ import {
 import {
   KEY_ADMIN_SERVERS_ADMIN_SERVER,
   KEY_ADMIN_SERVERS_ADD_SERVER,
+  KEY_ADMIN_SERVERS_DELETE_SERVER,
+  KEY_ADMIN_SERVERS_CONFIRM_DELETE,
   KEY_ADMIN_SERVERS_ASSET_SERVER,
   KEY_ADMIN_SERVERS_CANCEL_URL,
   KEY_ADMIN_SERVERS_CHECKED_LABEL,
@@ -37,6 +39,7 @@ import {
   KEY_ADMIN_SERVERS_HEALTH_LABEL,
   KEY_ADMIN_SERVERS_HEALTH_REFRESH_NOTE,
   KEY_ADMIN_SERVERS_INVALID_URL,
+  KEY_ADMIN_SERVERS_SELF_URL,
   KEY_ADMIN_SERVERS_MAIN_SERVER_ROLE,
   KEY_ADMIN_SERVERS_PUBLIC_ADDRESS_LABEL,
   KEY_ADMIN_SERVERS_REFRESH_ERROR,
@@ -68,6 +71,9 @@ import CoolButton from "../../utils/ui/CoolButton.jsx";
 import CoolInputText from "../../utils/ui/CoolInputText.jsx";
 import ServerBackend from "../../backend/ServerBackend.jsx";
 import {
+  can_delete_server,
+  remove_server_definition,
+  is_current_server,
   clear_server_url_entry_state,
   get_remote_server_name,
   merge_server_url,
@@ -150,6 +156,20 @@ const make_server_tree = (
     },
   ];
 };
+const DeleteServer = styled.button`
+  margin-top: 1.5rem;
+  padding: 0.35rem 0.85rem;
+  color: #a51d23;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  background: white;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    background: #fff1f1;
+  }
+`;
+
 const documentation_layout = {
   content: {
     display: "flex",
@@ -431,22 +451,43 @@ export class AdminServers extends Component {
   };
 
   cancel_server_url_entry = () => {
+    this.pending_add = null;
     this.setState((state) => clear_server_url_entry_state(state));
   };
 
-  accept_server_url = (value) => {
+  accept_server_url = async (value) => {
+    const accepted_url = normalize_server_url(value);
+    const request = {};
+    this.pending_add = request;
+    let remote,
+      local = this.state.health,
+      failure;
+    if (accepted_url && !is_current_server(accepted_url)) {
+      // Preserve offline address-book entries when identity cannot be checked.
+      [remote, local] = await Promise.all([
+        ServerBackend.health_at(accepted_url).catch((e) => {
+          failure = e.message;
+          return null;
+        }),
+        local ?? ServerBackend.health().catch(() => null),
+      ]);
+      if (this.unmounted || this.pending_add !== request) return;
+    }
+    this.pending_add = null;
     const current_address_book = AppSettings.get(
       KEY_ADMIN_SERVERS_ADDRESS_BOOK,
     );
-    const current_urls = normalize_server_urls(current_address_book);
-    const accepted_url = normalize_server_url(value);
-    const { accepted, address_book } = merge_server_url(
+    const { accepted, address_book, self } = merge_server_url(
       current_address_book,
       value,
+      local,
+      remote,
     );
     if (!accepted) {
       this.setState((state) => ({
-        url_error: AppText.get(KEY_ADMIN_SERVERS_INVALID_URL),
+        url_error: AppText.get(
+          self ? KEY_ADMIN_SERVERS_SELF_URL : KEY_ADMIN_SERVERS_INVALID_URL,
+        ),
         input_generation: state.input_generation + 1,
       }));
       return;
@@ -455,15 +496,57 @@ export class AdminServers extends Component {
     AppSettings.on_settings_changed({
       [KEY_ADMIN_SERVERS_ADDRESS_BOOK]: address_book,
     });
-    this.setState({
+    this.setState(({ remote_health }) => ({
       adding_server: false,
       server_url_draft: "",
       server_urls,
+      remote_health: {
+        ...remote_health,
+        [accepted_url]: {
+          health: remote,
+          checked_at: new Date(),
+          error: failure ?? null,
+        },
+      },
       url_error: null,
+    }));
+  };
+
+  delete_server = () => {
+    const { selected_server, remote_health } = this.state;
+    const book = remove_server_definition(
+      AppSettings.get(KEY_ADMIN_SERVERS_ADDRESS_BOOK),
+      selected_server,
+      remote_health[selected_server],
+      (url) =>
+        window.confirm(
+          AppText.get(KEY_ADMIN_SERVERS_CONFIRM_DELETE).replace(
+            "{url}",
+            () => url,
+          ),
+        ),
+      this.state.health,
+    );
+    if (!book) return;
+    const without_selected = (key) =>
+      update_server_title(AppSettings.get(key), selected_server, "");
+    const server_titles = without_selected(KEY_ADMIN_SERVERS_TITLES);
+    const server_roles = without_selected(KEY_ADMIN_SERVERS_ROLES);
+    AppSettings.on_settings_changed({
+      [KEY_ADMIN_SERVERS_ADDRESS_BOOK]: book,
+      [KEY_ADMIN_SERVERS_TITLES]: server_titles,
+      [KEY_ADMIN_SERVERS_ROLES]: server_roles,
+      [KEY_ADMIN_SERVERS_SELECTION]: THIS_SERVER_KEY,
     });
-    if (!current_urls.includes(accepted_url)) {
-      this.refresh_remote_servers(server_urls);
-    }
+    const remaining = { ...remote_health };
+    delete remaining[selected_server];
+    this.setState({
+      selected_server: THIS_SERVER_KEY,
+      server_urls: book.urls,
+      server_titles,
+      server_roles,
+      remote_health: remaining,
+    });
   };
 
   refresh = async () => {
@@ -494,20 +577,29 @@ export class AdminServers extends Component {
     const checked_at = new Date();
     try {
       const entries = await Promise.all(
-        server_urls.map(async (url) => {
-          try {
-            const health = await ServerBackend.health_at(url);
-            if (!is_health_contract_v1(health)) {
-              throw new Error("Unsupported server health contract");
+        server_urls
+          .filter((url) => !is_current_server(url))
+          .map(async (url) => {
+            try {
+              const health = await ServerBackend.health_at(url);
+              if (!is_health_contract_v1(health)) {
+                throw new Error("Unsupported server health contract");
+              }
+              return [url, { health, checked_at, error: null }];
+            } catch (error) {
+              return [url, { health: null, checked_at, error: error.message }];
             }
-            return [url, { health, checked_at, error: null }];
-          } catch (error) {
-            return [url, { health: null, checked_at, error: error.message }];
-          }
-        }),
+          }),
       );
       if (!this.unmounted) {
-        this.setState({ remote_health: Object.fromEntries(entries) });
+        this.setState(({ server_urls: current, remote_health: previous }) => ({
+          remote_health: {
+            ...previous,
+            ...Object.fromEntries(
+              entries.filter(([url]) => current.includes(url)),
+            ),
+          },
+        }));
       }
     } finally {
       this.remote_refreshing = false;
@@ -551,6 +643,11 @@ export class AdminServers extends Component {
     const selected_remote = is_local_server
       ? null
       : remote_health[selected_server];
+    const self_entry = is_current_server(
+      selected_server,
+      health,
+      selected_remote?.health,
+    );
     const selected_health = is_local_server ? health : selected_remote?.health;
     const selected_checked_at = is_local_server
       ? checked_at
@@ -586,9 +683,10 @@ export class AdminServers extends Component {
               <CoolInputText
                 key={`server-url-entry-${input_generation}`}
                 value={server_url_draft}
-                on_change={(server_url_draft) =>
-                  this.setState({ server_url_draft })
-                }
+                on_change={(server_url_draft) => {
+                  this.pending_add = null;
+                  this.setState({ server_url_draft, url_error: null });
+                }}
                 placeholder={AppText.get(
                   KEY_ADMIN_SERVERS_SERVER_URL_PLACEHOLDER,
                 )}
@@ -658,77 +756,95 @@ export class AdminServers extends Component {
                   {url_error}
                 </div>
               )}
-              {(is_local_server ? error : selected_remote?.error) && (
-                <div
-                  role="status"
-                  style={{ color: "#b22222", marginBottom: "0.75rem" }}
-                >
-                  {AppText.get(KEY_ADMIN_SERVERS_REFRESH_ERROR)}{" "}
-                  {is_local_server ? error : selected_remote?.error}
+              {self_entry ? (
+                <div role="alert">
+                  {AppText.get(KEY_ADMIN_SERVERS_SELF_URL)} {selected_server}
                 </div>
+              ) : (
+                <>
+                  {(is_local_server ? error : selected_remote?.error) && (
+                    <div
+                      role="status"
+                      style={{ color: "#b22222", marginBottom: "0.75rem" }}
+                    >
+                      {AppText.get(KEY_ADMIN_SERVERS_REFRESH_ERROR)}{" "}
+                      {is_local_server ? error : selected_remote?.error}
+                    </div>
+                  )}
+                  {markdown && (
+                    <MarkdownDocument
+                      components={{
+                        a: AdminServerTime,
+                        h1: this.render_server_title,
+                      }}
+                      style={documentation_layout.markdown_text}
+                    >
+                      {markdown}
+                    </MarkdownDocument>
+                  )}
+                  {selected_server && (
+                    <AdminMeshLevels
+                      key={`mesh-levels:${selected_server}`}
+                      url={is_local_server ? null : selected_server}
+                      localName={server_name}
+                      remoteName={selected_name}
+                    />
+                  )}
+                  {selected_server && !is_local_server && (
+                    <AdminMeshSharing
+                      key={`sharing:${selected_server}`}
+                      url={selected_server}
+                      localName={server_name}
+                      remoteName={selected_name}
+                    />
+                  )}
+                  {is_local_server && <AdminTableTransfer />}
+                  {is_local_server && (
+                    <AdminLocalTransfers
+                      source_url={globalThis.location?.origin || ""}
+                      local_health={health}
+                      remote_health={remote_health}
+                      server_labels={server_labels}
+                    />
+                  )}
+                  {selected_server && !is_local_server && (
+                    <AdminDatabaseSync
+                      key={`sync:${selected_server}`}
+                      server_url={selected_server}
+                    />
+                  )}
+                  {selected_server && !is_local_server && (
+                    <AdminDatabaseSync
+                      key={`mesh-sync:${selected_server}`}
+                      server_url={selected_server}
+                      kind="meshes"
+                    />
+                  )}
+                  {selected_server && !is_local_server && (
+                    <AdminInstrumentTransfer
+                      key={`instruments:${selected_server}`}
+                      connection_state={selected_remote}
+                      server_url={selected_server}
+                      source_url={globalThis.location?.origin || ""}
+                    />
+                  )}
+                  {selected_server && (
+                    <AdminServerClients
+                      key={selected_server}
+                      server_url={is_local_server ? undefined : selected_server}
+                    />
+                  )}
+                </>
               )}
-              {markdown && (
-                <MarkdownDocument
-                  components={{
-                    a: AdminServerTime,
-                    h1: this.render_server_title,
-                  }}
-                  style={documentation_layout.markdown_text}
-                >
-                  {markdown}
-                </MarkdownDocument>
-              )}
-              {selected_server && (
-                <AdminMeshLevels
-                  key={`mesh-levels:${selected_server}`}
-                  url={is_local_server ? null : selected_server}
-                  localName={server_name}
-                  remoteName={selected_name}
-                />
-              )}
-              {selected_server && !is_local_server && (
-                <AdminMeshSharing
-                  key={`sharing:${selected_server}`}
-                  url={selected_server}
-                  localName={server_name}
-                  remoteName={selected_name}
-                />
-              )}
-              {is_local_server && <AdminTableTransfer />}
-              {is_local_server && (
-                <AdminLocalTransfers
-                  source_url={globalThis.location?.origin || ""}
-                  local_health={health}
-                  remote_health={remote_health}
-                  server_labels={server_labels}
-                />
-              )}
-              {selected_server && !is_local_server && (
-                <AdminDatabaseSync
-                  key={`sync:${selected_server}`}
-                  server_url={selected_server}
-                />
-              )}
-              {selected_server && !is_local_server && (
-                <AdminDatabaseSync
-                  key={`mesh-sync:${selected_server}`}
-                  server_url={selected_server}
-                  kind="meshes"
-                />
-              )}
-              {selected_server && !is_local_server && (
-                <AdminInstrumentTransfer
-                  key={`instruments:${selected_server}`}
-                  connection_state={selected_remote}
-                  server_url={selected_server}
-                  source_url={globalThis.location?.origin || ""}
-                />
-              )}
-              {selected_server && (
-                <AdminServerClients
-                  key={selected_server}
-                  server_url={is_local_server ? undefined : selected_server}
-                />
+              {can_delete_server(
+                server_urls,
+                selected_server,
+                selected_remote,
+                health,
+              ) && (
+                <DeleteServer type="button" onClick={this.delete_server}>
+                  {AppText.get(KEY_ADMIN_SERVERS_DELETE_SERVER)}
+                </DeleteServer>
               )}
             </styles.ContentWrapper>
           </styles.ContentWrapper>

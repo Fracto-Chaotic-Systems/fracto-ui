@@ -245,3 +245,13 @@ origin configuration, missing login, insufficient privileges, assignment
 conflicts and peer token errors. A remote status denial is shown beside the
 monitor without clearing the local configuration. Lab sync can use the
 configured secondary LAN origin while mesh workers stay on the HTTPS UI.
+
+When a saved remote health request fails, the bottom of its panel offers
+**delete server**. Confirmation removes the address, title and role from this
+browser and selects This server. It leaves trusted peer settings and remote
+data unchanged. A reachable server with degraded services remains listed.
+
+Add server rejects the current hostname across protocols and ports, and
+other addresses that return the same live startup ID. Offline remotes can
+still be saved. A previously saved self-entry displays a warning and the
+confirmed delete action instead of remote management controls.

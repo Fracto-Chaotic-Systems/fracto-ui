@@ -6,6 +6,7 @@ import {
   get_remote_server_name,
   is_health_contract_v1,
   merge_server_url,
+  remove_server_definition,
   normalize_server_url,
   normalize_server_urls,
 } from "../src/pages/admin/AdminServersUtils.js";
@@ -28,6 +29,60 @@ describe("admin Servers address book", () => {
     assert.equal(normalize_server_url("https://user:secret@fracto.example"), null);
     assert.equal(normalize_server_url("https://fracto.example/?token=secret"), null);
     assert.equal(normalize_server_url("not a URL"), null);
+  });
+
+  test("only a failed saved connection can be removed after confirmation", () => {
+    const url = "http://10.0.0.194:3100/";
+    const other = "http://10.0.0.194:3101/";
+    const saved = { urls: [url, other] };
+    const failure = { error: "Connection refused", health: null };
+    for (const state of [
+      undefined,
+      {},
+      { health: { status: "degraded" } },
+      { health: { status: "ready" } },
+    ]) {
+      assert.equal(
+        remove_server_definition(saved, url, state, assert.fail),
+        null,
+      );
+    }
+    assert.equal(
+      remove_server_definition(saved, "this-server", failure, assert.fail),
+      null,
+    );
+    assert.equal(
+      remove_server_definition(saved, url, failure, () => false),
+      null,
+    );
+    const result = remove_server_definition(
+      saved,
+      url,
+      failure,
+      (target) => target === url,
+    );
+    assert.deepEqual(result, { urls: [other] });
+    assert.deepEqual(saved.urls, [url, other]);
+    assert.deepEqual(
+      remove_server_definition(result, other, failure, () => true),
+      { urls: [] },
+    );
+  });
+
+  test("rejects the current host across ports and schemes and recognizes live aliases", () => {
+    const saved = {urls:["http://10.0.0.194:3101/"]};
+    const local={startup_id:"this-process"};
+    const add=(url,remote)=>merge_server_url(saved,url,local,remote,"10.0.0.182");
+    for (const url of ["http://10.0.0.182:3000","https://10.0.0.182/","http://10.0.0.182:3001/api/main"]) {
+      assert.deepEqual(add(url),{accepted:false,self:true,address_book:saved});
+    }
+    assert.equal(add("https://alias.example",local).self,true);
+    assert.equal(add("http://10.0.0.98:3000",{startup_id:"other"}).accepted,true);
+    assert.equal(add("http://10.0.0.98:3000",null).accepted,true);
+    const alias="https://alias.example/";
+    const book={urls:[...saved.urls,alias]};
+    assert.equal(remove_server_definition(book,alias,{health:local},()=>false,local),null);
+    assert.deepEqual(remove_server_definition(book,alias,{health:local},()=>true,local),saved);
   });
 
   test("merges unique normalized URLs and keeps earlier addresses", () => {

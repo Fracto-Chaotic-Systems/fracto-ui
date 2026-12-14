@@ -437,9 +437,12 @@ export const KEY_ADMIN_SERVERS_UI_SERVER = `${ADMIN_FOLDER}/servers_ui_server`;
 export const KEY_ADMIN_SERVERS_TILES_SERVER = `${ADMIN_FOLDER}/servers_tiles_server`;
 export const KEY_ADMIN_SERVERS_REFRESH_ERROR = `${ADMIN_FOLDER}/servers_refresh_error`;
 export const KEY_ADMIN_SERVERS_ADD_SERVER = `${ADMIN_FOLDER}/servers_add_server`;
+export const KEY_ADMIN_SERVERS_DELETE_SERVER = `${ADMIN_FOLDER}/servers_delete_server`;
+export const KEY_ADMIN_SERVERS_CONFIRM_DELETE = `${ADMIN_FOLDER}/servers_confirm_delete`;
 export const KEY_ADMIN_SERVERS_SERVER_URL_PLACEHOLDER = `${ADMIN_FOLDER}/servers_server_url_placeholder`;
 export const KEY_ADMIN_SERVERS_CONFIRM_URL = `${ADMIN_FOLDER}/servers_confirm_url`;
 export const KEY_ADMIN_SERVERS_CANCEL_URL = `${ADMIN_FOLDER}/servers_cancel_url`;
+export const KEY_ADMIN_SERVERS_SELF_URL = `${ADMIN_FOLDER}/servers_self_url`;
 export const KEY_ADMIN_SERVERS_INVALID_URL = `${ADMIN_FOLDER}/servers_invalid_url`;
 export const KEY_ADMIN_SERVERS_URL_ACCEPTED = `${ADMIN_FOLDER}/servers_url_accepted`;
 export const KEY_ADMIN_SERVERS_MAIN_SERVER_ROLE = `${ADMIN_FOLDER}/servers_main_server_role`;
@@ -545,9 +548,12 @@ export const APP_ADMIN_TEXT = {
   [KEY_ADMIN_SERVERS_TILES_SERVER]: "tiles server",
   [KEY_ADMIN_SERVERS_REFRESH_ERROR]: "Unable to refresh server health:",
   [KEY_ADMIN_SERVERS_ADD_SERVER]: "add server",
+  [KEY_ADMIN_SERVERS_DELETE_SERVER]: "delete server",
+  [KEY_ADMIN_SERVERS_CONFIRM_DELETE]: "Delete {url} from this browser’s server list? Its saved title and role will also be removed. The remote server and its data will be unchanged.",
   [KEY_ADMIN_SERVERS_SERVER_URL_PLACEHOLDER]: "https://server.example.com",
   [KEY_ADMIN_SERVERS_CONFIRM_URL]: "accept server URL",
   [KEY_ADMIN_SERVERS_CANCEL_URL]: "cancel server URL entry",
+  [KEY_ADMIN_SERVERS_SELF_URL]: "This address points to the current server. Use “This server” instead.",
   [KEY_ADMIN_SERVERS_INVALID_URL]:
     "Enter a valid server URL beginning with http:// or https://.",
   [KEY_ADMIN_SERVERS_URL_ACCEPTED]: "latest saved URL:",
