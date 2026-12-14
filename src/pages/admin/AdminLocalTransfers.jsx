@@ -19,11 +19,12 @@ const empty = () => ({ loading: true, peers: [], selected: "", error: "" });
 export default class AdminLocalTransfers extends Component {
   state = { meshes: empty(), instruments: empty() };
   requests = { meshes: 0, instruments: 0 };
+  features = () =>
+    this.props.kind ? [this.props.kind] : ["meshes", "instruments"];
   componentDidMount() {
     this.active = true;
     this.source_startup_id = this.props.local_health?.startup_id;
-    void this.load("meshes");
-    void this.load("instruments");
+    for (const kind of this.features()) void this.load(kind);
   }
   componentWillUnmount() {
     this.active = false;
@@ -40,11 +41,11 @@ export default class AdminLocalTransfers extends Component {
       this.source_startup_id &&
       startup_id !== this.source_startup_id;
     if (startup_id) this.source_startup_id = startup_id;
-    for (const kind of ["meshes", "instruments"])
+    for (const kind of this.features())
       if (!this.state[kind].loading && (this.state[kind].error || restarted))
         void this.load(kind);
     const next = {};
-    for (const kind of ["meshes", "instruments"])
+    for (const kind of this.features())
       if (
         this.state[kind].selected &&
         !this.available_peers(kind).includes(this.state[kind].selected)
@@ -171,6 +172,13 @@ export default class AdminLocalTransfers extends Component {
     );
   };
   render() {
+    if (this.props.kind)
+      return (
+        <>
+          <p>{text.note}</p>
+          {this.render_feature(this.props.kind)}
+        </>
+      );
     return (
       <section
         aria-label={text.title}

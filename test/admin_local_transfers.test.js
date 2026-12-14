@@ -107,6 +107,20 @@ function fixture(
   return { controller, nodes, requests };
 }
 
+test("a local transfer tab loads and renders only its own selector", async () => {
+  for (const kind of ["meshes", "instruments"]) {
+    const h = fixture();
+    h.controller.props = { ...h.controller.props, kind };
+    h.controller.componentDidMount();
+    await tick();
+    assert.deepEqual(h.requests, [kind]);
+    const selectors = h.nodes().filter((node) => node.type === "select");
+    assert.equal(selectors.length, 1);
+    assert.match(selectors[0].props["aria-label"], kind === "meshes" ? /Mesh/ : /Instrument/);
+    h.controller.componentWillUnmount();
+  }
+});
+
 test("This server shows both features before a target is selected and loads separate trusted connections", async () => {
   const h = fixture();
   assert.equal(h.nodes().filter((n) => n.type === "fieldset").length, 2);

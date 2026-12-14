@@ -666,6 +666,14 @@ export const APP_ADMIN_TEXT = {
   },
 };
 
+export const SERVER_TAB_TEXT = {
+  general: "general",
+  meshes: "meshes",
+  database: "database",
+  instruments: "instruments",
+  clients: "clients",
+};
+
 export const MESH_LEVEL_TEXT = {
  title:"Mesh production by tile level",
  select:"Select a trusted peer to divide mesh production by tile level.",

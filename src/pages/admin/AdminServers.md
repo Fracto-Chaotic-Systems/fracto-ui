@@ -1,5 +1,3 @@
-# {{server.name}}
-
 **{{text.public_address_label}}:** {{server.public_url}}  
 **{{text.health_label}}:** **{{server.status}}**  
 **{{text.version_label}}:** {{server.version}}  

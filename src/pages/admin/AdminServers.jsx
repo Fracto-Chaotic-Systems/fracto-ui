@@ -1,3 +1,4 @@
+import AdminServerTabs from "./AdminServerTabs.jsx";
 import AdminMeshSharing from "./AdminMeshSharing.jsx";
 import AdminMeshLevels from "./AdminMeshLevels.jsx";
 import AdminServerClients from "./AdminServerClients.jsx";
@@ -394,25 +395,6 @@ export class AdminServers extends Component {
           ) || AppText.get(KEY_ADMIN_SERVERS_UNAVAILABLE);
     return server_title(server_titles, selected_server, fallback);
   };
-  render_server_title = () => (
-    <>
-      <AdminServerTitle
-        key={this.state.selected_server}
-        title={this.get_selected_title()}
-        on_save={this.save_server_title}
-      />
-      <AdminServerRole
-        key={`role:${this.state.selected_server}`}
-        role={server_title(
-          this.state.server_roles,
-          this.state.selected_server,
-          AppText.get(KEY_ADMIN_SERVERS_MAIN_SERVER_ROLE),
-        )}
-        on_save={this.save_server_role}
-      />
-    </>
-  );
-
   save_server_role = (value) => {
     const server_roles = update_server_title(
       AppSettings.get(KEY_ADMIN_SERVERS_ROLES) || {},
@@ -669,6 +651,18 @@ export class AdminServers extends Component {
           selected_url,
         )
       : null;
+    const connectionError = is_local_server ? error : selected_remote?.error;
+    const duplicateWarning = self_entry ? (
+      <div role="alert">
+        {AppText.get(KEY_ADMIN_SERVERS_SELF_URL)} {selected_server}
+      </div>
+    ) : null;
+    const transferProps = {
+      source_url: globalThis.location?.origin || "",
+      local_health: health,
+      remote_health,
+      server_labels,
+    };
     const markdown = values
       ? render_server_template(server_template, values)
       : "";
@@ -711,7 +705,12 @@ export class AdminServers extends Component {
                 style={{ margin: 0, padding: "0 0.5rem", lineHeight: "20px" }}
               />
             )}
-            {server_urls.length > 0 && (
+            {url_error && (
+              <span role="alert" style={{ color: "#b22222" }}>
+                {url_error}
+              </span>
+            )}
+            {!url_error && server_urls.length > 0 && (
               <span
                 title={server_urls.join("\n")}
                 style={{
@@ -747,104 +746,128 @@ export class AdminServers extends Component {
                 />
               </ServersTreeWrapper>
             </styles.ContentWrapper>
-            <styles.ContentWrapper style={documentation_layout.markdown}>
-              {url_error && (
-                <div
-                  role="alert"
-                  style={{ color: "#b22222", marginBottom: "0.75rem" }}
-                >
-                  {url_error}
-                </div>
-              )}
-              {self_entry ? (
-                <div role="alert">
-                  {AppText.get(KEY_ADMIN_SERVERS_SELF_URL)} {selected_server}
-                </div>
-              ) : (
+            <styles.ContentWrapper
+              key={selected_server}
+              style={documentation_layout.markdown}
+            >
+              {selected_server && (
                 <>
-                  {(is_local_server ? error : selected_remote?.error) && (
-                    <div
-                      role="status"
-                      style={{ color: "#b22222", marginBottom: "0.75rem" }}
-                    >
-                      {AppText.get(KEY_ADMIN_SERVERS_REFRESH_ERROR)}{" "}
-                      {is_local_server ? error : selected_remote?.error}
-                    </div>
-                  )}
-                  {markdown && (
-                    <MarkdownDocument
-                      components={{
-                        a: AdminServerTime,
-                        h1: this.render_server_title,
-                      }}
-                      style={documentation_layout.markdown_text}
-                    >
-                      {markdown}
-                    </MarkdownDocument>
-                  )}
-                  {selected_server && (
-                    <AdminMeshLevels
-                      key={`mesh-levels:${selected_server}`}
-                      url={is_local_server ? null : selected_server}
-                      localName={server_name}
-                      remoteName={selected_name}
-                    />
-                  )}
-                  {selected_server && !is_local_server && (
-                    <AdminMeshSharing
-                      key={`sharing:${selected_server}`}
-                      url={selected_server}
-                      localName={server_name}
-                      remoteName={selected_name}
-                    />
-                  )}
-                  {is_local_server && <AdminTableTransfer />}
-                  {is_local_server && (
-                    <AdminLocalTransfers
-                      source_url={globalThis.location?.origin || ""}
-                      local_health={health}
-                      remote_health={remote_health}
-                      server_labels={server_labels}
-                    />
-                  )}
-                  {selected_server && !is_local_server && (
-                    <AdminDatabaseSync
-                      key={`sync:${selected_server}`}
-                      server_url={selected_server}
-                    />
-                  )}
-                  {selected_server && !is_local_server && (
-                    <AdminDatabaseSync
-                      key={`mesh-sync:${selected_server}`}
-                      server_url={selected_server}
-                      kind="meshes"
-                    />
-                  )}
-                  {selected_server && !is_local_server && (
-                    <AdminInstrumentTransfer
-                      key={`instruments:${selected_server}`}
-                      connection_state={selected_remote}
-                      server_url={selected_server}
-                      source_url={globalThis.location?.origin || ""}
-                    />
-                  )}
-                  {selected_server && (
-                    <AdminServerClients
-                      key={selected_server}
-                      server_url={is_local_server ? undefined : selected_server}
-                    />
-                  )}
+                  <AdminServerTitle
+                    title={selected_name}
+                    on_save={this.save_server_title}
+                  />
+                  <AdminServerTabs
+                    name={selected_name}
+                    panels={{
+                      general: (
+                        <>
+                          {self_entry ? (
+                            duplicateWarning
+                          ) : (
+                            <>
+                              <AdminServerRole
+                                role={server_title(
+                                  this.state.server_roles,
+                                  selected_server,
+                                  AppText.get(
+                                    KEY_ADMIN_SERVERS_MAIN_SERVER_ROLE,
+                                  ),
+                                )}
+                                on_save={this.save_server_role}
+                              />
+                              {connectionError && (
+                                <div
+                                  role="status"
+                                  style={{
+                                    color: "#b22222",
+                                    marginBottom: "0.75rem",
+                                  }}
+                                >
+                                  {AppText.get(KEY_ADMIN_SERVERS_REFRESH_ERROR)}{" "}
+                                  {connectionError}
+                                </div>
+                              )}
+                              <MarkdownDocument
+                                components={{ a: AdminServerTime }}
+                                style={documentation_layout.markdown_text}
+                              >
+                                {markdown}
+                              </MarkdownDocument>
+                            </>
+                          )}
+                          {can_delete_server(
+                            server_urls,
+                            selected_server,
+                            selected_remote,
+                            health,
+                          ) && (
+                            <DeleteServer
+                              type="button"
+                              onClick={this.delete_server}
+                            >
+                              {AppText.get(KEY_ADMIN_SERVERS_DELETE_SERVER)}
+                            </DeleteServer>
+                          )}
+                        </>
+                      ),
+                      meshes: duplicateWarning || (
+                        <>
+                          <AdminMeshLevels
+                            url={is_local_server ? null : selected_server}
+                            localName={server_name}
+                            remoteName={selected_name}
+                          />
+                          {is_local_server ? (
+                            <AdminLocalTransfers
+                              kind="meshes"
+                              {...transferProps}
+                            />
+                          ) : (
+                            <>
+                              <AdminMeshSharing
+                                url={selected_server}
+                                localName={server_name}
+                                remoteName={selected_name}
+                              />
+                              <AdminDatabaseSync
+                                server_url={selected_server}
+                                kind="meshes"
+                              />
+                            </>
+                          )}
+                        </>
+                      ),
+                      database:
+                        duplicateWarning ||
+                        (is_local_server ? (
+                          <AdminTableTransfer />
+                        ) : (
+                          <AdminDatabaseSync server_url={selected_server} />
+                        )),
+                      instruments:
+                        duplicateWarning ||
+                        (is_local_server ? (
+                          <AdminLocalTransfers
+                            kind="instruments"
+                            {...transferProps}
+                          />
+                        ) : (
+                          <AdminInstrumentTransfer
+                            connection_state={selected_remote}
+                            server_url={selected_server}
+                            source_url={transferProps.source_url}
+                          />
+                        )),
+                      clients: duplicateWarning || (
+                        <AdminServerClients
+                          server_url={
+                            is_local_server ? undefined : selected_server
+                          }
+                        />
+                      ),
+                    }}
+                  />
                 </>
-              )}
-              {can_delete_server(
-                server_urls,
-                selected_server,
-                selected_remote,
-                health,
-              ) && (
-                <DeleteServer type="button" onClick={this.delete_server}>
-                  {AppText.get(KEY_ADMIN_SERVERS_DELETE_SERVER)}
-                </DeleteServer>
               )}
             </styles.ContentWrapper>
           </styles.ContentWrapper>

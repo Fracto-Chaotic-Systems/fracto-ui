@@ -7,8 +7,15 @@ Progress distinguishes the metadata scan from source/receipt validation, with
 the actual phase count/total and trusted/full-check counters. Older peers without
 structured progress retain their existing text fallback.
 
-This server also mounts `AdminLocalTransfers.jsx`: mesh synchronization and
-instrument export are always visible, with independent target selectors loaded
+Server Awareness keeps the editable title above five tabs. General contains
+the role, address, health, version, uptime and confirmed removal of broken entries.
+Meshes contains assignments, sharing and synchronization. Database contains
+table transfers or synchronization. Instruments contains exports. Clients
+contains connected sessions. Panels mount on first use and stay mounted across
+tab changes so drafts survive. Selecting another server starts on general.
+
+This server mounts AdminLocalTransfers.jsx separately for mesh synchronization
+and instrument export, with independent target selectors loaded
 from each feature's configured peer allowlist intersected with the healthy
 servers already shown in the page's left-hand list. No target, preview or write is
 chosen automatically. Selecting a target mounts the existing controllers and
