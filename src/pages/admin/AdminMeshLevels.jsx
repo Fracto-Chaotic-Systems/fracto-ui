@@ -1,20 +1,23 @@
 import React, { Component } from "react";
 import PropTypes from "prop-types";
 import { AdminBackend } from "../../backend/AdminBackend.jsx";
-import { check_division } from "@fracto/sdk/terrain/LevelAssignment.js";
+import { normalize_levels } from "@fracto/sdk/terrain/LevelAssignment.js";
 import { meshAccessError } from "./meshAccessError.js";
 import { MESH_LEVEL_TEXT as t } from "../../text/AdminText.jsx";
 
 const parse = (value) =>
-  value.trim()
-    ? value.split(",").map((v) => (/^\d+$/.test(v.trim()) ? Number(v) : NaN))
-    : [];
-const describe = (s) =>
-  s.pending
-    ? t.pending
-    : s.levels === null
-      ? t.unrestricted
-      : s.levels.join(", ") || t.idle;
+  normalize_levels(
+    value.trim()
+      ? value.split(",").map((v) => (/^\d+$/.test(v.trim()) ? Number(v) : NaN))
+      : [],
+  );
+const levels = (value) =>
+  value === null
+    ? t.unrestricted
+    : value === undefined
+      ? t.unknown
+      : value.join(", ") || t.idle;
+const address = (value) => value?.replace(/\/+$/, "");
 
 export default class AdminMeshLevels extends Component {
   static propTypes = {
@@ -22,106 +25,207 @@ export default class AdminMeshLevels extends Component {
     localName: PropTypes.string,
     remoteName: PropTypes.string,
   };
-  state = { local: "", remote: "" };
+  state = { value: "", dirty: false };
   componentDidMount() {
     this.mounted = true;
-    if (this.props.url) this.request();
+    this.request();
+    this.timer = setInterval(() => this.request(false), 10000);
   }
   componentWillUnmount() {
     this.mounted = false;
+    clearInterval(this.timer);
   }
-  request = async (division) => {
-    const { pair } = this.state;
-    this.setState({ loading: true, error: null, saved: false });
+  request = async (reload = true) => {
+    if (this.requesting || this.state.saving) return;
+    this.requesting = true;
+    const sequence = (this.sequence = (this.sequence || 0) + 1);
+    if (reload) this.setState({ loading: true });
     try {
-      const result = await AdminBackend.mesh_levels(
-        division ? "save" : "status",
-        {
-          server_url: this.props.url,
-          ...(division && {
-            local: division[0],
-            remote: division[1],
-            local_revision: pair.local.revision,
-            remote_revision: pair.remote.revision,
-          }),
-        },
-      );
-      if (this.mounted)
+      const view = await AdminBackend.mesh_levels("status", {});
+      if (this.mounted && sequence === this.sequence)
+        this.setState((state) => ({
+          view,
+          loading: false,
+          ...(reload || !state.dirty
+            ? { value: view.local.levels.join(", "), dirty: false }
+            : {}),
+          ...(reload ? { error: null } : {}),
+        }));
+    } catch (error) {
+      if (this.mounted && sequence === this.sequence)
         this.setState({
           loading: false,
-          pair: result,
-          local: result.local.levels?.join(", ") ?? "",
-          remote: result.remote.levels?.join(", ") ?? "",
-          saved: !!division,
+          error: meshAccessError(error) || t.errors[error.code] || t.unavailable,
         });
-    } catch (e) {
+    } finally {
+      this.requesting = false;
+    }
+  };
+  save = async () => {
+    this.sequence = (this.sequence || 0) + 1;
+    const { view, value } = this.state;
+    this.setState({ saving: true, error: null, saved: false });
+    try {
+      const result = await AdminBackend.mesh_levels("save", {
+        levels: parse(value),
+        expected_revision: view.local.revision,
+        membership_revision: view.local.membership_revision,
+        request_id:
+          globalThis.crypto.randomUUID?.() ||
+          Array.from(
+            globalThis.crypto.getRandomValues(new Uint8Array(16)),
+            (byte) => byte.toString(16).padStart(2, "0"),
+          ).join(""),
+      });
       if (this.mounted)
         this.setState({
-          loading: false,
-          pair: null,
-          error: meshAccessError(e) ?? (division ? t.interrupted : t.unavailable),
+          view: result,
+          value: result.local.levels.join(", "),
+          dirty: false,
+          saving: false,
+          saved: result.operation.phase === "committed",
+        });
+    } catch (error) {
+      if (this.mounted)
+        this.setState({
+          saving: false,
+          error:
+            meshAccessError(error) || t.errors[error.code] || t.interrupted,
+          conflict: error.details,
         });
     }
   };
   render() {
     const { url, localName, remoteName } = this.props;
-    const { local, remote, pair, loading, saved, error } = this.state;
-    if (!url) return <p>{t.select}</p>;
-    let division, invalid;
+    const { view, value, loading, saving, saved, error, conflict } = this.state;
+    const local = view?.local;
+    const remote =
+      url &&
+      view?.members.find((member) => address(member.url) === address(url));
+    let invalid = false;
     try {
-      division = check_division(parse(local), parse(remote));
-    } catch (e) {
-      invalid = e.code === "overlapping_mesh_levels" ? t.overlap : t.invalid;
+      parse(value);
+    } catch {
+      invalid = true;
     }
-    const busy = pair && (pair.local.busy || pair.remote.busy);
-    const pending = pair && (pair.local.pending || pair.remote.pending);
     return (
       <section aria-label={t.title}>
         <h3>{t.title}</h3>
-        {pair && (
+        {url ? (
           <>
-            <p>{t.help}</p>
-            {["local", "remote"].map((key, i) => (
-              <p key={key}>
-                <label>
-                  <strong>{i ? remoteName : localName}</strong> (
-                  {i ? url : globalThis.location?.origin}) · {t.current}{" "}
-                  {describe(pair[key])}
-                  <br />
-                  <input
-                    type="text"
-                    placeholder={i ? "13" : "12"}
-                    value={this.state[key]}
-                    disabled={loading}
-                    onChange={(e) =>
-                      this.setState({ [key]: e.target.value, saved: false })
-                    }
-                  />
-                </label>
-              </p>
-            ))}
-            {pending && <p role="alert">{t.retry}</p>}
-            {busy && <p role="status">{t.busy}</p>}
-            {invalid && <p role="alert">{invalid}</p>}
-            <button
-              type="button"
-              disabled={
-                loading ||
-                busy ||
-                !!invalid ||
-                (!local.trim() && !remote.trim())
-              }
-              onClick={() => this.request(division)}
-            >
-              {t.save}
-            </button>{" "}
+            <p>
+              {remoteName}: {remote ? levels(remote.levels) : t.unavailable}
+            </p>
+            <p>
+              <a href={url} target="_blank" rel="noreferrer">
+                {t.open_remote}
+              </a>
+            </p>
           </>
+        ) : (
+          local && (
+            <>
+              <p>{t.help}</p>
+              <p>
+                {localName} · {t.current}: {levels(local.levels)}
+              </p>
+              <p>
+                {t.effective}: {levels(local.effective_levels)}
+              </p>
+              <label>
+                {t.title}{" "}
+                <input
+                  aria-label={t.title}
+                  value={value}
+                  disabled={saving || local.pending}
+                  onChange={(event) =>
+                    this.setState({
+                      value: event.target.value,
+                      dirty: true,
+                      saved: false,
+                    })
+                  }
+                />
+              </label>{" "}
+              <button
+                type="button"
+                disabled={
+                  loading || saving || local.pending || local.busy || invalid
+                }
+                onClick={this.save}
+              >
+                {t.save}
+              </button>{" "}
+              <button
+                type="button"
+                disabled={saving || local.pending || local.busy}
+                onClick={() =>
+                  this.setState({ value: "", dirty: true, saved: false })
+                }
+              >
+                {t.pause}
+              </button>
+              {invalid && <p role="alert">{t.invalid}</p>}
+              {local.pending && <p role="status">{t.pending}</p>}
+              {local.hold && (
+                <p role="status">{t.errors[local.hold] || t.retry}</p>
+              )}
+              {local.busy && <p role="status">{t.busy}</p>}
+              <table>
+                <caption>{t.members}</caption>
+                <thead>
+                  <tr>
+                    <th>{t.server}</th>
+                    <th>{t.current}</th>
+                    <th>{t.effective}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{localName || t.this_server}</td>
+                    <td>{levels(local.levels)}</td>
+                    <td>{levels(local.effective_levels)}</td>
+                  </tr>
+                  {view.members.map((member) => (
+                    <tr key={member.url}>
+                      <td>
+                        <a href={member.url}>{member.url}</a>
+                      </td>
+                      <td>{levels(member.levels)}</td>
+                      <td>
+                        {member.reachable
+                          ? levels(member.effective_levels)
+                          : t.unreachable}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )
         )}
-        <button type="button" disabled={loading} onClick={() => this.request()}>
+        {view?.issue && (
+          <p role="alert">
+            {meshAccessError({ code: view.issue.code }) ||
+              t.errors[view.issue.code] ||
+              t.unavailable}
+            {view.issue.details?.peer ? ` (${view.issue.details.peer})` : ""}
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={loading || saving}
+          onClick={() => this.request()}
+        >
           {loading ? t.loading : t.reload}
         </button>
         {saved && <p role="status">{t.saved}</p>}
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role="alert">
+            {error}
+            {conflict?.levels ? ` (${conflict.levels.join(", ")})` : ""}
+          </p>
+        )}
       </section>
     );
   }

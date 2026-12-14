@@ -1,0 +1,185 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import React from "react";
+import { randomUUID, webcrypto } from "node:crypto";
+import { normalize_levels } from "@fracto/sdk/terrain/LevelAssignment.js";
+
+const text = runInNewContext(
+  readFileSync(
+    new URL("../src/text/AdminText.jsx", import.meta.url),
+    "utf8",
+  ).replace(/^export /gm, "") + ";MESH_LEVEL_TEXT",
+);
+function harness(backend, props = {}, crypto = { randomUUID }) {
+  const source = readFileSync(
+    new URL("../src/pages/admin/AdminMeshLevels.jsx", import.meta.url),
+    "utf8",
+  )
+    .replace(/^import[\s\S]*?;\r?\n/gm, "")
+    .replace("export default class", "class");
+  const Mesh = runInNewContext(
+    transformSync(source, { loader: "jsx" }).code + ";AdminMeshLevels",
+    {
+      React,
+      Component: class {
+        constructor(props) {
+          this.props = props;
+        }
+        setState(next) {
+          Object.assign(
+            this.state,
+            typeof next === "function" ? next(this.state) : next,
+          );
+        }
+      },
+      PropTypes: { string: () => {} },
+      AdminBackend: backend,
+      normalize_levels,
+      meshAccessError: () => null,
+      t: text,
+      crypto,
+      setInterval: () => 1,
+      clearInterval() {},
+    },
+  );
+  const instance = new Mesh(props);
+  instance.mounted = true;
+  return instance;
+}
+function elements(element) {
+  if (!element || typeof element !== "object") return [];
+  return [
+    element,
+    ...React.Children.toArray(element.props?.children).flatMap(elements),
+  ];
+}
+const view = () => ({
+  local: {
+    revision: "r1",
+    membership_revision: "g1",
+    levels: [12],
+    effective_levels: [12],
+    busy: false,
+    pending: false,
+  },
+  members: [
+    {
+      id: "B",
+      url: "https://b.example",
+      levels: [13],
+      effective_levels: [13],
+      reachable: true,
+    },
+  ],
+});
+
+test("local editor reads server state and saves only local levels and revisions", async () => {
+  const calls = [],
+    initial = view();
+  const ui = harness({
+    mesh_levels: async (action, body) => {
+      calls.push({ action, body });
+      return action === "status"
+        ? initial
+        : {
+            ...initial,
+            local: { ...initial.local, levels: [] },
+            operation: { phase: "committed" },
+          };
+    },
+  });
+  await ui.request();
+  assert.equal(ui.state.value, "12");
+  ui.setState({ value: "" });
+  await ui.save();
+  assert.equal(calls[0].action, "status");
+  assert.equal(Object.keys(calls[0].body).length, 0);
+  const { body } = calls[1];
+  assert.deepEqual(Array.from(body.levels), []);
+  assert.equal(body.expected_revision, "r1");
+  assert.equal(body.membership_revision, "g1");
+  assert.equal("server_url" in body, false);
+  assert.equal("remote" in body, false);
+  assert.equal(ui.state.saved, true);
+});
+
+test("remote server view has no edit controls and links to that server", async () => {
+  const ui = harness(
+    { mesh_levels: async () => view() },
+    { url: "https://b.example", remoteName: "B" },
+  );
+  await ui.request();
+  const tree = elements(ui.render());
+  assert.equal(tree.filter((element) => element.type === "input").length, 0);
+  assert.equal(
+    tree.some(
+      (element) =>
+        element.type === "button" && element.props.children === text.save,
+    ),
+    false,
+  );
+  assert.equal(
+    tree.some(
+      (element) =>
+        element.type === "a" && element.props.href === "https://b.example",
+    ),
+    true,
+  );
+});
+
+test("polls preserve a draft, explicit reload reads server state, pending intent disables save", async () => {
+  const initial = view(),
+    ui = harness({ mesh_levels: async () => initial });
+  await ui.request();
+  ui.setState({ value: "14", dirty: true });
+  initial.local.levels = [15];
+  await ui.request(false);
+  assert.equal(ui.state.value, "14");
+  await ui.request();
+  assert.equal(ui.state.value, "15");
+  initial.local.pending = true;
+  await ui.request();
+  const save = elements(ui.render()).find(
+    (element) =>
+      element.type === "button" && element.props.children === text.save,
+  );
+  assert.equal(save.props.disabled, true);
+});
+
+test("level saving works on LAN origins without crypto.randomUUID", async () => {
+  let saved;
+  const initial = view();
+  const ui = harness(
+    {
+      mesh_levels: async (action, body) => {
+        if (action === "status") return initial;
+        saved = body;
+        return { ...initial, operation: { phase: "committed" } };
+      },
+    },
+    {},
+    { getRandomValues: (value) => webcrypto.getRandomValues(value) },
+  );
+  await ui.request();
+  await ui.save();
+  assert.match(saved.request_id, /^[a-f0-9]{32}$/);
+  assert.equal(ui.state.saved, true);
+});
+
+test("unrestricted legacy peer levels are displayed as all levels, not paused", async () => {
+  const initial = view();
+  initial.members[0].levels = null;
+  const ui = harness(
+    { mesh_levels: async () => initial },
+    { url: "https://b.example", remoteName: "B" },
+  );
+  await ui.request();
+  const content = elements(ui.render())
+    .flatMap((element) => React.Children.toArray(element.props?.children))
+    .filter((child) => typeof child === "string")
+    .join(" ");
+  assert.ok(content.includes(text.unrestricted));
+});

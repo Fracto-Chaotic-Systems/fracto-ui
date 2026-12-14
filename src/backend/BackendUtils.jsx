@@ -16,6 +16,7 @@ export const request_json = async (url, options = {}) => {
     if (typeof code === "string") error.code = code;
     if (typeof result?.source_id === "string")
       error.source_id = result.source_id;
+    if (result?.details && typeof result.details === "object") error.details = result.details;
     throw error;
   }
   return result;

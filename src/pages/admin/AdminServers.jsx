@@ -821,6 +821,7 @@ export class AdminServers extends Component {
                       meshes: duplicateWarning || (
                         <>
                           <AdminMeshLevels
+                            key={selected_server}
                             url={is_local_server ? null : selected_server}
                             localName={server_name}
                             remoteName={selected_name}

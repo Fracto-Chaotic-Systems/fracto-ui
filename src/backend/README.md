@@ -150,3 +150,5 @@ status, pinned-plan apply and cancellation on the local admin service. Requests
 include browser credentials and accept an AbortSignal; browsers never handle
 peer tokens or instrument bytes. `request_json` preserves structured error codes
 and HTTP status while retaining existing string-error messages.
+
+`AdminBackend.mesh_levels` uses local status/save contracts without a target URL. `BackendUtils` preserves structured server conflict details for controlled ownership feedback.

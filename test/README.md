@@ -568,3 +568,5 @@ smooth capture, live definition/sampler replacement, malformed plans, physical
 look-stick isolation despite remapping, recentering, engagement/disengagement,
 input disconnection, hidden-tab suspension and simulation cleanup. Run with
 `npm run test:autopilot`.
+
+`admin_mesh_levels.test.js` checks server-owned local saves, read-only remote views, refresh/draft behavior and pending-operation edit barriers.
