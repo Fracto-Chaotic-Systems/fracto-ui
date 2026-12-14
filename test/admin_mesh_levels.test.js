@@ -24,6 +24,7 @@ function harness(backend, props = {}, crypto = { randomUUID }) {
     transformSync(source, { loader: "jsx" }).code + ";AdminMeshLevels",
     {
       React,
+      AdminMeshOnboarding: "mesh-onboarding",
       Component: class {
         constructor(props) {
           this.props = props;
@@ -182,4 +183,29 @@ test("unrestricted legacy peer levels are displayed as all levels, not paused", 
     .filter((child) => typeof child === "string")
     .join(" ");
   assert.ok(content.includes(text.unrestricted));
+});
+
+test("local membership coordination disables level editing but remote views expose no onboarding controls", async () => {
+  const state = view();
+  state.local.membership_pending = true;
+  const local = harness({ mesh_levels: async () => state });
+  await local.request();
+  const tree = elements(local.render());
+  assert.equal(tree.find((e) => e.type === "input").props.disabled, true);
+  assert.equal(
+    tree.find((e) => e.type === "button" && e.props.children === text.save)
+      .props.disabled,
+    true,
+  );
+  assert.equal(tree.filter((e) => e.type === "mesh-onboarding").length, 1);
+  const remote = harness(
+    { mesh_levels: async () => state },
+    { url: "https://b.example" },
+  );
+  await remote.request();
+  assert.equal(
+    elements(remote.render()).filter((e) => e.type === "mesh-onboarding")
+      .length,
+    0,
+  );
 });

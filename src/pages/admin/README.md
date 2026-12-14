@@ -266,3 +266,5 @@ confirmed delete action instead of remote management controls.
 `AdminMeshLevels.jsx` edits only This server's durable production level list. Remote entries are read-only with a link to their own UI. The panel polls server state, preserves unsaved drafts and shows peer reachability and saved versus active levels. It does not use browser settings as production policy or filter ownership members by transfer health.
 
 Peer level summaries display legacy unrestricted assignments as all levels and unverified state as unknown. A missing peer-policy route is reported as an upgrade requirement after an authenticated read-only legacy probe.
+
+`AdminMeshOnboarding.jsx` appears only on the local server mesh panel. It owns invitation/join/approval requests and polling independently, displays the stable identity for comparison, and shows held/recovery states. New machines remain unassigned. One-use codes are shown once; peer credentials never enter UI state. Level editing is disabled during membership coordination.

@@ -570,3 +570,5 @@ input disconnection, hidden-tab suspension and simulation cleanup. Run with
 `npm run test:autopilot`.
 
 `admin_mesh_levels.test.js` checks server-owned local saves, read-only remote views, refresh/draft behavior and pending-operation edit barriers.
+
+`admin_mesh_onboarding.test.js` verifies the local invitation and join workflow, narrow approval payloads, one-use-code display and edit barriers while membership is pending.

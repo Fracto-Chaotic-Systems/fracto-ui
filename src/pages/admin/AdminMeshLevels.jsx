@@ -1,3 +1,4 @@
+import AdminMeshOnboarding from "./AdminMeshOnboarding.jsx";
 import React, { Component } from "react";
 import PropTypes from "prop-types";
 import { AdminBackend } from "../../backend/AdminBackend.jsx";
@@ -55,7 +56,8 @@ export default class AdminMeshLevels extends Component {
       if (this.mounted && sequence === this.sequence)
         this.setState({
           loading: false,
-          error: meshAccessError(error) || t.errors[error.code] || t.unavailable,
+          error:
+            meshAccessError(error) || t.errors[error.code] || t.unavailable,
         });
     } finally {
       this.requesting = false;
@@ -137,7 +139,7 @@ export default class AdminMeshLevels extends Component {
                 <input
                   aria-label={t.title}
                   value={value}
-                  disabled={saving || local.pending}
+                  disabled={saving || local.pending || local.membership_pending}
                   onChange={(event) =>
                     this.setState({
                       value: event.target.value,
@@ -150,7 +152,12 @@ export default class AdminMeshLevels extends Component {
               <button
                 type="button"
                 disabled={
-                  loading || saving || local.pending || local.busy || invalid
+                  loading ||
+                  saving ||
+                  local.pending ||
+                  local.membership_pending ||
+                  local.busy ||
+                  invalid
                 }
                 onClick={this.save}
               >
@@ -158,7 +165,12 @@ export default class AdminMeshLevels extends Component {
               </button>{" "}
               <button
                 type="button"
-                disabled={saving || local.pending || local.busy}
+                disabled={
+                  saving ||
+                  local.pending ||
+                  local.membership_pending ||
+                  local.busy
+                }
                 onClick={() =>
                   this.setState({ value: "", dirty: true, saved: false })
                 }
@@ -166,7 +178,9 @@ export default class AdminMeshLevels extends Component {
                 {t.pause}
               </button>
               {invalid && <p role="alert">{t.invalid}</p>}
-              {local.pending && <p role="status">{t.pending}</p>}
+              {(local.pending || local.membership_pending) && (
+                <p role="status">{t.pending}</p>
+              )}
               {local.hold && (
                 <p role="status">{t.errors[local.hold] || t.retry}</p>
               )}
@@ -219,6 +233,7 @@ export default class AdminMeshLevels extends Component {
         >
           {loading ? t.loading : t.reload}
         </button>
+        {!url && <AdminMeshOnboarding />}
         {saved && <p role="status">{t.saved}</p>}
         {error && (
           <p role="alert">

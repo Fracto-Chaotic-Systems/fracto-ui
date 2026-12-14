@@ -147,3 +147,5 @@ The games component-stage catalog includes the authored **Animation speed (×)**
 label and help describing persistence, 0–10 limits, pause, Save and undo/redo.
 
 `MESH_LEVEL_TEXT` describes local server level editing, paused/active ownership, peer reachability and coordination failures; paired-assignment controls are retired.
+
+`MESH_ONBOARDING_TEXT` contains invitation, reachable-address, identity verification, join approval/cancellation and durable membership recovery labels.

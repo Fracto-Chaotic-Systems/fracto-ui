@@ -791,3 +791,43 @@ export function inference_status_text(inference) {
   const state = Object.hasOwn(states, inference.state) ? states[inference.state] : "unknown";
   return "AI inference: " + state + " (" + inference.policy + ")";
 }
+
+
+export const MESH_ONBOARDING_TEXT = {
+  title: "Lab mesh membership",
+  help: "Create an invitation on an existing server, enter it on the new server, then approve the request here. Every current member must be online and idle. Joining does not assign a mesh level.",
+  identity: "Server identity",
+  address: "This server's address",
+  address_help: "Use the LAN or proxy address other servers can reach, not localhost. Keep this server running during enrollment.",
+  invite_title: "Invite a server to this lab", invite: "Create invitation",
+  invitation_ready: "Invitation created. Copy the code to the new server's own UI.",
+  invitation_code: "Invitation code", copy_help: "On the new server, enter this server's address and this code.",
+  expires: "This invitation expires after 10 minutes and can be used once.",
+  join_title: "Join an existing lab", group_address: "Inviting server's address", join_code: "Invitation code to join",
+  join: "Request to join", request_sent: "Join request sent. Approve it on the inviting server.",
+  requires_pause: "Only an unassigned new or standalone server can join. Clear its levels locally first; a server already in a multi-server group cannot join another group.",
+  requests: "Requests awaiting membership approval", approve: "Approve membership", reject: "Reject request",
+  pending: "Membership is being coordinated. Production stays held until every member confirms the change. Interrupted operations resume automatically.",
+  cancel: "Cancel join request", cancelled: "Join request cancelled. This server still has no assigned levels.",
+  aborted: "The group changed while approval was in progress. This join was aborted safely; review the group and create a new invitation.",
+  updated: "Membership response recorded. The server will verify the group before enabling production.",
+  refresh: "Refresh membership", unavailable: "The membership operation could not be confirmed. Refresh to check its durable state before retrying.",
+  join_state: {
+    requesting: "Waiting to contact the inviting server. This server remains paused.",
+    accepted: "Waiting for approval on the inviting server. This server remains paused.",
+    prepared: "The group is coordinating membership. This server remains paused.",
+    joined: "Joined the lab. Set a level locally when group verification completes.",
+    rejected: "The join was rejected or aborted. This server remains unassigned.",
+    cancelled: "Join request cancelled. This server remains unassigned.",
+  },
+  errors: {
+    mesh_invitation_invalid: "The invitation is invalid, expired or already used. Create a new invitation on the existing server.",
+    mesh_join_requires_pause: "The new server must have no assigned levels, active work or other multi-server membership before joining.",
+    mesh_membership_busy: "Wait for active mesh work, level changes and previous membership operations to finish, then retry.",
+    mesh_membership_pending: "A membership operation is pending. Its durable state will recover automatically; do not force a new membership.",
+    mesh_membership_changed: "The group's membership or level settings changed. Refresh and review the request again.",
+    overlapping_mesh_levels: "Assigned levels overlap. Resolve them through each owner's UI before approving membership.",
+    mesh_duplicate_server_id: "A server identity or address is duplicated. Resolve the duplicate before joining.",
+    mesh_policy_upgrade_required: "Every member must run the UI onboarding protocol. Upgrade the older servers before approving this request.",
+  },
+};
