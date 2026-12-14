@@ -1,3 +1,4 @@
+import AdminLogRetention from "./AdminLogRetention.jsx";
 import AdminServerTabs from "./AdminServerTabs.jsx";
 import AdminMeshSharing from "./AdminMeshSharing.jsx";
 import AdminMeshLevels from "./AdminMeshLevels.jsx";
@@ -793,6 +794,11 @@ export class AdminServers extends Component {
                               >
                                 {markdown}
                               </MarkdownDocument>
+                              <AdminLogRetention
+                                key={selected_server}
+                                url={is_local_server ? null : selected_server}
+                                name={selected_name}
+                              />
                             </>
                           )}
                           {can_delete_server(

@@ -744,3 +744,22 @@ export const MESH_SHARING_TEXT = {
   offline: "Peer status unavailable. Check the peer connection, version and pair credentials. Local settings can still be saved.",
   polling: "Refreshes every 10 seconds. Transfer totals count acknowledged files for the current mesh profile.",
 };
+
+export const LOG_RETENTION_TEXT = {
+  title: "Log retention",
+  scan: "scan logs",
+  scanning: "Scanning logs…",
+  removing: "Removing reviewed files…",
+  remove: "remove now",
+  file: "Log file",
+  modified: "Last modified",
+  size: "Size",
+  sizeUnits: ["B", "K", "M"],
+  expired: "This review expired. Scan again before removing files.",
+  unavailable: "Log scanning is unavailable. Check that the server is running the updated admin service.",
+  uncertain: "Removal could not be verified. Scan again to check the remaining files.",
+  unreadable: n => `${n} entries could not be inspected and will be left in place.`,
+  summary: ({count, days, files}) => `${count || "No"} log ${count===1?"file":"files"} older than ${days} ${days===1?"day":"days"}.` + (count > files.length ? ` Showing ${files.length}. Scan again after removal to review the rest.` : ""),
+  confirm: (n, size, name) => `Remove the ${n} listed ${n===1?"file":"files"} (${size}) from ${name}? This cannot be undone.`,
+  done: ({removed,skipped,failed},size) => `Removed ${removed} (${size}). Skipped ${skipped}. Failed ${failed}.`,
+};

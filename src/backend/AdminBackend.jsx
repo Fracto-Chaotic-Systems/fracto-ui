@@ -52,6 +52,13 @@ export class AdminBackend {
     );
   static mesh_sync_peers = () =>
     request_json(`${service_origin("admin")}/mesh-sync/peers`);
+  static log_retention = (action, server_url, id) =>
+    request_json(`${service_origin("admin")}/log-retention/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ server_url, id }),
+      signal: AbortSignal.timeout(45000),
+    });
   static mesh_sharing = (action, server_url, signal, settings) =>
     request_json(`${service_origin("admin")}/mesh-sharing/${action}`, {
       method: "POST",
