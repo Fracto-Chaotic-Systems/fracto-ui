@@ -1,6 +1,7 @@
 import { inference_status_text } from "../../text/AdminText.jsx";
 import AdminLogRetention from "./AdminLogRetention.jsx";
 import AdminServerTabs from "./AdminServerTabs.jsx";
+import AdminServerConfig from "./AdminServerConfig.jsx";
 import AdminMeshSharing from "./AdminMeshSharing.jsx";
 import AdminMeshLevels from "./AdminMeshLevels.jsx";
 import AdminServerClients from "./AdminServerClients.jsx";
@@ -761,6 +762,7 @@ export class AdminServers extends Component {
                   <AdminServerTabs
                     name={selected_name}
                     panels={{
+                      config: duplicateWarning || <AdminServerConfig key={selected_server} server_url={is_local_server ? null : selected_server} />,
                       general: (
                         <>
                           {self_entry ? (

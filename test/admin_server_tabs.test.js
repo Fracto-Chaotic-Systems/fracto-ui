@@ -45,7 +45,7 @@ test("server tabs open on general, support keyboard navigation and retain visite
     const buttons = Array.from(bar.props.children, (child) => child.props);
     assert.deepEqual(
       buttons.map((b) => b.children),
-      ["general", "meshes", "database", "instruments", "clients"],
+      ["general", "config", "meshes", "database", "instruments", "clients"],
     );
     assert.equal(content.filter((child) => !child.props.hidden).length, 1);
     for (const [i, b] of buttons.entries()) {
@@ -57,26 +57,26 @@ test("server tabs open on general, support keyboard navigation and retain visite
   };
   let view = render();
   assert.equal(view.content[0].props.children, "general content");
-  assert.equal(React.Children.count(view.content[1].props.children), 0);
-  view.buttons[1].onClick();
+  assert.equal(React.Children.count(view.content[2].props.children), 0);
+  view.buttons[2].onClick();
   view = render();
-  assert.equal(view.content[1].props.children, "meshes content");
+  assert.equal(view.content[2].props.children, "meshes content");
   let focus;
   const children = view.buttons.map((_, i) => ({
     focus: () => {
       focus = i;
     },
   }));
-  view.buttons[1].onKeyDown({
+  view.buttons[2].onKeyDown({
     key: "End",
     preventDefault() {},
     currentTarget: { parentElement: { children } },
   });
   view = render();
-  assert.equal(focus, 4);
-  assert.equal(view.buttons[4].tabIndex, 0);
-  assert.equal(view.content[1].props.hidden, true);
-  assert.equal(view.content[1].props.children, "meshes content");
+  assert.equal(focus, 5);
+  assert.equal(view.buttons[5].tabIndex, 0);
+  assert.equal(view.content[2].props.hidden, true);
+  assert.equal(view.content[2].props.children, "meshes content");
 });
 
 test("inference availability is separate from server readiness", () => {

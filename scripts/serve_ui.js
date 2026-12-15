@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import { register_configuration_inventory } from "@fracto/sdk/utils/ConfigurationRuntime.js";
 import path from "node:path";
 import process from "node:process";
 
@@ -13,6 +15,13 @@ const FRACTO_UI_PORT = Number(process.env.FRACTO_UI_PORT || 3006);
 
 const dist_directory = path.join(import.meta.dirname, "..", "dist");
 const index_file = path.join(dist_directory, "index.html");
+const configuration_file = path.join(dist_directory, "server-configuration-build.json");
+if (fs.existsSync(configuration_file)) {
+  const build = JSON.parse(fs.readFileSync(configuration_file, "utf8"));
+  if (build.protocol !== 1) throw Error("Unsupported built UI configuration inventory");
+  register_configuration_inventory(() => build.values);
+}
+
 const app = express();
 app.use("/api/component-runtime", create_component_runtime_proxy());
 app.use("/api/component-publications", create_component_publications_proxy());

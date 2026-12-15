@@ -218,3 +218,9 @@ Vite dependency pre-bundling starts from `index.html` explicitly. Development
 HTML previews remain available on demand; generated test report HTML is not
 scanned at startup. Prebuild bundles the two flight control/integration previews
 to catch removed imports before they break development dependency scanning.
+
+## Server configuration tab
+
+Servers has a **config** tab for active/saved/default environment values and per-service differences. Editing is available only for **This server**, with administrator access or explicit host pairing in anonymous labs. Drafts stay in memory, secrets are write-only, and validation precedes saving. Live changes require service acknowledgments; other settings show restart requirements and the host command. Remote selections allow only opt-in, authenticated, redacted inspection and offer an open-server link. Ports, mounts, membership and build values retain their deployment/domain workflows.
+
+The Vite plugin and static server expose redacted build-environment metadata to the private configuration adapter. Deploy root/SDK, admin, tiles and UI together. Root `deploy/SERVER_CONFIGURATION.md` documents access, persistence and HTTP contracts.

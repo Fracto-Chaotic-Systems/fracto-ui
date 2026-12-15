@@ -1,3 +1,4 @@
+import { server_configuration_plugin } from "./scripts/server_configuration_plugin.js";
 import { defineConfig } from "vite";
 import plugin from "@vitejs/plugin-react";
 import process from "node:process";
@@ -11,6 +12,7 @@ const FRACTO_UI_PORT = Number(
 export default defineConfig({
   plugins: [
     plugin(),
+    server_configuration_plugin(),
     knowledge_bundle_plugin(),
     environment_catalog_plugin(),
   ],
