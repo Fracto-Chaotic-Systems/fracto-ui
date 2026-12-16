@@ -317,9 +317,9 @@ export const APP_TILES_TEXT = {
   [MESH_OPERATION_TEXT.staged]:
     "Browser generation is disabled on this server.",
   [MESH_OPERATION_TEXT.forbidden]:
-    "An authorized generator account is required.",
+    "This browser does not have mesh worker access. Check the server lab settings, or sign in when authentication is enabled.",
   [MESH_OPERATION_TEXT.unsupported]:
-    "Use a secure browser with Web Workers and gzip support.",
+    "Use a browser with Web Workers, gzip support and request timeouts.",
   [MESH_OPERATION_TEXT.managerMode]:
     "Switch to operator or automation mode to generate meshes.",
   [MESH_OPERATION_TEXT.checking]: "Checking production status…",

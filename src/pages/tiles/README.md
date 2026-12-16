@@ -84,3 +84,9 @@ The button count excludes legacy holds. Use individual retry after legacy
 review makes a tile eligible. If another process repaired the tile, retry
 checks the ready file for reuse. Dismiss hides an open record. Select Dismissed
 and Reopen to restore it. Resolved records remain available for inspection.
+
+Browser mesh generation works on plain HTTP lab origins. `MeshBrowser.worker.js`
+uses the existing browser SHA-256 library and the SDK geometry/packing path, so
+it does not depend on secure-context Web Crypto. `MeshBrowserSupport.js` checks
+worker, gzip and timeout capabilities. Server authorization, assigned levels,
+leases and source validation still control all accepted work.

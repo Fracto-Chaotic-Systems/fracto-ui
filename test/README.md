@@ -572,3 +572,7 @@ input disconnection, hidden-tab suspension and simulation cleanup. Run with
 `admin_mesh_levels.test.js` checks server-owned local saves, read-only remote views, refresh/draft behavior and pending-operation edit barriers.
 
 `admin_mesh_onboarding.test.js` verifies the local invitation and join workflow, narrow approval payloads, one-use-code display and edit barriers while membership is pending.
+
+`tiles_upload_cors.test.js` also verifies HTTP lab worker UUID v4 generation, stable identity across work requests, independent document identities, and the native secure-context UUID path.
+
+The same tests execute the HTTP mesh worker with no Web Crypto in its global scope, compare source checksums and decompressed mesh bytes with the SDK native path, and check HTTP-capable worker feature detection.

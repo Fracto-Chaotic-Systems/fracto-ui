@@ -57,6 +57,12 @@ Calls the asset service (normally port 3003) to render an image, and the data se
 
 ### `TilesBackend.jsx`
 
+Mesh production and work requests share one UUID v4 per loaded document so the
+server can distinguish worker leases without a login in lab mode. HTTP LAN UIs
+use `crypto.getRandomValues` when the secure-context `crypto.randomUUID` API is
+unavailable. Reloaded or duplicated documents receive independent IDs; these IDs
+are worker labels, not credentials, and do not bypass server level/overlap checks.
+
 Calls the tile service (normally port 3004) for heat-map/canvas buffers, cache status, and tile coverage. The legacy `upload_points()` helper targets the build-time `VITE_FRACTO_PROD_URL` endpoint; it does not read `config/network.json`. It is a remote write and should only be used with the intended environment.
 
 ### `MinibrotBackend.jsx`

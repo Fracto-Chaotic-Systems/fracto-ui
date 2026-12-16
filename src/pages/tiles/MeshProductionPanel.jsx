@@ -2,7 +2,8 @@ import MeshTargetManager, { regionName, levels } from "./MeshTargetManager.jsx";
 import React, { Component } from "react";
 import PropTypes from "prop-types";
 import styled from "styled-components";
-import MeshWorker from "@fracto/sdk/terrain/BrowserMesh.worker.js?worker";
+import MeshWorker from "./MeshBrowser.worker.js?worker";
+import { mesh_browser_supported } from "./MeshBrowserSupport.js";
 import { TERRAIN_MESH_PROFILE } from "@fracto/sdk/terrain/Profile.js";
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
 import TilesBackend from "../../backend/TilesBackend.jsx";
@@ -325,12 +326,7 @@ export default class MeshProductionPanel extends Component {
     // Use a consistent relief across levels. The full navigator scope can
     // dwarf a single tile when automation is scanning the whole index.
     const previewScope = bounds ? (bounds.right - bounds.left) * 10 : 1;
-    const supported =
-      globalThis.isSecureContext &&
-      globalThis.Worker &&
-      globalThis.CompressionStream &&
-      globalThis.crypto?.subtle &&
-      globalThis.AbortSignal?.timeout;
+    const supported = mesh_browser_supported();
     const blocked = s.assignment_pending
       ? "divisionPending"
       : s.assigned_levels?.length === 0
