@@ -29,7 +29,7 @@ export default function AdminServerConfig({ server_url }) {
   const [status, setStatus] = useState(null), [error, setError] = useState(null);
   const [draft, setDraft] = useState({}), [filter, setFilter] = useState(""), [onlyIssues, setOnlyIssues] = useState(false);
   const [busy, setBusy] = useState(status === null), [applyLive, setApplyLive] = useState(true);
-  const [message, setMessage] = useState(""), [validation, setValidation] = useState(null), [code, setCode] = useState("");
+  const [message, setMessage] = useState(""), [validation, setValidation] = useState(null);
   const [requestId, setRequestId] = useState(null);
   const endpoint = service_origin("main") + "/server-config";
   const read = useCallback(async () => {
@@ -76,7 +76,11 @@ export default function AdminServerConfig({ server_url }) {
         setValidation(result);
         setMessage(result.valid ? T.valid : T.validationFailed);
       } else if (kind === "save") {
-        const id = requestId || crypto.randomUUID(); setRequestId(id);
+        const id = requestId || globalThis.crypto.randomUUID?.() || Array.from(
+          globalThis.crypto.getRandomValues(new Uint8Array(16)),
+          byte => byte.toString(16).padStart(2, "0"),
+        ).join("");
+        setRequestId(id);
         const result = await post("/save", { ...identity(), changes: Object.values(draft), request_id: id, apply_live: applyLive });
         setDraft({}); setRequestId(null); setValidation(null);
         setMessage(T.savedMessage + (result.failed?.length ? " " + result.failed.map(f => f.name + ": " + f.code).join("; ") : ""));
@@ -89,11 +93,6 @@ export default function AdminServerConfig({ server_url }) {
     } catch (e) { setError(e); setValidation(e.details?.issues ? { valid:false, issues:e.details.issues } : null); }
     finally { setBusy(false); }
   };
-  const pair = async () => {
-    setBusy(true); setError(null);
-    try { await post("/pair", { code }); setCode(""); await load(); }
-    catch (e) { setError(e); } finally { setBusy(false); }
-  };
   const display = (v, value, present) => v.sensitive ? (present ? T.hidden : T.missing) : value ?? T.missing;
   const remoteLink = server_url && <a href={server_url} target="_blank" rel="noopener noreferrer">{T.open}</a>;
   const editable = local && status?.local && !!status?.csrf;
@@ -101,15 +100,11 @@ export default function AdminServerConfig({ server_url }) {
     (!onlyIssues || v.pending || v.issues.length));
   return <Panel aria-label={T.title}>
     <h3>{T.title}</h3><p>{T.help}</p>
+    {local && status?.access_mode === "lab" && <p>{T.labAccess}</p>}
     {!local && <p>{T.remote} {remoteLink}</p>}
     {error && <p role="alert" className="config-error">{error.status === 409 ? T.conflict : error.code || T.unavailableMessage}</p>}
     {local && error?.code === "configuration_access_required" && <div className="config-warning">
-      <h4>{T.pairTitle}</h4><p>{T.pairHelp}</p>
-      {error.details?.pairing_available && <>
-        <pre>node scripts/server_config.js pair{location.port === "3106" ? " --dev" : ""}</pre>
-        <label>{T.pairCode}<input type="password" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} /></label>
-        <button disabled={busy || !code} onClick={pair}>{T.pair}</button>
-      </>}
+      <h4>{T.accessTitle}</h4><p>{T.accessHelp}</p>
     </div>}
     <div className="config-controls">
       <button onClick={load} disabled={busy}>{T.refresh}</button>

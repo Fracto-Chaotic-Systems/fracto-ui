@@ -15,7 +15,7 @@ function harness(status, request) {
   const state = [status], calls = [], effects = [], updates = [];
   let index = 0;
   const Config = vm.runInNewContext(transformSync(source, { loader: "jsx" }).code + ";AdminServerConfig", {
-    React, T, styled: { section: () => "section" }, location: { port: "3000" }, crypto: { randomUUID: () => "request-identifier-1234" },
+    React, T, styled: { section: () => "section" }, location: { port: "3000" }, crypto: { getRandomValues: bytes => bytes.fill(11) },
     useCallback: f => f, useEffect(effect) { effects.push(effect); },
     useState(initial) { const key=index++; if (state[key] === undefined) state[key]=initial; return [state[key], value => { updates.push(key); state[key]=typeof value === "function" ? value(state[key]) : value; }]; },
     service_origin: service => "http://local/" + service,
@@ -65,6 +65,7 @@ test("local config editing requires validation and sends server identity plus CS
   const call=h.calls.find(c=>c.url.endsWith("/save"));
   const body=JSON.parse(call.options.body);
   assert.equal(call.options.headers["X-Fracto-Config-CSRF"],"csrf-proof");
+  assert.match(body.request_id, /^[a-f0-9]{32}$/);
   assert.equal(body.server_id,"installation"); assert.equal(body.boot_id,"boot"); assert.equal(body.expected_revision,"revision");
   assert.deepEqual(body.changes,[{name:"FRACTO_SERVER_NAME",action:"set",value:"After"}]);
   tree=h.render("http://peer:3000");
@@ -126,4 +127,12 @@ test("initial config loading reports an asynchronous failure and releases the lo
   assert.equal(h.state[1], error);
   assert.equal(elements(tree, n => n.type === "button" && n.props.children === T.refresh)[0].props.disabled, false);
   close();
+});
+
+
+test("lab config explains automatic access and provides no pairing controls", () => {
+  const h = harness({ ...status(), access_mode: "lab" });
+  const tree = h.render(null);
+  assert.equal(elements(tree, n => n.type === "p" && n.props.children === T.labAccess).length, 1);
+  assert.equal(elements(tree, n => n.type === "button" && /pair/i.test(String(n.props.children))).length, 0);
 });
