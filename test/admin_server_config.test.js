@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { setImmediate } from "node:timers";
 import React from "react";
 import { transformSync } from "esbuild";
 import { configuration_change } from "../src/backend/ServerConfiguration.js";
@@ -10,16 +11,17 @@ import { server_configuration_plugin } from "../scripts/server_configuration_plu
 const read = name => fs.readFileSync(new URL("../src/" + name, import.meta.url), "utf8");
 const T = vm.runInNewContext(read("text/AdminText.jsx").replace(/^export /gm, "") + "; SERVER_CONFIG_TEXT");
 const source = read("pages/admin/AdminServerConfig.jsx").replace(/^import .*;\r?\n/gm, "").replace("export default function", "function");
-function harness(status) {
-  const state = [status], calls = [];
+function harness(status, request) {
+  const state = [status], calls = [], effects = [], updates = [];
   let index = 0;
   const Config = vm.runInNewContext(transformSync(source, { loader: "jsx" }).code + ";AdminServerConfig", {
     React, T, styled: { section: () => "section" }, location: { port: "3000" }, crypto: { randomUUID: () => "request-identifier-1234" },
-    useCallback: f => f, useEffect() {},
-    useState(initial) { const key=index++; if (state[key] === undefined) state[key]=initial; return [state[key], value => { state[key]=typeof value === "function" ? value(state[key]) : value; }]; },
+    useCallback: f => f, useEffect(effect) { effects.push(effect); },
+    useState(initial) { const key=index++; if (state[key] === undefined) state[key]=initial; return [state[key], value => { updates.push(key); state[key]=typeof value === "function" ? value(state[key]) : value; }]; },
     service_origin: service => "http://local/" + service,
     request_json: async (url, options) => {
       calls.push({ url, options });
+      if (request) return request(url, options);
       if (url.endsWith("/validate")) return { valid: true, issues: [] };
       if (url.endsWith("/save")) return { failed: [] };
       return status;
@@ -27,7 +29,7 @@ function harness(status) {
     configuration_change, AbortSignal,
   });
   const render = server_url => { index=0; return Config({ server_url }); };
-  return { render, calls, state };
+  return { render, calls, state, effects, updates };
 }
 function elements(tree, predicate) {
   const result=[];
@@ -88,4 +90,40 @@ test("build inventory records resolved values with unknown and credential values
   assert.equal(data.values.VITE_PRIVATE_TOKEN.value,null);
   assert.equal(data.values.VITE_UNKNOWN.value,null);
   assert.ok(!artifact.source.includes("private-build-secret"));
+});
+
+test("initial config loading updates state only after completion and ignores obsolete effect responses", async () => {
+  const pending = [];
+  const h = harness(null, () => new Promise((resolve, reject) => pending.push({ resolve, reject })));
+  let tree = h.render(null);
+  assert.equal(elements(tree, n => n.type === "button" && n.props.children === T.refresh)[0].props.disabled, true);
+  const close = h.effects[0]();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.updates, [], "Effect setup must not synchronously update state");
+  close();
+  pending[0].resolve(status());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.updates, [], "Closed editors ignore late responses");
+
+  const closeCurrent = h.effects[0]();
+  assert.deepEqual(h.updates, []);
+  pending[1].resolve(status());
+  await new Promise(resolve => setImmediate(resolve));
+  tree = h.render(null);
+  assert.equal(h.state[0].server_id, "installation");
+  assert.equal(elements(tree, n => n.type === "button" && n.props.children === T.refresh)[0].props.disabled, false);
+  closeCurrent();
+});
+
+test("initial config loading reports an asynchronous failure and releases the loading state", async () => {
+  const error = Object.assign(Error("Access required"), { code: "configuration_access_required" });
+  const h = harness(null, async () => { throw error; });
+  h.render(null);
+  const close = h.effects[0]();
+  assert.deepEqual(h.updates, []);
+  await new Promise(resolve => setImmediate(resolve));
+  const tree = h.render(null);
+  assert.equal(h.state[1], error);
+  assert.equal(elements(tree, n => n.type === "button" && n.props.children === T.refresh)[0].props.disabled, false);
+  close();
 });

@@ -28,20 +28,32 @@ export default function AdminServerConfig({ server_url }) {
   const local = !server_url;
   const [status, setStatus] = useState(null), [error, setError] = useState(null);
   const [draft, setDraft] = useState({}), [filter, setFilter] = useState(""), [onlyIssues, setOnlyIssues] = useState(false);
-  const [busy, setBusy] = useState(false), [applyLive, setApplyLive] = useState(true);
+  const [busy, setBusy] = useState(status === null), [applyLive, setApplyLive] = useState(true);
   const [message, setMessage] = useState(""), [validation, setValidation] = useState(null), [code, setCode] = useState("");
   const [requestId, setRequestId] = useState(null);
   const endpoint = service_origin("main") + "/server-config";
+  const read = useCallback(async () => {
+    const data = local ? await request_json(endpoint + "/status", { signal: AbortSignal.timeout(6000) })
+      : await request_json(service_origin("admin") + "/server-config/remote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ server_url }), signal: AbortSignal.timeout(15000) });
+    if (data.protocol !== 1 || !Array.isArray(data.variables)) throw Error("invalid_configuration_contract");
+    return data;
+  }, [endpoint, local, server_url]);
   const load = useCallback(async () => {
     setBusy(true); setError(null);
-    try {
-      const data = local ? await request_json(endpoint + "/status", { signal: AbortSignal.timeout(6000) })
-        : await request_json(service_origin("admin") + "/server-config/remote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ server_url }), signal: AbortSignal.timeout(15000) });
-      if (data.protocol !== 1 || !Array.isArray(data.variables)) throw Error("invalid_configuration_contract");
-      setStatus(data);
-    } catch (e) { setError(e); } finally { setBusy(false); }
-  }, [endpoint, local, server_url]);
-  useEffect(() => { setStatus(null); setDraft({}); setMessage(""); void load(); }, [load]);
+    try { setStatus(await read()); }
+    catch (e) { setError(e); } finally { setBusy(false); }
+  }, [read]);
+  useEffect(() => {
+    // AdminServers keys this editor by the selection, resetting drafts on remount.
+    // Only request completion updates state; cleanup ignores obsolete responses.
+    let active = true;
+    void read().then(data => {
+      if (active) { setStatus(data); setError(null); setBusy(false); }
+    }).catch(e => {
+      if (active) { setError(e); setBusy(false); }
+    });
+    return () => { active = false; };
+  }, [read]);
   const identity = () => ({ server_id: status.server_id, boot_id: status.boot_id, expected_revision: status.revision });
   const post = (route, body) => request_json(endpoint + route, {
     method: "POST", headers: { "Content-Type": "application/json", "X-Fracto-Config-CSRF": status?.csrf || "" },
