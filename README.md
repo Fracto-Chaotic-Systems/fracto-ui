@@ -224,3 +224,19 @@ to catch removed imports before they break development dependency scanning.
 Servers has a **config** tab for active/saved/default environment values and per-service differences. Editing is available only for **This server**, with administrator access or explicit host pairing in anonymous labs. Drafts stay in memory, secrets are write-only, and validation precedes saving. Live changes require service acknowledgments; other settings show restart requirements and the host command. Remote selections allow only opt-in, authenticated, redacted inspection and offer an open-server link. Ports, mounts, membership and build values retain their deployment/domain workflows.
 
 The Vite plugin and static server expose redacted build-environment metadata to the private configuration adapter. Deploy root/SDK, admin, tiles and UI together. Root `deploy/SERVER_CONFIGURATION.md` documents access, persistence and HTTP contracts.
+
+## Test prerequisites
+
+Install this repository's development dependencies on the OS running the tests:
+
+```powershell
+npm ci --include=dev
+node scripts/check_test_dependencies.js
+```
+
+The JSX tests require the explicitly declared esbuild compiler, React, and the
+matching SDK checkout. A production-only dependency install cannot run them.
+The root `npm run check` invokes this repository's declared dependency preflight
+before starting tests; missing packages and incompatible native compilers are
+reported with a concrete reinstall command. Node modules built for Docker/Linux
+must be reinstalled for a native Windows test run.
