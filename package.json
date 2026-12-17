@@ -39,6 +39,7 @@
     "test:catalog": "node --test test/feature_catalog.test.js test/knowledge_documents.test.js",
     "test:flight-previews": "node --test test/flight_preview_entries.test.js",
     "inventory:probe-fbx": "node scripts/probe_inventory_fbx.js",
+    "test:mesh-flight": "node --test test/mesh_flight_harness.test.js",
     "test:telemetry": "node --test test/telemetry_model.test.js test/telemetry_live.test.js test/admin_server_tabs.test.js test/telemetry_render.test.js test/telemetry_plugin.test.js"
   },
   "dependencies": {
