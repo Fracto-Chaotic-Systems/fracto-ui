@@ -90,3 +90,10 @@ uses the existing browser SHA-256 library and the SDK geometry/packing path, so
 it does not depend on secure-context Web Crypto. `MeshBrowserSupport.js` checks
 worker, gzip and timeout capabilities. Server authorization, assigned levels,
 leases and source validation still control all accepted work.
+
+Mesh generators wait for fair server admission instead of racing for browser
+slots. The panel shows queued browsers separately from working leases. A queued
+HTTP response reconnects promptly with the same worker ID; pause/stop aborts an
+outstanding claim immediately. Existing tile builds still drain on pause. Per-tab
+rates remain that browser's contribution, including time sharing server capacity;
+adding clients does not promise unlimited aggregate CPU or disk throughput.

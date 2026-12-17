@@ -30,7 +30,7 @@ export default class MeshGenerator {
     const r = this.run;
     if (!r) return;
     r.draining = true;
-    if (r.timer) this.stop("paused");
+    if (r.timer || r.claiming) this.stop("paused");
     else this.emit("draining");
   }
   stop(stage = "stopped") {
@@ -101,12 +101,19 @@ export default class MeshGenerator {
     let wait = 2500;
     this.emit("claiming");
     try {
-      const task = await this.call(r, r.automate ? "automate" : "claim");
+      r.claiming = true;
+      let task;
+      try {
+        task = await this.call(r, r.automate ? "automate" : "claim");
+      } finally {
+        r.claiming = false;
+      }
       if (this.run !== r) {
         if (task.token) this.release(task.token);
         return;
       }
       if (!task.token) {
+        if (task.queued === true) wait = 100;
         this.emit("waiting");
         return;
       }

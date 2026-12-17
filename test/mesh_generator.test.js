@@ -79,7 +79,11 @@ test("explicit participation, drain after tile, resume and stop", async () => {
 test("average counts confirmed uploads across pauses and resets on a fresh start", async () => {
   let bytes = 2048;
   const { g, states, send } = setup({
-    "attempt/result": () => ({ sha256: "receipt", bytes, source_sha256: "source" }),
+    "attempt/result": () => ({
+      sha256: "receipt",
+      bytes,
+      source_sha256: "source",
+    }),
   });
   for (bytes of [2048, 4096]) {
     g.start();
@@ -170,4 +174,24 @@ test("automation explicitly enables discovery and does not leak into operator cl
     calls.map((c) => c.path),
     ["automate", "claim"],
   );
+});
+
+test("pausing a queued claim cancels promptly without waiting for a tile", async () => {
+  let cancel;
+  const { g, states } = setup({
+    claim: () =>
+      new Promise((resolve, reject) => {
+        cancel = reject;
+      }),
+  });
+  g.start();
+  await tick();
+  const controller = g.run.controller;
+  g.pause();
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(states.at(-1).stage, "paused");
+  assert.equal(g.run, null);
+  cancel(Object.assign(Error("cancelled"), { name: "AbortError" }));
+  await tick();
+  assert.equal(states.at(-1).stage, "paused");
 });

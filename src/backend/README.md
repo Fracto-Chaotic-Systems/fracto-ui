@@ -158,3 +158,7 @@ peer tokens or instrument bytes. `request_json` preserves structured error codes
 and HTTP status while retaining existing string-error messages.
 
 `AdminBackend.mesh_levels` uses local status/save contracts without a target URL. `BackendUtils` preserves structured server conflict details for controlled ownership feedback.
+
+`TilesBackend.mesh_work` requests bounded long-poll waits for claim/automate.
+Other work endpoints retain their existing URLs and payloads. Queued responses
+reuse the same document UUID so subsequent waits retain priority on the server.

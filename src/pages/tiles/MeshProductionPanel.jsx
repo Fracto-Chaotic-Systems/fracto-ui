@@ -435,6 +435,7 @@ export default class MeshProductionPanel extends Component {
             </span>
           )}
           {metric("readyCount", s.ready)}
+          {s.workers?.waiting > 0 && metric("queuedClients", s.workers.waiting)}
           {s.invalid > 0 && metric("invalidCount", s.invalid)}
         </header>
         {this.state.openSection === "info" &&

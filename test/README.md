@@ -576,3 +576,5 @@ input disconnection, hidden-tab suspension and simulation cleanup. Run with
 `tiles_upload_cors.test.js` also verifies HTTP lab worker UUID v4 generation, stable identity across work requests, independent document identities, and the native secure-context UUID path.
 
 The same tests execute the HTTP mesh worker with no Web Crypto in its global scope, compare source checksums and decompressed mesh bytes with the SDK native path, and check HTTP-capable worker feature detection.
+
+Mesh transport tests verify bounded claim waits preserve document identity, and generator tests verify pausing a queued claim aborts promptly without starting a tile.
