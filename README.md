@@ -1,5 +1,7 @@
 # fracto-ui
 
+Server Awareness includes a lazy React Flow telemetry tab for This server: rectangular entities/logical volumes/data structures, dashed API/payload routes and correlated event/error/action drill-down. Hidden tabs and paused views release live subscriptions. See root docs/telemetry-visualization-validation.md for bounds and acceptance evidence.
+
 This service initializes opt-in Node telemetry at its HTTP entry point and uses
 explicit SDK transport wrappers for outbound calls. Root supplies private scoped
 credentials; request/child activity records preserve originating trace context.

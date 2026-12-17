@@ -1,7 +1,10 @@
 # UI data preparation
 
-`telemetry_plugin.js` instruments the Vite server process and disposes the runtime
-on server close. `serve_ui.js` initializes the same SDK middleware for production.
+`telemetry_plugin.js` instruments the Vite server process. It starts each emitter
+when that HTTP server begins listening and awaits durable shutdown after HTTP
+drains. Vite prepares the next generation before closing the old one, so starting
+in `configureServer` would reuse an emitter that the old generation then closes.
+`serve_ui.js` initializes the same SDK middleware for production.
 Only server processes/proxies emit; browser visualization remains separate.
 
 `component_publications_proxy.js` forwards `/api/component-publications` (publish a

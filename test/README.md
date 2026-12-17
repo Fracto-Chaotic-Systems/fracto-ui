@@ -1,5 +1,7 @@
 # UI tests
 
+`npm run test:telemetry` covers summary replay/freshness, correlated event order, bounded logical topology, credentialed service-prefix transport, chunked live bootstrap/access denial, deferred React batches, server-tab navigation and Vite emitter generation/shutdown handoff. Browser review exercises React Flow selection and real retained error/action lookup.
+
 `games_play_grass_variant.test.js` checks the pinned Ladybug zoomies binding,
 all 20 insect speed/clip-clock changes, source-revision rejection, base immutability
 and grass animation isolation, including the selected heading-varied algorithm.

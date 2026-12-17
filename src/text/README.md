@@ -149,3 +149,5 @@ label and help describing persistence, 0–10 limits, pause, Save and undo/redo.
 `MESH_LEVEL_TEXT` describes local server level editing, paused/active ownership, peer reachability and coordination failures; paired-assignment controls are retired.
 
 `MESH_ONBOARDING_TEXT` contains invitation, reachable-address, identity verification, join approval/cancellation and durable membership recovery labels.
+
+TelemetryText.js contains the shared recording/retention and observation-loss copy for telemetry overview, trace inspection and transport status. It is plain JavaScript so transport tests do not require a JSX loader.

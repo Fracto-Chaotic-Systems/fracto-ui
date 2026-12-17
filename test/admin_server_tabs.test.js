@@ -36,16 +36,29 @@ test("server tabs open on general, support keyboard navigation and retain visite
       },
     },
   );
+  let telemetryActive;
   const panels = Object.fromEntries(
     Object.keys(labels).map((key) => [key, key + " content"]),
   );
+  panels.telemetry = ({ active }) => {
+    telemetryActive = active;
+    return "telemetry content";
+  };
   const render = () => {
     index = 0;
     const [bar, content] = Tabs({ name: "lab", panels }).props.children;
     const buttons = Array.from(bar.props.children, (child) => child.props);
     assert.deepEqual(
       buttons.map((b) => b.children),
-      ["general", "config", "meshes", "database", "instruments", "clients"],
+      [
+        "general",
+        "config",
+        "meshes",
+        "database",
+        "instruments",
+        "clients",
+        "telemetry",
+      ],
     );
     assert.equal(content.filter((child) => !child.props.hidden).length, 1);
     for (const [i, b] of buttons.entries()) {
@@ -73,18 +86,25 @@ test("server tabs open on general, support keyboard navigation and retain visite
     currentTarget: { parentElement: { children } },
   });
   view = render();
-  assert.equal(focus, 5);
-  assert.equal(view.buttons[5].tabIndex, 0);
+  assert.equal(focus, 6);
+  assert.equal(view.buttons[6].tabIndex, 0);
   assert.equal(view.content[2].props.hidden, true);
   assert.equal(view.content[2].props.children, "meshes content");
 });
 
 test("inference availability is separate from server readiness", () => {
   const label = runInNewContext(
-    read("text/AdminText.jsx").replace(/^export /gm, "") + ";inference_status_text",
+    read("text/AdminText.jsx").replace(/^export /gm, "") +
+      ";inference_status_text",
   );
   assert.equal(label(), "AI inference: not reported");
-  assert.equal(label({policy:"optional",state:"model_missing"}), "AI inference: model missing (optional)");
-  assert.equal(label({policy:"disabled"}), "AI inference: disabled");
-  assert.equal(label({policy:"required",state:"ready"}), "AI inference: ready (required)");
+  assert.equal(
+    label({ policy: "optional", state: "model_missing" }),
+    "AI inference: model missing (optional)",
+  );
+  assert.equal(label({ policy: "disabled" }), "AI inference: disabled");
+  assert.equal(
+    label({ policy: "required", state: "ready" }),
+    "AI inference: ready (required)",
+  );
 });

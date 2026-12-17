@@ -1,5 +1,7 @@
 # Admin pages
 
+The telemetry tab on This server lazily loads React Flow. It draws service/worker, logical-volume and data-structure rectangles with dashed API/local-payload flows; no remote internals or disk occupancy are inferred. Memory-only history is the default, with the active recording mode disclosed in overview and trace details; restart/eviction loses memory history. Optional durable recording retains restart recovery. Entity/edge selection reads bounded retained pages, errors open paginated causal traces and originating actions. Expanded graph and entity-list views support inspection. AdminServerTabs passes active state so inactive telemetry panels close sockets/abort requests. Visibility, pause, replay and retention states stay explicit.
+
 Mesh previews show how many legacy meshes were validated/recovered with original
 files retained, as well as unusable files excluded from sharing. Recovery happens
 on the owning tiles service during preview; the UI never rewrites mesh data.
@@ -7,7 +9,7 @@ Progress distinguishes the metadata scan from source/receipt validation, with
 the actual phase count/total and trusted/full-check counters. Older peers without
 structured progress retain their existing text fallback.
 
-Server Awareness keeps the editable title above five tabs. General contains
+Server Awareness keeps the editable title above its server tabs. General contains
 the role, address, health, version, uptime and confirmed removal of broken entries.
 Meshes contains assignments, sharing and synchronization. Database contains
 table transfers or synchronization. Instruments contains exports. Clients
@@ -232,6 +234,7 @@ parsing and the original reference typography. Reference and overview use its
 default renderers. Servers retain custom title/timestamp renderers; social retains
 its custom document wrapper, link interactions and trusted raw-HTML media markup.
 Feature panels own scrolling and layout rather than duplicating Markdown styling.
+
 - `AdminChat.jsx` embeds assistant-ui with text/file chat through the administrator bridge, bounded recent history, incremental Markdown responses, errors and cancellation. Conversations are not persisted. `chat_attachments.js` reads up to four UTF-8 TXT, Markdown, JSON or CSV attachments locally, with a 4096-byte per-file limit, strict UTF-8/binary checks and JSON validation. Names and extracted text are included once in user-message context; raw files are never uploaded or saved. `chat_messages.js` fits recent messages into the existing 8192-byte/count limits without truncating the latest input or file text. The composer blocks oversized combined drafts while preserving them for editing. PDFs, images and richer document extraction remain unsupported.
 
 ## Automatic mesh sharing
@@ -268,3 +271,10 @@ confirmed delete action instead of remote management controls.
 Peer level summaries display legacy unrestricted assignments as all levels and unverified state as unknown. A missing peer-policy route is reported as an upgrade requirement after an authenticated read-only legacy probe.
 
 `AdminMeshOnboarding.jsx` appears only on the local server mesh panel. It owns invitation/join/approval requests and polling independently, displays the stable identity for comparison, and shows held/recovery states. New machines remain unassigned. One-use codes are shown once; peer credentials never enter UI state. Level editing is disabled during membership coordination.
+
+Telemetry profiling is demand-gated: three admitted viewers per server, fixed
+60-second memory history, and no capture while all views are closed. Hidden,
+inactive and paused UI views close immediately; overview/trace handoff keeps one
+viewer identity. Private short leases and worker shared flags stop stale capture;
+late records from older windows cannot appear as current activity. Readiness and
+incomplete trace boundaries remain explicit. See root ADR-0019/runtime docs.

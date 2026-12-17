@@ -673,6 +673,7 @@ export const SERVER_TAB_TEXT = {
   database: "database",
   instruments: "instruments",
   clients: "clients",
+  telemetry: "telemetry",
 };
 
 export const MESH_LEVEL_TEXT = {

@@ -34,8 +34,13 @@ const Bar = styled.div`
 
 export default function AdminServerTabs({ name, panels }) {
   const id = useId();
-  const [active, setActive] = useState("general");
-  const [visited, setVisited] = useState({ general: true });
+  const initial =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("telemetryTrace")
+      ? "telemetry"
+      : "general";
+  const [active, setActive] = useState(initial);
+  const [visited, setVisited] = useState({ [initial]: true });
   const tabs = Object.keys(SERVER_TAB_TEXT);
   const select = (key) => {
     setActive(key);
@@ -82,7 +87,10 @@ export default function AdminServerTabs({ name, panels }) {
           id={id + "-panel-" + key}
           hidden={active !== key}
         >
-          {visited[key] && panels[key]}
+          {visited[key] &&
+            (typeof panels[key] === "function"
+              ? panels[key]({ active: active === key })
+              : panels[key])}
         </div>
       ))}
     </>

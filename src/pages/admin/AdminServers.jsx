@@ -16,7 +16,7 @@ import AdminServerTitle from "./AdminServerTitle.jsx";
 import { server_title, update_server_title } from "./AdminServerTitles.js";
 import { render_server_template } from "./AdminServersTemplate.js";
 export { render_server_template } from "./AdminServersTemplate.js";
-import { Component } from "react";
+import { Component, lazy, Suspense } from "react";
 import MarkdownDocument from "../../utils/ui/MarkdownDocument.jsx";
 import styled from "styled-components";
 
@@ -86,6 +86,7 @@ import {
   normalize_server_urls,
 } from "./AdminServersUtils.js";
 import server_template from "./AdminServers.md?raw";
+const AdminTelemetry = lazy(() => import("./AdminTelemetry.jsx"));
 
 const REFRESH_INTERVAL_MS = 5000;
 const THIS_SERVER_KEY = "this-server";
@@ -762,6 +763,7 @@ export class AdminServers extends Component {
                   <AdminServerTabs
                     name={selected_name}
                     panels={{
+                      telemetry: ({ active }) => <Suspense fallback={<p>Loading telemetry…</p>}><AdminTelemetry active={active} local={is_local_server} /></Suspense>,
                       config: duplicateWarning || <AdminServerConfig key={selected_server} server_url={is_local_server ? null : selected_server} />,
                       general: (
                         <>

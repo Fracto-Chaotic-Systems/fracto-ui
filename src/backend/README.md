@@ -1,5 +1,7 @@
 # UI backend clients
 
+TelemetryBackend.js is a read-only credentialed HTTP/WebSocket client for the discovered local main origin, retaining same-origin production proxy prefixes. It never receives ingestion tokens or contacts arbitrary peer origins.
+
 `RemoteServerHealth.js` probes `/api/main/healthz` first on public/proxied server
 addresses. `/healthz` there can be UI HTML with no CORS permission, not a main
 health endpoint. Direct UI ports 3006/3106 map to main ports 3001/3101, which use
@@ -162,3 +164,16 @@ and HTTP status while retaining existing string-error messages.
 `TilesBackend.mesh_work` requests bounded long-poll waits for claim/automate.
 Other work endpoints retain their existing URLs and payloads. Queued responses
 reuse the same document UUID so subsequent waits retain priority on the server.
+
+Telemetry profiling is demand-gated: three admitted viewers per server, fixed
+60-second memory history, and no capture while all views are closed. Hidden,
+inactive and paused UI views close immediately; overview/trace handoff keeps one
+viewer identity. Private short leases and worker shared flags stop stale capture;
+late records from older windows cannot appear as current activity. Readiness and
+incomplete trace boundaries remain explicit. See root ADR-0019/runtime docs.
+
+Unconnected status probes omit the viewer header, allowing disabled/access errors
+to remain readable through the ordinary CORS policy. Pending upgrades time out;
+failed-close notifications are delivered once, and canceled reads use AbortError
+rather than masquerading as a viewer-limit response. Reconnect handling is
+idempotent, so duplicate close notifications cannot multiply probes or retries.
