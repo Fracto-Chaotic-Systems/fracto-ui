@@ -2337,6 +2337,50 @@
       ]
     },
     {
+      "id": "games-test",
+      "area": "games",
+      "section": "games_test",
+      "component": "src/pages/games/GamesTest.jsx",
+      "label": {
+        "key": "games/test",
+        "text": "test",
+        "source": "src/text/GamesText.jsx"
+      },
+      "title": {
+        "key": "games/test_title",
+        "text": "feature tests",
+        "source": "src/text/GamesText.jsx"
+      },
+      "settings": [],
+      "availability": "placeholder",
+      "purpose": "Development page for game features that are not ready for the play page. Its first feature is GPU-rendered flight over cached terrain meshes (root docs/mesh-flight-plan.md). Step 1 is in place: the play page's controller, dynamics, autopilot and dashboard drive a WebGL view of a reference grid on the complex plane, with a frame-rate counter.",
+      "inputs": [],
+      "access": "app-shell",
+      "environment": [],
+      "limitations": [
+        "No terrain meshes are drawn yet: the view shows only a reference grid on tile boundaries. Requires WebGL. The game play page is unchanged."
+      ],
+      "related_features": [],
+      "sources": [
+        {
+          "repository": "ui",
+          "path": "src/pages/Games.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesTest.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/meshflight/README.md"
+        },
+        {
+          "repository": "main",
+          "path": "docs/mesh-flight-plan.md"
+        }
+      ]
+    },
+    {
       "id": "games-play",
       "area": "games",
       "section": "games_play",

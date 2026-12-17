@@ -791,6 +791,19 @@ export const KEY_GAMES_PLAY_FULL_SCREEN_UNAVAILABLE = `${GAMES_FOLDER}/play_full
 export const KEY_GAMES_WORLDS = `${GAMES_FOLDER}/worlds`;
 export const KEY_GAMES_WORLDS_TITLE = `${GAMES_FOLDER}/worlds_title`;
 
+export const KEY_GAMES_TEST = `${GAMES_FOLDER}/test`;
+export const KEY_GAMES_TEST_TITLE = `${GAMES_FOLDER}/test_title`;
+export const MESH_FLIGHT_TEXT = {
+  view: `${GAMES_FOLDER}/mesh_flight_view`,
+  error: `${GAMES_FOLDER}/mesh_flight_error`,
+  retry: `${GAMES_FOLDER}/mesh_flight_retry`,
+  frame_rate: `${GAMES_FOLDER}/mesh_flight_frame_rate`,
+  frame_time: `${GAMES_FOLDER}/mesh_flight_frame_time`,
+  altitude: `${GAMES_FOLDER}/mesh_flight_altitude`,
+  grid_level: `${GAMES_FOLDER}/mesh_flight_grid_level`,
+  drawn: `${GAMES_FOLDER}/mesh_flight_drawn`,
+};
+
 export const KEY_GAMES_WORDNET = `${GAMES_FOLDER}/wordnet`;
 export const KEY_GAMES_WORDNET_TITLE = `${GAMES_FOLDER}/wordnet_title`;
 
@@ -2084,6 +2097,16 @@ export const APP_GAMES_TEXT = {
     "All contenders are listed with their assigned cardinalities. Use the filter to find a word or definition.",
   [KEY_GAMES_WORLDS]: "worlds",
   [KEY_GAMES_WORLDS_TITLE]: "all worlds",
+  [KEY_GAMES_TEST]: "test",
+  [KEY_GAMES_TEST_TITLE]: "feature tests",
+  [MESH_FLIGHT_TEXT.view]: "Mesh flight over the complex plane",
+  [MESH_FLIGHT_TEXT.error]: "Mesh flight view unavailable.",
+  [MESH_FLIGHT_TEXT.retry]: "Retry",
+  [MESH_FLIGHT_TEXT.frame_rate]: "frames/s",
+  [MESH_FLIGHT_TEXT.frame_time]: "frame ms (mean / worst / cpu)",
+  [MESH_FLIGHT_TEXT.altitude]: "altitude",
+  [MESH_FLIGHT_TEXT.grid_level]: "grid level",
+  [MESH_FLIGHT_TEXT.drawn]: "draw calls / triangles",
   [WORDNET_TEXT.loading]: "loading abstract nouns...",
   [WORDNET_TEXT.error]: "Unable to load abstract nouns.",
   [WORDNET_TEXT.retry]: "retry",

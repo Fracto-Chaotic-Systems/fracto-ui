@@ -1,5 +1,13 @@
 # Games panels
 
+## Feature tests page
+
+`GamesTest.jsx` is the Games sidebar item "test" (between worlds and play, title
+"feature tests", section `games_test`). It hosts game features under development
+so the play page stays unchanged until they are ready. Its first feature is GPU
+flight over cached terrain meshes; see [meshflight/README.md](meshflight/README.md)
+and the root repository's `docs/mesh-flight-plan.md`.
+
 ## First-person walk on the construction stage
 
 The **Walk** button is hidden on the components page for now (2026-11-27); it is
