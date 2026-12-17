@@ -1,5 +1,9 @@
 # UI data preparation
 
+`telemetry_plugin.js` instruments the Vite server process and disposes the runtime
+on server close. `serve_ui.js` initializes the same SDK middleware for production.
+Only server processes/proxies emit; browser visualization remains separate.
+
 `component_publications_proxy.js` forwards `/api/component-publications` (publish a
 saved component for play, read its publication log) to the asset service with a
 300-second timeout, because packaging takes about a minute.

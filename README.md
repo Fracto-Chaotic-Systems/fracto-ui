@@ -1,5 +1,11 @@
 # fracto-ui
 
+This service initializes opt-in Node telemetry at its HTTP entry point and uses
+explicit SDK transport wrappers for outbound calls. Root supplies private scoped
+credentials; request/child activity records preserve originating trace context.
+See the root checkout's `docs/server-telemetry.md` for enablement, retained error
+queries and coverage limits. Application response bodies are unchanged.
+
 Mesh synchronization uses protocol 3 pages through the admin service. The Servers
 panel shows indexed comparison progress, bounded conflict samples, and file/byte
 transfer counters. Unverified/legacy files are validated during copy, so preview

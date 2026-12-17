@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { start_service_telemetry } from "@fracto/sdk/utils/TelemetryRuntime.js";
+import { telemetry_middleware } from "@fracto/sdk/utils/TelemetryHttp.js";
 import { register_configuration_inventory } from "@fracto/sdk/utils/ConfigurationRuntime.js";
 import path from "node:path";
 import process from "node:process";
@@ -23,6 +25,8 @@ if (fs.existsSync(configuration_file)) {
 }
 
 const app = express();
+start_service_telemetry("fracto-ui");
+app.use(telemetry_middleware);
 app.use("/api/component-runtime", create_component_runtime_proxy());
 app.use("/api/component-publications", create_component_publications_proxy());
 app.use("/api/media-runtime", create_media_runtime_proxy());

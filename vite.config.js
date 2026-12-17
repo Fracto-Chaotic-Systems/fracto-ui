@@ -1,4 +1,5 @@
 import { server_configuration_plugin } from "./scripts/server_configuration_plugin.js";
+import { telemetry_plugin } from "./scripts/telemetry_plugin.js";
 import { defineConfig } from "vite";
 import plugin from "@vitejs/plugin-react";
 import process from "node:process";
@@ -11,6 +12,7 @@ const FRACTO_UI_PORT = Number(
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
+    telemetry_plugin(),
     plugin(),
     server_configuration_plugin(),
     knowledge_bundle_plugin(),
