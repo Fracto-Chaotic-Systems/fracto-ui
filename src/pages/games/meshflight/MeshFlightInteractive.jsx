@@ -23,7 +23,11 @@ import MeshFlightScene from "./MeshFlightScene.jsx";
  * controls, dynamics, autopilot and dashboard, with the GPU scene instead of
  * the ray-traced canvas. The autopilot starts off here.
  */
-export default function MeshFlightInteractive({ width_px, height_px }) {
+export default function MeshFlightInteractive({
+  width_px,
+  height_px,
+  terrain,
+}) {
   const [pilot] = useState(create_auto_pilot);
   const auto_pilot = useSyncExternalStore(
     pilot.subscribe,
@@ -54,6 +58,7 @@ export default function MeshFlightInteractive({ width_px, height_px }) {
     <>
       <MeshFlightScene
         flight_state={flight_state}
+        terrain={terrain}
         width_px={width_px}
         height_px={height_px}
         haze_percent={haze_percent}

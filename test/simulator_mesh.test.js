@@ -1,4 +1,8 @@
 import test from "node:test";
+import {
+  same_inventory_revision,
+  watch_mesh_revision,
+} from "@fracto/sdk/terrain/Revision.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -14,10 +18,7 @@ import {
   terrain_palette,
   terrain_palette_mapper,
 } from "@fracto/sdk/terrain/Palette.js";
-import {
-  resolve_lod_plan,
-  request_lod_plan,
-} from "@fracto/sdk/terrain/Lod.js";
+import { resolve_lod_plan, request_lod_plan } from "@fracto/sdk/terrain/Lod.js";
 import FractoCanvasBuffer from "@fracto/sdk/FractoCanvasBuffer.js";
 import { minimum_terrain_resolution } from "../src/pages/assets/SimulatorTerrainData.js";
 import { flight_readings } from "../src/pages/assets/SimulatorFlightMetrics.js";
@@ -335,7 +336,7 @@ test("runtime loader cancels obsolete navigation and retains one worker until un
   assert.equal(workers[0].terminated, true);
 });
 
-function controller_harness() {
+function controller_harness(TilesBackend = {}) {
   const requests = [],
     installs = [],
     views = [],
@@ -374,6 +375,9 @@ function controller_harness() {
     Component,
     THREE,
     SimulatorMeshLoader: Loader,
+    TilesBackend,
+    same_inventory_revision,
+    watch_mesh_revision,
     PropTypes: { number: { isRequired: true }, object: {} },
     TerrainLighting,
     normalize_terrain_lighting,
@@ -701,6 +705,38 @@ test("simulator requests a minimum and aspect, preserves the view on reload, and
   assert.equal(h.settings.at(-1).resolution, 1234);
   h.controller.componentWillUnmount();
   assert.equal(h.controller.loader.disposed, true);
+});
+
+test("a stationary v2 view never installs a superseded mesh selection", async () => {
+  const staged = {
+    ...plan,
+    inventory_epoch: "test",
+    inventory_revision: 1,
+    boundary_policy: "neighbor-halo-v1",
+  };
+  const summary = {
+    namespace: staged.namespace,
+    inventory_epoch: "test",
+    revision: 1,
+  };
+  const h = controller_harness({
+    mesh_inventory: async () => summary,
+    mesh_terrain: async () => ({ ...staged, tiles: [] }),
+  });
+  try {
+    const first = h.controller.load(0);
+    h.requests[0].resolve({ ...loaded, plan: staged });
+    await first;
+    assert.equal(h.installs.length, 1);
+    const second = h.controller.load(0);
+    summary.revision++;
+    h.requests[1].resolve({ ...loaded, plan: staged });
+    await second;
+    assert.equal(h.installs.length, 1);
+    assert.equal(h.controller.sequence, 1);
+  } finally {
+    h.controller.componentWillUnmount();
+  }
 });
 
 test("simulator ignores superseded geometry and progress, clears empty regions and reports request failures", async () => {

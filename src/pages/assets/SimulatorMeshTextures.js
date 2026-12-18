@@ -2,6 +2,7 @@ import {
   terrain_palette,
   terrain_palette_mapper,
 } from "@fracto/sdk/terrain/Palette.js";
+import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 import FractoCanvasBuffer from "@fracto/sdk/FractoCanvasBuffer.js";
 
 /** Stable base-view tones and a small color cache keep local refinement from recoloring distant tiles. */
@@ -16,6 +17,14 @@ export default class SimulatorMeshTextures {
     ]);
   }
   prepare(entries, plan) {
+    // GPU-only entries have no CPU samples to recolor. Their stored tones
+    // remain valid even when another tile in the selection failed to load.
+    if (plan.boundary_policy === "neighbor-halo-v1") {
+      const key = this.key_for(plan);
+      if (key !== this.key) this.cache.clear();
+      this.key = key;
+      return key;
+    }
     const base = plan.base_tiles || plan.tiles;
     const by_code = new Map(
       entries.map((entry) => [entry.tile.short_code, entry.mesh]),
@@ -46,6 +55,15 @@ export default class SimulatorMeshTextures {
       this.cache.set(key, pixels);
       return pixels;
     }
+    const pixels = mesh.tones
+      ? terrain_pixels_v2(mesh)
+      : this.legacy_pixels(mesh);
+    this.cache.set(key, pixels);
+    while (this.cache.size > 128)
+      this.cache.delete(this.cache.keys().next().value);
+    return pixels;
+  }
+  legacy_pixels(mesh) {
     const buffer = Array.from({ length: 256 }, (_, x) =>
       Array.from({ length: 256 }, (_, y) => {
         const index = y * 256 + x;
@@ -64,10 +82,6 @@ export default class SimulatorMeshTextures {
       null,
       this.mapper(mesh),
     );
-    const pixels = context.getImageData(0, 0, 256, 256).data;
-    this.cache.set(key, pixels);
-    while (this.cache.size > 128)
-      this.cache.delete(this.cache.keys().next().value);
-    return pixels;
+    return context.getImageData(0, 0, 256, 256).data;
   }
 }

@@ -73,14 +73,17 @@ function address(code, mirror) {
 const tile_key = ({ level, column, row }) => `${level}/${column}/${row}`;
 const offset = (side, index) => side * TERRAIN_VERTEX_EDGE + index;
 
-/** Equal-level physical neighbors only. Integer quadtree addresses avoid coordinate tolerances. */
-export function weld_equal_level_edges(placements) {
-  const patches = placements.map((placement) => ({
+export function terrain_edge_patches(placements) {
+  return placements.map((placement) => ({
     ...placement,
     ...address(placement.short_code, placement.mirror_y),
     heights: placement.boundary.heights.slice(),
     changed: false,
   }));
+}
+/** Legacy clamped tiles only. */
+export function weld_equal_level_edges(placements) {
+  const patches = terrain_edge_patches(placements);
   const lookup = new Map(patches.map((patch) => [tile_key(patch), patch]));
   const write = (patch, index, height) => {
     patch.heights[index] = height;

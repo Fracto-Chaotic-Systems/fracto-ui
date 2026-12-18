@@ -42,6 +42,13 @@ export const MESH_OPERATION_TEXT = Object.fromEntries(
     "production",
     "browser",
     "recovery",
+    "repairs",
+    "retryAt",
+    "centre_missing",
+    "pending_publication",
+    "sync_active",
+    "inventory_failed",
+    "repair_dispatch_failed",
     "staged",
     "forbidden",
     "unsupported",
@@ -168,6 +175,7 @@ export const MESH_MAP_TEXT = Object.fromEntries(
     "conflict",
     "changeError",
     "legacy_review",
+    "repair_held",
     "attempts_exhausted",
     "historical",
     "source_missing",
@@ -315,6 +323,15 @@ export const APP_TILES_TEXT = {
   [MESH_OPERATION_TEXT.production]: "Mesh production",
   [MESH_OPERATION_TEXT.browser]: "This browser",
   [MESH_OPERATION_TEXT.recovery]: "Legacy recovery",
+  [MESH_OPERATION_TEXT.repairs]: "Mesh repairs",
+  [MESH_OPERATION_TEXT.retryAt]: "Next attempt",
+  [MESH_OPERATION_TEXT.centre_missing]:
+    "Centre tile missing from the numerical index",
+  [MESH_OPERATION_TEXT.pending_publication]:
+    "Waiting for a pending publication",
+  [MESH_OPERATION_TEXT.sync_active]: "Waiting for mesh sync",
+  [MESH_OPERATION_TEXT.inventory_failed]: "Inventory write failed",
+  [MESH_OPERATION_TEXT.repair_dispatch_failed]: "Unable to start mesh repairs",
   [MESH_OPERATION_TEXT.staged]:
     "Browser generation is disabled on this server.",
   [MESH_OPERATION_TEXT.forbidden]:
@@ -457,6 +474,7 @@ export const APP_TILES_TEXT = {
     "The record or server state changed. Refresh and try again.",
   [MESH_MAP_TEXT.changeError]:
     "Could not update the registry. Refresh to check its status.",
+  [MESH_MAP_TEXT.repair_held]: "Repair pending",
   [MESH_MAP_TEXT.legacy_review]: "Legacy review",
   [MESH_MAP_TEXT.attempts_exhausted]: "Attempts exhausted",
   [MESH_MAP_TEXT.historical]:
@@ -466,7 +484,7 @@ export const APP_TILES_TEXT = {
   [MESH_MAP_TEXT.source_read]:
     "The server could not read the tile or verify its inventory entry.",
   [MESH_MAP_TEXT.source_changed]:
-    "The source changed after legacy assessment. Inspect the legacy mesh again.",
+    "The numerical source changed. Inspect the mesh again.",
   [MESH_MAP_TEXT.build_failed]:
     "The local worker could not build the mesh from the source tile.",
   [MESH_MAP_TEXT.publish_failed]:

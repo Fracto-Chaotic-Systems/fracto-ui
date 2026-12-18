@@ -57,6 +57,7 @@ export default function MeshFlightScene({
   width_px,
   height_px,
   haze_percent,
+  terrain,
 }) {
   const canvas_ref = useRef(null),
     runtime_ref = useRef(null);
@@ -74,6 +75,9 @@ export default function MeshFlightScene({
       runtime_ref.current = null;
     };
   }, [flight_state, attempt]);
+  useEffect(() => {
+    runtime_ref.current?.set_terrain?.(terrain);
+  }, [terrain, flight_state, attempt]);
   useEffect(() => {
     runtime_ref.current?.resize(width_px, height_px);
     runtime_ref.current?.set_haze(haze_percent);

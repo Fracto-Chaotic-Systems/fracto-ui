@@ -1,5 +1,6 @@
 import {
   TERRAIN_VERTEX_EDGE as EDGE,
+  terrain_edge_patches,
   weld_equal_level_edges,
 } from "./SimulatorTerrainEdges.js";
 
@@ -41,8 +42,10 @@ function set_corner(patch, x, y, height) {
 }
 
 /** Snap 2:1 fine borders to coarse vertices, collapsing odd edge vertices to remove T-junctions. */
-export function weld_terrain_edges(placements) {
-  const patches = weld_equal_level_edges(placements);
+export function weld_terrain_edges(placements, windowed = false) {
+  const patches = windowed
+    ? terrain_edge_patches(placements)
+    : weld_equal_level_edges(placements);
   const lookup = new Map(
     patches.map((patch) => [
       tile_key(patch.level, patch.column, patch.row),

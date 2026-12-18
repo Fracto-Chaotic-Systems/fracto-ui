@@ -92,7 +92,10 @@ export default class SimulatorMeshScene {
         this.group.add(mesh);
       }
     }
-    this.welding.apply(this.group.children);
+    this.welding.apply(
+      this.group.children,
+      plan.boundary_policy === "neighbor-halo-v1",
+    );
     const visible = new Set(items.map((item) => item.key));
     for (const tile of plan.base_tiles || [])
       visible.add(

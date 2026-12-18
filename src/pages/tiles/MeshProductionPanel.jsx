@@ -4,11 +4,17 @@ import PropTypes from "prop-types";
 import styled from "styled-components";
 import MeshWorker from "./MeshBrowser.worker.js?worker";
 import { mesh_browser_supported } from "./MeshBrowserSupport.js";
-import { TERRAIN_MESH_PROFILE } from "@fracto/sdk/terrain/Profile.js";
+import {
+  TERRAIN_MESH_PROFILE,
+  TERRAIN_MESH_PROFILE_V2,
+} from "@fracto/sdk/terrain/Profile.js";
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
 import TilesBackend from "../../backend/TilesBackend.jsx";
 import AppText from "../../AppText.jsx";
-import { MESH_OPERATION_TEXT as TEXT } from "../../text/TilesText.jsx";
+import {
+  MESH_OPERATION_TEXT as TEXT,
+  MESH_MAP_TEXT,
+} from "../../text/TilesText.jsx";
 import {
   PAGE_MODE_MANAGER,
   PAGE_MODE_AUTOMATION,
@@ -230,7 +236,10 @@ export default class MeshProductionPanel extends Component {
     request: TilesBackend.mesh_work,
     worker: () => new MeshWorker(),
     profile: (profile) =>
-      stable_json(profile) === stable_json(TERRAIN_MESH_PROFILE),
+      stable_json(profile) ===
+      stable_json(
+        profile?.version === 2 ? TERRAIN_MESH_PROFILE_V2 : TERRAIN_MESH_PROFILE,
+      ),
     notify: (client) => {
       if (!this.alive) return;
       this.setState({ client });
@@ -490,9 +499,11 @@ export default class MeshProductionPanel extends Component {
               label("noActive")
             )}
             <footer>
-              <strong>{label("recovery")}</strong>
+              <strong>{label(s.repairs ? "repairs" : "recovery")}</strong>
+              {s.repairs && metric("queuedCount", s.repairs.total)}
               {metric("staleCount", s.stale)}
-              {r &&
+              {!s.repairs &&
+                r &&
                 [
                   "recoverable",
                   "recovered",
@@ -502,6 +513,30 @@ export default class MeshProductionPanel extends Component {
                   "rolled_back",
                 ].map((k) => metric(k, r[k]))}
             </footer>
+            {s.repairs?.blocked && (
+              <p>
+                {label(
+                  s.repairs.blocked === "paused"
+                    ? "queuePaused"
+                    : s.repairs.blocked,
+                )}
+              </p>
+            )}
+            {s.repairs?.levels
+              .filter((row) => !row.assigned)
+              .map((row) => (
+                <p key={row.level}>
+                  {label("levelLabel")} {row.level} ·{" "}
+                  {AppText.get(MESH_MAP_TEXT.unassigned)} · {num(row.total)}
+                </p>
+              ))}
+            {s.repairs?.deferred.map((row) => (
+              <p key={row.code}>
+                <code>{row.code}</code> ·{" "}
+                {AppText.get(MESH_MAP_TEXT[row.reason] ?? TEXT[row.reason])} ·{" "}
+                {label("retryAt")} {new Date(row.retry_at).toLocaleString()}
+              </p>
+            ))}
           </article>
         )}
         {offline && <article role="alert">{label("unavailable")}</article>}

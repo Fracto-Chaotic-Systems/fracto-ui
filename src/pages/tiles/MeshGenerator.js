@@ -1,3 +1,7 @@
+import { WINDOW_WORK_VERSION } from "@fracto/sdk/terrain/WindowWork.js";
+import { stable_json } from "@fracto/sdk/terrain/Identity.js";
+import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
+
 // One opt-in loop per tab. Pausing finishes the current tile. Stopping
 // invalidates the run immediately, even during a claim or worker response.
 const emptyStats = () => ({ completed: 0, failed: 0, bytes: 0, elapsed: 0 });
@@ -57,7 +61,13 @@ export default class MeshGenerator {
     const controller = (r.controller = new AbortController());
     const timer = setTimeout(() => controller.abort(), 90000);
     try {
-      return await this.request(path, method, controller.signal, body);
+      return await this.request(
+        path,
+        method,
+        controller.signal,
+        body,
+        WINDOW_WORK_VERSION,
+      );
     } finally {
       clearTimeout(timer);
     }
@@ -72,6 +82,10 @@ export default class MeshGenerator {
         if (
           data.error ||
           data.source_sha256 !== task.source_sha256 ||
+          (task.work_version === WINDOW_WORK_VERSION &&
+            (data.work_version !== task.work_version ||
+              data.window_sha256 !== task.window_sha256 ||
+              !/^[a-f0-9]{64}$/.test(data.submitted_sha256))) ||
           !(data.compressed instanceof ArrayBuffer)
         )
           reject(Error("invalid result"));
@@ -118,7 +132,18 @@ export default class MeshGenerator {
         return;
       }
       r.token = task.token;
-      if (!this.profile(task.profile)) {
+      const windowed = task.profile?.version === 2;
+      if (
+        !this.profile(task.profile) ||
+        (windowed
+          ? task.work_version !== WINDOW_WORK_VERSION ||
+            stable_json(task.profile) !==
+              stable_json(TERRAIN_MESH_PROFILE_V2) ||
+            !task.window_sha256 ||
+            task.window_sha256 !== task.metadata?.window_sha256 ||
+            task.source_sha256 !== task.metadata?.source_sha256
+          : task.work_version !== undefined && task.work_version !== 1)
+      ) {
         this.stop("incompatible");
         return;
       }
@@ -141,9 +166,16 @@ export default class MeshGenerator {
       const tile = await this.call(r, token + "/source", "GET");
       if (this.run !== r) return;
       const start = this.now();
-      const frame = { tile, metadata: task.metadata };
+      const frame = {
+        tile: windowed ? tile.tiles[task.metadata.short_code] : tile,
+        metadata: task.metadata,
+      };
       this.emit("building", { frame });
-      const { compressed: bytes, geometry } = await this.build(r, task, tile);
+      const {
+        compressed: bytes,
+        geometry,
+        submitted_sha256,
+      } = await this.build(r, task, tile);
       if (this.run !== r) return;
       const built = this.now();
       this.emit("uploading", { frame: { ...frame, geometry } });
@@ -159,7 +191,14 @@ export default class MeshGenerator {
       if (this.run !== r) return;
       if (
         !receipt?.sha256 ||
-        receipt.bytes !== bytes.byteLength ||
+        (windowed
+          ? receipt.submitted_bytes !== bytes.byteLength ||
+            receipt.submitted_sha256 !== submitted_sha256 ||
+            receipt.window_sha256 !== task.window_sha256 ||
+            !Number.isSafeInteger(receipt.bytes) ||
+            receipt.bytes < 1 ||
+            !/^[a-f0-9]{64}$/.test(receipt.sha256)
+          : receipt.bytes !== bytes.byteLength) ||
         receipt.source_sha256 !== task.source_sha256
       )
         throw Error("receipt");
@@ -181,6 +220,10 @@ export default class MeshGenerator {
       wait = 150;
     } catch (e) {
       if (this.run !== r) return;
+      if (e.status === 409 && !r.token) {
+        this.stop("incompatible");
+        return;
+      }
       if (e.status === 401 || e.status === 403) {
         this.stop("forbidden");
         return;

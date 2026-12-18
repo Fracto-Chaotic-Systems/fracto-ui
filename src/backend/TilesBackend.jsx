@@ -76,12 +76,15 @@ export class TilesBackend {
       signal,
       headers: meshHeaders,
     });
-  static mesh_work = (path, method, signal, body) =>
+  static mesh_work = (path, method, signal, body, work_version) =>
     request_json(
       service_origin("tiles") +
         "/mesh-work/" +
         path +
-        (["claim", "automate"].includes(path) ? "?wait_ms=20000" : ""),
+        (["claim", "automate"].includes(path)
+          ? "?wait_ms=20000" +
+            (work_version ? `&work_version=${work_version}` : "")
+          : ""),
       {
         method,
         signal,

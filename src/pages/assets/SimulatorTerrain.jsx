@@ -12,6 +12,11 @@ import {
   TerrainLighting,
   normalize_terrain_lighting,
 } from "./SimulatorTerrainLighting.js";
+import {
+  watch_mesh_revision,
+  same_inventory_revision,
+} from "@fracto/sdk/terrain/Revision.js";
+import TilesBackend from "../../backend/TilesBackend.jsx";
 import SimulatorMeshLoader from "./SimulatorMeshLoader.js";
 import SimulatorMeshScene from "./SimulatorMeshScene.js";
 import SimulatorTerrainView from "./SimulatorTerrainView.jsx";
@@ -127,6 +132,7 @@ export default class SimulatorTerrain extends Component {
   }
 
   componentWillUnmount() {
+    this.stop_revision_watch?.();
     this.sequence++;
     clearTimeout(this.timer);
     if (this.controls_frame !== undefined)
@@ -343,6 +349,7 @@ export default class SimulatorTerrain extends Component {
   };
 
   schedule_load = () => {
+    this.stop_revision_watch?.();
     const sequence = ++this.sequence;
     clearTimeout(this.timer);
     this.loader.cancel();
@@ -361,17 +368,60 @@ export default class SimulatorTerrain extends Component {
     this.timer = setTimeout(() => this.load(sequence), 180);
   };
 
+  plan_params = () => ({
+    focal_point_x: this.props.focal_point.x,
+    focal_point_y: this.props.focal_point.y,
+    scope: this.props.scope,
+    aspect_ratio: this.props.aspect_ratio ?? 1,
+    minimum_resolution: this.state.resolution,
+  });
+
+  accept_plan = async (sequence, plan) => {
+    if (sequence !== this.sequence) return false;
+    if (plan.boundary_policy !== "neighbor-halo-v1") return true;
+    const summary = await TilesBackend.mesh_inventory({ cache: "no-store" });
+    if (sequence !== this.sequence) return false;
+    let observed = plan;
+    if (!same_inventory_revision(plan, summary)) {
+      // Unrelated publication elsewhere in the lab need not starve this view.
+      const latest = await TilesBackend.mesh_terrain(this.plan_params());
+      if (sequence !== this.sequence) return false;
+      if (
+        plan.namespace !== latest.namespace ||
+        plan.inventory_epoch !== latest.inventory_epoch ||
+        JSON.stringify(plan.base_tiles ?? plan.tiles) !==
+          JSON.stringify(latest.tiles) ||
+        JSON.stringify(plan.refinements) !== JSON.stringify(latest.refinements)
+      ) {
+        this.refresh_inventory();
+        return false;
+      }
+      observed = latest;
+    }
+    this.stop_revision_watch?.();
+    this.stop_revision_watch = watch_mesh_revision(
+      observed,
+      TilesBackend.mesh_inventory,
+      this.refresh_inventory,
+    );
+    return true;
+  };
+
+  refresh_inventory = () => {
+    this.stop_revision_watch?.();
+    this.loader.cancel();
+    this.lod?.reset();
+    this.setState({ detail_loading: false });
+    const sequence = ++this.sequence;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.load(sequence), 180);
+  };
+
   load = async (sequence) => {
-    const { focal_point, scope, aspect_ratio = 1 } = this.props;
+    const { aspect_ratio = 1 } = this.props;
     try {
       const data = await this.loader.load(
-        {
-          focal_point_x: focal_point.x,
-          focal_point_y: focal_point.y,
-          scope,
-          aspect_ratio,
-          minimum_resolution: this.state.resolution,
-        },
+        this.plan_params(),
         this.terrain.keys(),
         (progress) => {
           if (sequence === this.sequence) this.setState({ progress });
@@ -382,7 +432,11 @@ export default class SimulatorTerrain extends Component {
           escape_scale: ESCAPE_RELIEF_MULTIPLIER,
         },
       );
-      if (sequence !== this.sequence) return;
+      if (
+        !(await this.accept_plan(sequence, data.plan)) ||
+        sequence !== this.sequence
+      )
+        return;
       this.terrain.install(data, this.state.wireframe);
       const region_changed =
         !this.flight_region ||
@@ -437,7 +491,11 @@ export default class SimulatorTerrain extends Component {
           escape_scale: ESCAPE_RELIEF_MULTIPLIER,
         },
       );
-      if (sequence !== this.sequence) return null;
+      if (
+        !(await this.accept_plan(sequence, data.plan)) ||
+        sequence !== this.sequence
+      )
+        return null;
       this.terrain.install(data, this.state.wireframe);
       this.target_height = data.maximum_height / 50;
       this.draw();

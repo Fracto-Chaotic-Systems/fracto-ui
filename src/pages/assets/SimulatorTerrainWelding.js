@@ -26,8 +26,14 @@ export default class SimulatorTerrainWelding {
   boundaries = new WeakMap();
   sources = new WeakMap();
   overlays = new Map();
-  apply(meshes) {
+  apply(meshes, windowed = false) {
     const placements = [];
+    const uniformLevel =
+      windowed &&
+      meshes.every(
+        (m) =>
+          m.userData.short_code.length === meshes[0].userData.short_code.length,
+      );
     for (const mesh of meshes) {
       if (!this.sources.has(mesh))
         this.sources.set(mesh, {
@@ -39,6 +45,7 @@ export default class SimulatorTerrainWelding {
       delete mesh.userData.terrain_edges;
       if (source.sphere === undefined) delete mesh.boundingSphere;
       else mesh.boundingSphere = source.sphere;
+      if (uniformLevel) continue;
       const code = mesh.userData.short_code;
       if (!/^[0-3]{2,34}$/.test(code || "")) continue;
       if (!this.boundaries.has(mesh.geometry))
@@ -60,7 +67,7 @@ export default class SimulatorTerrainWelding {
         });
     }
     const used = new Set();
-    for (const patch of weld_terrain_edges(placements)) {
+    for (const patch of weld_terrain_edges(placements, windowed)) {
       if (!patch.changed) continue;
       const key = `${patch.mesh.geometry.uuid}/${patch.level}/${patch.column}/${patch.row}`;
       const edges = new Float32Array(WIDTH * 2);

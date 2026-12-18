@@ -1,3 +1,4 @@
+import { decode_render_mesh_v2, stored_digest } from "./WindowMeshReader.js";
 import { decode_terrain_gzip } from "@fracto/sdk/terrain/Decode.js";
 import { resolve_lod_plan } from "@fracto/sdk/terrain/Lod.js";
 import SimulatorMeshTextures from "./SimulatorMeshTextures.js";
@@ -17,7 +18,9 @@ self.onmessage = async ({ data }) => {
   const { id, plan, urls, geometry_keys, current_palette_key, texture_keys } =
     data;
   active_id = id;
-  const scale = data.escape_scale || 1;
+  // Rebuilding relief from centre samples would discard the window halo.
+  const windowed = plan.boundary_policy === "neighbor-halo-v1";
+  const scale = windowed ? 1 : data.escape_scale || 1;
   const key_of = (plan, tile) =>
     `${plan.namespace}/${tile.short_code}/${tile.sha256}${scale === 1 ? "" : `/escape-${scale}`}`;
   const request = (controller = new AbortController());
@@ -87,15 +90,22 @@ self.onmessage = async ({ data }) => {
             });
             if (!response.ok) throw new Error("Mesh unavailable");
             const compressed = await response.arrayBuffer();
-            const digest = await crypto.subtle.digest("SHA-256", compressed);
-            const sha256 = [...new Uint8Array(digest)]
-              .map((byte) => byte.toString(16).padStart(2, "0"))
-              .join("");
+            const sha256 = windowed
+              ? stored_digest(compressed)
+              : [
+                  ...new Uint8Array(
+                    await crypto.subtle.digest("SHA-256", compressed),
+                  ),
+                ]
+                  .map((byte) => byte.toString(16).padStart(2, "0"))
+                  .join("");
             if (sha256 !== tile.sha256) throw new Error("Mesh changed");
-            mesh = scale_escape_relief(
-              await decode_terrain_gzip(compressed),
-              scale,
-            );
+            mesh = windowed
+              ? await decode_render_mesh_v2(compressed)
+              : scale_escape_relief(
+                  await decode_terrain_gzip(compressed),
+                  scale,
+                );
             if (
               mesh.metadata.short_code !== tile.short_code ||
               mesh.metadata.namespace !== plan.namespace

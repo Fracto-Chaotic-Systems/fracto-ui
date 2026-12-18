@@ -61,6 +61,9 @@ export default class MeshTilePreview extends Component {
     children: PropTypes.node,
     frame: PropTypes.object,
     short_code: PropTypes.string,
+    namespace: PropTypes.string,
+    sha256: PropTypes.string,
+    boundary_policy: PropTypes.string,
     scope: PropTypes.number.isRequired,
   };
   source = React.createRef();
@@ -88,7 +91,13 @@ export default class MeshTilePreview extends Component {
   componentDidUpdate(previous) {
     if (this.props.frame && previous.frame !== this.props.frame)
       this.showFrame();
-    else if (previous.short_code !== this.props.short_code) this.load();
+    else if (
+      previous.short_code !== this.props.short_code ||
+      previous.sha256 !== this.props.sha256 ||
+      previous.namespace !== this.props.namespace ||
+      previous.boundary_policy !== this.props.boundary_policy
+    )
+      this.load();
     else if (previous.scope !== this.props.scope) this.install();
   }
   componentWillUnmount() {
@@ -128,20 +137,33 @@ export default class MeshTilePreview extends Component {
         this.scene?.draw();
         this.texture = document.createElement("canvas");
         this.texture.width = this.texture.height = 256;
-        FractoCanvasBuffer.buffer_to_canvas(
-          tile,
-          this.texture.getContext("2d"),
-        );
+        if (!metadata.window_sha256)
+          FractoCanvasBuffer.buffer_to_canvas(
+            tile,
+            this.texture.getContext("2d"),
+          );
         this.drawSource();
         this.lastTile = tile;
       }
       if (geometry) {
         if (geometry.metadata.short_code !== code)
           throw Error("Wrong preview tile");
+        if (metadata.window_sha256) {
+          if (
+            !geometry.tones ||
+            geometry.metadata.window_sha256 !== metadata.window_sha256
+          )
+            throw Error("Wrong preview window");
+          paint_preview_tile(geometry, this.texture);
+          this.drawSource();
+        }
         this.data = geometry;
         this.install();
       }
-      this.setState({ displayed: code, status: null });
+      this.setState({
+        displayed: code,
+        status: metadata.window_sha256 && !geometry ? "preview_loading" : null,
+      });
     } catch {
       this.setState({ status: "preview_failed" });
     }
@@ -149,6 +171,15 @@ export default class MeshTilePreview extends Component {
   load = async () => {
     const sequence = ++this.sequence;
     this.request?.abort();
+    if (this.props.boundary_policy === "neighbor-halo-v1" || this.data?.tones) {
+      this.data = null;
+      this.scene?.clear_mesh();
+      this.scene?.draw();
+      this.source.current
+        .getContext("2d")
+        .clearRect(0, 0, TILE_RENDER_WIDTH_PX, TILE_RENDER_WIDTH_PX);
+      this.setState({ displayed: null, status: "preview_waiting" });
+    }
     if (!this.props.short_code) return;
     const code = this.props.short_code;
     const request = (this.request = new AbortController());
@@ -158,7 +189,11 @@ export default class MeshTilePreview extends Component {
       const compressed = await TilesBackend.mesh_file(code, {
         signal: request.signal,
       });
-      const data = await decode_preview_mesh(compressed);
+      const data = await decode_preview_mesh(
+        compressed,
+        this.props.boundary_policy,
+        this.props,
+      );
       if (!this.alive || sequence !== this.sequence) return;
       if (data.metadata.short_code !== code) throw new Error("Wrong tile mesh");
       this.data = data;
