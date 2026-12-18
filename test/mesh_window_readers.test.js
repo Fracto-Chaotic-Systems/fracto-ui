@@ -23,6 +23,7 @@ import MeshFlightTerrain, {
   decode_flight_mesh,
   flight_bounds,
 } from "../src/pages/games/meshflight/MeshFlightTerrain.js";
+import MeshGenerator from "../src/pages/tiles/MeshGenerator.js";
 import SimulatorMeshTextures from "../src/pages/assets/SimulatorMeshTextures.js";
 import SimulatorTerrainSurface from "../src/pages/assets/SimulatorTerrainSurface.js";
 import { weld_terrain_edges } from "../src/pages/assets/SimulatorTerrainTransitions.js";
@@ -53,6 +54,79 @@ const close = (actual, expected) =>
     Number.isFinite(actual) && Math.abs(actual - expected) < 1e-7,
     actual + " != " + expected,
   );
+
+test("v2 generator checks the whole profile and separates upload and storage receipts", async () => {
+  const payload = JSON.parse(window_source_json(window));
+  const task = {
+    token: "window-claim",
+    profile: payload.profile,
+    work_version: payload.work_version,
+    metadata: payload.metadata,
+    source_sha256: payload.metadata.source_sha256,
+    window_sha256: payload.metadata.window_sha256,
+  };
+  async function run(claim, corrupt = false) {
+    const done = Promise.withResolvers(),
+      states = [];
+    const generator = new MeshGenerator({
+      profile: () => true,
+      notify: (state) => {
+        states.push(state);
+        if (["retry", "savedTile", "incompatible"].includes(state.stage))
+          done.resolve(state);
+      },
+      worker: () => ({
+        terminate() {},
+        async postMessage({ id, tile, metadata, preview }) {
+          const result = await build_browser_mesh(tile, metadata, { preview });
+          this.onmessage({ data: { id, ...result } });
+        },
+      }),
+      request: async (path, method, signal, body, version) => {
+        if (path === "claim") {
+          assert.equal(version, 2);
+          return claim;
+        }
+        if (path.endsWith("/source")) return payload;
+        if (path.endsWith("/result")) {
+          const submitted = createHash("sha256")
+            .update(new Uint8Array(body))
+            .digest("hex");
+          return {
+            submitted_sha256: corrupt ? "0".repeat(64) : submitted,
+            submitted_bytes: body.byteLength,
+            source_sha256: task.source_sha256,
+            window_sha256: task.window_sha256,
+            sha256: identity.sha256,
+            bytes: compressed.length,
+          };
+        }
+      },
+    });
+    generator.start();
+    try {
+      return { state: await done.promise, states };
+    } finally {
+      generator.stop();
+    }
+  }
+  assert.equal(
+    (await run({ ...task, profile: { ...task.profile, palette: "other" } }))
+      .state.stage,
+    "incompatible",
+  );
+  assert.equal(
+    (await run({ ...task, work_version: 1 })).state.stage,
+    "incompatible",
+  );
+  const { state, states } = await run(task);
+  assert.equal(state.stage, "savedTile");
+  assert.equal(
+    states.find((s) => s.stage === "building").frame.tile,
+    payload.tiles["02"],
+  );
+  assert.equal((await run(task, true)).state.stage, "retry");
+});
 
 test("a partial selection keeps the stored texture key for GPU-only entries", () => {
   const textures = new SimulatorMeshTextures();
