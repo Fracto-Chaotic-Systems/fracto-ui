@@ -83,3 +83,15 @@ test("the operation heading contains exactly the clicked numeral and level", () 
   const rendered = sandbox.View({ selection: { ...selection, count: 74485, level: 10 }, starting: false, stopping: false, saved_before: 0, operator: true });
   assert.equal(rendered.children[0].children[0], "transforming 74485 tiles of level 10");
 });
+
+test("performance panel supports old servers, missing forecasts and stage timings",()=>{
+  const sandbox={React:{createElement:(type,props,...children)=>({type,props,children})},PropTypes:{func:{isRequired:true}}};
+  vm.runInNewContext(transformSync(harness().read("MeshPerformance").replace("export default function","function")+"\nglobalThis.render=MeshPerformance;",{loader:"jsx"}).code,sandbox);
+  assert.equal(sandbox.render({}),null);
+  const data={rate_1m:4,rate_15m:8,bytes_per_hour:100,hours_to_reserve:null,
+    resources:{free:5,reserve:10,cache:{requests:0}},coverage:[{level:3,total:20,ready:10,minutes:null}],
+    streams:[{worker:"local",level:3,timings:{compute_wait_ms:{n:5,median:2,p95:7,max:7}}}]};
+  const output=JSON.stringify(sandbox.render({data,label:key=>key}));
+  for(const text of ["50.0","localLane","lowDisk","compute wait","7.0"]) assert.ok(output.includes(text));
+  assert.doesNotMatch(output,/NaN|Infinity/);
+});

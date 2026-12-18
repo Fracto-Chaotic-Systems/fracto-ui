@@ -1,3 +1,4 @@
+import MeshPerformance from "./MeshPerformance.jsx";
 import MeshTargetManager, { regionName, levels } from "./MeshTargetManager.jsx";
 import React, { Component } from "react";
 import PropTypes from "prop-types";
@@ -418,7 +419,7 @@ export default class MeshProductionPanel extends Component {
         <header>
           <span className="title">
             <strong>{label("production")}</strong>
-            {["details", "info"].map((section) => (
+            {(s.performance ? ["details", "performance", "info"] : ["details", "info"]).map((section) => (
               <button
                 key={section}
                 type="button"
@@ -447,6 +448,9 @@ export default class MeshProductionPanel extends Component {
           {s.workers?.waiting > 0 && metric("queuedClients", s.workers.waiting)}
           {s.invalid > 0 && metric("invalidCount", s.invalid)}
         </header>
+        {this.state.openSection === "performance" && (
+          <MeshPerformance data={s.performance} workers={s.workers} job={j} label={label} />
+        )}
         {this.state.openSection === "info" &&
           (auto ? (
             <article>
