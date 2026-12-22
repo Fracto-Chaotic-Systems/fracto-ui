@@ -1,28 +1,12 @@
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
 import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
 import * as THREE from "three";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { decode_terrain_gzip_v2 } from "@fracto/sdk/terrain/MeshV2.js";
 import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 import {
   flight_topology,
   flight_sample,
 } from "@fracto/sdk/terrain/FlightSurface.js";
-import { stored_digest } from "../../assets/WindowMeshReader.js";
-
-export async function decode_flight_mesh(
-  bytes,
-  { namespace, short_code, sha256: expected },
-) {
-  if (stored_digest(bytes) !== expected) throw Error("Flight mesh changed");
-  const mesh = await decode_terrain_gzip_v2(bytes, sha256);
-  if (
-    mesh.metadata.namespace !== namespace ||
-    mesh.metadata.short_code !== short_code
-  )
-    throw Error("Flight mesh identity changed");
-  return mesh;
-}
+export { decode_flight_mesh } from "./MeshFlightDecode.js";
 
 // Compute both endpoints in double precision before conversion to GPU floats.
 // Adjacent tiles thus use the very same value on their common edge.
@@ -49,18 +33,24 @@ uniform vec4 borders;
 uniform vec2 relief;
 attribute float elevation;
 varying vec2 texel;
+varying vec3 relative;
 void main(){
   vec2 xz=mix(borders.xy,borders.zw,position.xz);
   float y=elevation*relief.x+relief.y;
-  texel=min(position.xz+vec2(0.5/256.0),vec2(255.5/256.0));
-  gl_Position=projectionMatrix*viewMatrix*vec4(xz.x,y,xz.y,1.0);
+  texel=position.xz;
+  relative=vec3(xz.x,y-1.,xz.y);
+ gl_Position=projectionMatrix*viewMatrix*vec4(xz.x,y,xz.y,1.0);
 }`;
 const fragmentShader = `
 uniform sampler2D colors;
+uniform float haze;
+varying vec3 relative;
 varying vec2 texel;
 void main(){
-  gl_FragColor=texture2D(colors,texel);
+  gl_FragColor=texture2D(colors,texel+vec2(0.5/256.0));
+  if(gl_FragColor.a<0.5)discard;
   #include <colorspace_fragment>
+  gl_FragColor.rgb=mix(vec3(205.,220.,230.)/255.,gl_FragColor.rgb,exp(-haze*dot(relative,relative)));
 }`;
 
 function grid() {
@@ -72,9 +62,11 @@ function grid() {
   return new THREE.BufferAttribute(vertices, 3);
 }
 
+const sharedGrid = grid();
 // A selection is replaced as a unit. No edge overlays or per-tile height scales.
 export default class MeshFlightTerrain {
   group = new THREE.Group();
+  haze = { value: 0 };
   relief = new THREE.Vector2();
   patches = [];
   constructor({ placements, side = "beneath", peak = 1 }) {
@@ -99,16 +91,19 @@ export default class MeshFlightTerrain {
     }
     this.range = { low, high };
     this.set_relief(side, peak);
-    const position = grid();
+    const position = sharedGrid;
     for (const { mesh, stride = 1, mirror_y = false } of placements) {
       if (!files.has(mesh)) {
         const texture = new THREE.DataTexture(
-          terrain_pixels_v2(mesh),
+          mesh.pixels ?? terrain_pixels_v2(mesh),
           256,
           256,
           THREE.RGBAFormat,
         );
         texture.colorSpace = THREE.SRGBColorSpace;
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
         texture.needsUpdate = true;
         files.set(mesh, {
           texture,
@@ -131,6 +126,7 @@ export default class MeshFlightTerrain {
           borders: { value: borders },
           relief: { value: this.relief },
           colors: { value: texture },
+          haze: this.haze,
         },
       });
       const object = new THREE.Mesh(geometry, material);
@@ -143,24 +139,26 @@ export default class MeshFlightTerrain {
         b.mesh.metadata.short_code.length - a.mesh.metadata.short_code.length,
     );
   }
-  set_relief(side, peak) {
+  set_relief(side, peak, range = this.range) {
     if (!["beneath", "topside"].includes(side) || !Number.isFinite(peak))
       throw Error("Invalid flight relief");
-    const { low, high } = this.range;
+    const { low, high } = range;
     const scale = peak / Math.max(0.02, high - low);
     this.relief.set(
       side === "beneath" ? -scale : scale,
       (side === "beneath" ? high : -low) * scale,
     );
   }
-  update(state) {
+  update(state, haze = 0) {
+    this.haze.value = haze;
     for (const { mesh, topology, borders } of this.patches)
       flight_bounds(mesh.metadata.bounds, topology.mirror_y, state, borders);
   }
   // Complex-plane input. Result is elevation in flight altitudes, or no contact.
   height_at(re, im) {
-    for (const { mesh, topology } of this.patches) {
+    for (const { mesh, topology, object } of this.patches) {
       const { left, right, top, bottom } = mesh.metadata.bounds;
+      if (!object.visible) continue;
       const n = flight_sample(
         mesh.heights,
         topology,

@@ -1,0 +1,249 @@
+import * as THREE from "three";
+import { watch_mesh_revision } from "@fracto/sdk/terrain/Revision.js";
+import MeshFlightTerrain from "./MeshFlightTerrain.js";
+import {
+  flight_catalog,
+  horizon_peak,
+  select_flight,
+} from "./MeshFlightSelection.js";
+
+// One decoded file feeds both hemisphere placements. Only completed GPU
+// resources participate in selection, so a failed child leaves its parent intact.
+export class FlightStream {
+  group = new THREE.Group();
+  cache = new Map();
+  active = new Map();
+  failures = new Set();
+  staging = [];
+  visible = [];
+  controller = new AbortController();
+  dirty = true;
+  last = -Infinity;
+  first = null;
+  previous = new Set();
+  queue = [];
+  wanted = new Map();
+  mode = "auto";
+  side = "beneath";
+  peak = 1;
+  constructor(
+    api,
+    {
+      upload = () => {},
+      on_error,
+      refresh,
+      create_worker = () =>
+        new Worker(new URL("./MeshFlight.worker.js", import.meta.url), {
+          type: "module",
+        }),
+    },
+  ) {
+    this.start = performance.now();
+    this.api = api;
+    this.upload = upload;
+    this.worker = create_worker();
+    this.worker.onerror = on_error;
+    this.worker.onmessageerror = on_error;
+    this.worker.onmessage = ({ data }) => {
+      const task = this.active.get(data.code);
+      if (!task || task.id !== data.id) return;
+      this.active.delete(data.code);
+      if (data.error) this.failures.add(data.code);
+      else this.staging.push(data);
+      this.dirty = true;
+      this.pump();
+    };
+    const { signal } = this.controller;
+    this.ready = flight_catalog(api, signal)
+      .then((catalog) => {
+        if (signal.aborted) return;
+        this.catalog = catalog;
+        this.stop = watch_mesh_revision(
+          catalog.plan,
+          api.mesh_inventory,
+          refresh,
+          10000,
+        );
+      })
+      .catch((e) => {
+        if (!signal.aborted) on_error(e);
+      });
+  }
+  pump() {
+    while (this.queue.length && this.active.size + this.staging.length < 4) {
+      const code = this.queue.shift();
+      if (
+        this.active.has(code) ||
+        this.cache.has(code) ||
+        this.failures.has(code) ||
+        this.staging.some((s) => s.code === code)
+      )
+        continue;
+      const task = new AbortController();
+      task.id = this.serial = (this.serial ?? 0) + 1;
+      this.active.set(code, task);
+      this.api
+        .mesh_file(code, {
+          signal: AbortSignal.any([task.signal, AbortSignal.timeout(20000)]),
+          cache: "no-store",
+        })
+        .then((bytes) => {
+          if (!task.signal.aborted)
+            this.worker.postMessage(
+              { record: this.catalog.records.get(code), bytes, id: task.id },
+              [bytes],
+            );
+        })
+        .catch(() => {
+          if (task.signal.aborted) return;
+          this.active.delete(code);
+          this.failures.add(code);
+          this.pump();
+        });
+    }
+  }
+  settings({ side, angle, mode }) {
+    this.side = side;
+    this.peak = horizon_peak(angle);
+    this.mode = mode;
+    this.dirty = true;
+  }
+  retry() {
+    this.failures.clear();
+    this.dirty = true;
+  }
+  install({ code, mesh }) {
+    if (!this.wanted.has(code)) {
+      this.dirty = true;
+      return;
+    }
+    // At most 32 roots + 128 children + 48 fine tiles can be wanted at once.
+    const limit = this.catalog.roots.length + 128 + 48;
+    if (this.cache.size >= limit) {
+      for (const [key, tile] of this.cache)
+        if (key.length > 3 && !this.wanted.has(key)) {
+          this.group.remove(tile.group);
+          tile.dispose();
+          this.cache.delete(key);
+          break;
+        }
+    }
+    const tile = new MeshFlightTerrain({
+      placements: [false, true].map((mirror_y) => ({
+        mesh,
+        mirror_y,
+        stride: code.length === 5 ? 4 : 8,
+      })),
+    });
+    tile.group.visible = false;
+    this.upload(tile.patches[0].object.material.uniforms.colors.value);
+    this.cache.set(code, tile);
+    this.group.add(tile.group);
+    this.dirty = true;
+  }
+  select(state, view) {
+    const selection = select_flight(
+      this.catalog,
+      this.cache,
+      state,
+      { ...view, mode: this.mode },
+      this.previous,
+    );
+    this.previous = selection.split;
+    this.wanted = selection.wanted;
+    this.queue = selection.queue;
+    for (const [code, task] of this.active)
+      if (!this.wanted.has(code)) {
+        task.abort();
+        this.active.delete(code);
+      }
+    this.pump();
+    for (const tile of this.visible) tile.group.visible = false;
+    const visible = new Set();
+    for (const { code, mirror_y } of selection.placements) {
+      const tile = this.cache.get(code);
+      if (!visible.has(tile)) {
+        for (const patch of tile.patches) patch.object.visible = false;
+        tile.group.visible = true;
+        visible.add(tile);
+      }
+      tile.patches[Number(mirror_y)].object.visible = true;
+    }
+    this.visible = [...visible];
+    this.levels = [...new Set(selection.placements.map((p) => p.code.length))]
+      .sort()
+      .join("/");
+    if (this.visible.length) {
+      this.target = {
+        low: Math.min(...this.visible.map((t) => t.range.low)),
+        high: Math.max(...this.visible.map((t) => t.range.high)),
+      };
+      this.range ??= { ...this.target };
+    }
+  }
+  update(state, view, time) {
+    if (!this.catalog) return;
+    if (this.staging.length) this.install(this.staging.shift());
+    const pose = [
+      state.position_re,
+      state.position_im,
+      state.altitude_world,
+      state.heading_deg,
+      state.pitch_deg,
+      state.roll_deg,
+      state.camera_heading_deg,
+      state.camera_pitch_deg,
+      view.width,
+      view.height,
+      view.haze,
+    ];
+    if (
+      time - this.last >= 100 &&
+      (this.dirty || pose.some((v, i) => v !== this.pose?.[i]))
+    ) {
+      this.last = time;
+      this.pose = pose;
+      this.dirty = false;
+      this.select(state, view);
+    }
+    if (!this.visible.length) return;
+    const fraction = 1 - Math.exp(-(time - (this.time ?? time)) / 250);
+    this.time = time;
+    for (const key of ["low", "high"])
+      this.range[key] += (this.target[key] - this.range[key]) * fraction;
+    for (const tile of this.visible) {
+      tile.set_relief(this.side, this.peak, this.range);
+      tile.update(state, view.haze);
+    }
+  }
+  height_at(re, im) {
+    for (const tile of this.visible) {
+      const height = tile.height_at(re, im);
+      if (height !== null) return height;
+    }
+    return null;
+  }
+  stats(state) {
+    return {
+      levels: this.levels || "-",
+      loaded: this.cache.size,
+      errors: this.failures.size,
+      gaps: this.catalog ? 32 - this.catalog.roots.length : null,
+      first: this.first,
+      range: this.range && { ...this.range },
+      sample: this.height_at(state.position_re, state.position_im),
+    };
+  }
+  dispose() {
+    this.controller.abort();
+    this.stop?.();
+    for (const task of this.active.values()) task.abort();
+    this.active.clear();
+    this.worker.terminate();
+    for (const tile of this.cache.values()) tile.dispose();
+    this.cache.clear();
+    this.group.clear();
+    this.visible = [];
+    this.staging = [];
+  }
+}

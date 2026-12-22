@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import { FlightStream } from "./MeshFlightStream.js";
 import MeshFlightTerrain from "./MeshFlightTerrain.js";
 import { flight_haze_density } from "../flight/FlightAtmosphere.js";
-import { mesh_flight_camera } from "./MeshFlightCamera.js";
+import { apply_mesh_flight_camera } from "./MeshFlightCamera.js";
 import { mesh_flight_grid } from "./MeshFlightGrid.js";
 import { create_frame_meter } from "./MeshFlightMeter.js";
 
@@ -100,13 +101,20 @@ export function start_mesh_flight_scene(
   });
   const plane = new THREE.Mesh(geometry, material);
   plane.frustumCulled = false;
+  plane.renderOrder = 1;
   scene.add(plane);
-  let terrain = null;
+  let terrain = null,
+    stream = null;
+  const viewSize = { width: 0, height: 0, haze: 0 };
+  const clear = () => {
+    if (terrain) {
+      scene.remove(terrain.group);
+      terrain.dispose();
+    }
+    terrain = stream = null;
+  };
 
   const meter = create_frame_meter();
-  const right = new THREE.Vector3(),
-    up = new THREE.Vector3(),
-    back = new THREE.Vector3();
   let active = true,
     frame = null,
     sized = false;
@@ -116,19 +124,19 @@ export function start_mesh_flight_scene(
     if (sized && !target_document.hidden) {
       const started = target_window.performance.now();
       const state = flight_state.get_snapshot();
-      const view = mesh_flight_camera(state);
-      right.fromArray(view.right);
-      up.fromArray(view.up);
-      back.fromArray(view.forward).negate();
-      camera.matrix.makeBasis(right, up, back).setPosition(0, 1, 0);
+      apply_mesh_flight_camera(camera, state);
       const grid = mesh_flight_grid(state);
       uniforms.u_scale.value = grid.scale;
       uniforms.u_blend.value = grid.blend;
       uniforms.u_offset.value.set(grid.offset_x, grid.offset_z);
       uniforms.u_altitude.value = state.altitude_world;
       uniforms.u_camera.value.set(state.position_re, state.position_im);
-      terrain?.update(state);
+      viewSize.haze = uniforms.u_haze.value;
+      if (stream) stream.update(state, viewSize, time);
+      else terrain?.update(state, viewSize.haze);
       renderer.render(scene, camera);
+      if (stream?.visible.length && stream.first === null)
+        stream.first = target_window.performance.now() - stream.start;
       const report = meter.frame(
         time,
         target_window.performance.now() - started,
@@ -136,6 +144,7 @@ export function start_mesh_flight_scene(
       if (report)
         on_stats({
           ...report,
+          flight: stream?.stats(state),
           altitude_world: state.altitude_world,
           grid_level: grid.level,
           draw_calls: renderer.info.render.calls,
@@ -151,14 +160,31 @@ export function start_mesh_flight_scene(
   canvas.addEventListener("webglcontextlost", lost);
   frame = target_window.requestAnimationFrame(draw);
   return {
+    connect(api, refresh) {
+      clear();
+      stream = terrain = new FlightStream(api, {
+        refresh,
+        on_error,
+        upload: (texture) => renderer.initTexture(texture),
+      });
+      scene.add(stream.group);
+      plane.visible = true;
+      // Keep the reference grid just below the terrain for uncovered roots.
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = 1;
+      material.polygonOffsetUnits = 2;
+    },
+    configure(options) {
+      stream?.settings(options);
+    },
+    retry_tiles() {
+      stream?.retry();
+    },
     set_terrain(selection) {
       const next = selection?.placements?.length
         ? new MeshFlightTerrain(selection)
         : null;
-      if (terrain) {
-        scene.remove(terrain.group);
-        terrain.dispose();
-      }
+      clear();
       terrain = next;
       plane.visible = !terrain;
       if (terrain) scene.add(terrain.group);
@@ -174,6 +200,8 @@ export function start_mesh_flight_scene(
       if (!sized) return;
       renderer.setPixelRatio(Math.min(2, target_window.devicePixelRatio || 1));
       renderer.setSize(width, height, false);
+      viewSize.width = width;
+      viewSize.height = height;
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     },
@@ -188,7 +216,7 @@ export function start_mesh_flight_scene(
       active = false;
       if (frame !== null) target_window.cancelAnimationFrame(frame);
       canvas.removeEventListener("webglcontextlost", lost);
-      terrain?.dispose();
+      clear();
       geometry.dispose();
       material.dispose();
       renderer.dispose();

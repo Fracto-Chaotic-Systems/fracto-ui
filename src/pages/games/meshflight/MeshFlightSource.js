@@ -1,0 +1,39 @@
+// The local development service can still be on v1. Limit alternate
+// origins to the two lab replicas and expose no production operations.
+export function development_flight_source(location) {
+  return (
+    location.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+    location.port === "3106"
+  );
+}
+export function lab_flight_reader(host, request = fetch) {
+  if (!["98", "182"].includes(host)) throw Error("Unknown flight origin");
+  async function read(path, { signal } = {}) {
+    const response = await request(
+      "http://10.0.0." + host + ":3000/api/tiles/" + path,
+      {
+        method: "GET",
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal,
+      },
+    );
+    if (!response.ok) throw Error("Flight read failed: " + response.status);
+    return response;
+  }
+  return {
+    mesh_inventory: async (options) =>
+      (await read("mesh_inventory", options)).json(),
+    mesh_terrain: async (params, options) =>
+      (
+        await read("mesh_terrain?" + new URLSearchParams(params), options)
+      ).json(),
+    async mesh_file(code, options) {
+      if (!/^[01][0-3]{2,4}$/.test(code)) throw Error("Invalid flight code");
+      return (await read("meshes/" + code, options)).arrayBuffer();
+    },
+  };
+}
