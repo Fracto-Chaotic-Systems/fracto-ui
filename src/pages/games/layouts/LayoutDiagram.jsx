@@ -2,14 +2,13 @@ import FractoColors from "@fracto/sdk/FractoColors.js";
 import AppText from "../../../AppText.jsx";
 import { LAYOUTS_TEXT } from "../../../text/GamesText.jsx";
 import {
-  aisle_islands,
-  aisle_steps,
   emblem_position,
   emblem_shape,
   is_reflection,
   layout_view,
   plan_arc,
   plan_point,
+  ring_window,
   stands_on_axis,
   step_off_radius,
   tier_outer_radius,
@@ -19,21 +18,27 @@ const INK = "#222222";
 const MUTED = "#555555";
 const FILLED = "#dddddd";
 const EMPTY = "#ffffff";
-const PATH_FILL = "#f6e7c4";
-const PATH_EDGE = "#b8a16a";
 const WALL = "#444444";
-const STEP_GAP = 4;
 
 const text = (key) => AppText.get(LAYOUTS_TEXT[key]);
 
-function Emblem({ layout, ring, emblem }) {
+function Emblem({ layout, ring, emblem, hue, on_emblem, selected }) {
   const { x, y } = emblem_position(layout, ring, emblem);
   const fill = is_reflection(emblem) ? EMPTY : FILLED;
   const shape = emblem_shape(emblem);
-  const from = plan_point(layout, ring.radius - 13, emblem.angle);
+  // Markers and lettering are enlarged in the big rooms so they stay readable.
+  const k = layout.plan.marker_scale;
+  const from = plan_point(layout, ring.radius - 13 * k, emblem.angle);
   const to = plan_point(layout, step_off_radius(ring), emblem.angle);
+  const pick = on_emblem ? () => on_emblem(ring, emblem) : undefined;
   return (
-    <g>
+    <g
+      onClick={pick}
+      onKeyDown={(event) => event.key === "Enter" && pick?.()}
+      tabIndex={pick ? 0 : undefined}
+      role={pick ? "button" : undefined}
+      style={pick ? { cursor: "pointer" } : undefined}
+    >
       <title>
         {`${emblem.label} · ${emblem.name} · ${emblem.kind} · ${text("order")} ${emblem.order} · ${text("magnitude")} ${Number(emblem.magnitude).toPrecision(3)}`}
       </title>
@@ -43,39 +48,79 @@ function Emblem({ layout, ring, emblem }) {
           y1={from.y}
           x2={to.x}
           y2={to.y}
-          stroke={PATH_EDGE}
+          stroke={carpet_edge(hue)}
           strokeDasharray="2 3"
         />
       )}
+      {selected && (
+        <circle
+          cx={x}
+          cy={y}
+          r={19 * k}
+          fill="none"
+          stroke={INK}
+          strokeWidth={2}
+          strokeDasharray="4 3"
+        />
+      )}
       {shape === "circle" && (
-        <circle cx={x} cy={y} r={11} fill={fill} stroke={INK} />
+        <circle cx={x} cy={y} r={11 * k} fill={fill} stroke={INK} />
       )}
       {shape === "square" && (
         <rect
-          x={x - 10}
-          y={y - 10}
-          width={20}
-          height={20}
+          x={x - 10 * k}
+          y={y - 10 * k}
+          width={20 * k}
+          height={20 * k}
           fill={fill}
           stroke={INK}
         />
       )}
       {shape === "diamond" && (
         <polygon
-          points={`${x},${y - 13} ${x + 13},${y} ${x},${y + 13} ${x - 13},${y}`}
+          points={`${x},${y - 13 * k} ${x + 13 * k},${y} ${x},${y + 13 * k} ${x - 13 * k},${y}`}
           fill={fill}
           stroke={INK}
         />
       )}
-      <text x={x} y={y + 3.5} textAnchor="middle" fontSize={9} fill="#111111">
+      <text
+        x={x}
+        y={y + 3.5 * k}
+        textAnchor="middle"
+        fontSize={9 * k}
+        fill="#111111"
+      >
         {emblem.label.replace("'", "′")}
       </text>
     </g>
   );
 }
 
+// The edge of each tier is the one step up to it: an unbroken circle of medium weight,
+// drawn over the carpet, because the carpet rises with the tier there.
+function TierEdges({ layout }) {
+  const { center } = layout_view(layout);
+  return layout.rings.map((ring) => (
+    <circle
+      key={ring.number}
+      cx={center}
+      cy={center}
+      r={ring.riser}
+      fill="none"
+      stroke="#555555"
+      strokeWidth={2.2}
+    >
+      <title>{`${text("tier")} ${ring.tier} · ${ring.elevation_m} m`}</title>
+    </circle>
+  ));
+}
+
+// The carpet's colours, from the world's pattern hue.
+const carpet_fill = (hue) => `hsl(${hue}, 60%, 78%)`;
+const carpet_edge = (hue) => `hsl(${hue}, 55%, 42%)`;
+
 // Tiers, outermost first so each lower tier is painted over the one above it; then the
-// centre floor and the risers. A double line reads as a step.
+// centre floor (the basin), which is carpet.
 function Tiers({ layout, hue }) {
   const { center } = layout_view(layout);
   const tiers = layout.rings.map((ring, index) => ({ ring, index })).reverse();
@@ -87,115 +132,83 @@ function Tiers({ layout, hue }) {
           cx={center}
           cy={center}
           r={tier_outer_radius(layout, index)}
-          fill={`hsl(${hue}, 30%, ${Math.max(78, 99 - 4 * ring.tier)}%)`}
+          fill={`hsl(0, 0%, ${Math.max(84, 99 - 3 * ring.tier)}%)`}
         />
       ))}
-      <circle cx={center} cy={center} r={layout.plan.floor} fill={EMPTY} />
-      {layout.rings.map((ring) => (
-        <g key={ring.number}>
-          <title>{`${text("tier")} ${ring.tier}`}</title>
-          <circle
-            cx={center}
-            cy={center}
-            r={ring.riser}
-            fill="none"
-            stroke="#777777"
-          />
-          <circle
-            cx={center}
-            cy={center}
-            r={ring.riser + STEP_GAP}
-            fill="none"
-            stroke="#aaaaaa"
-            strokeWidth={0.6}
-          />
-        </g>
-      ))}
+      {/* The basin round the transport disk is carpet. */}
+      <circle
+        cx={center}
+        cy={center}
+        r={layout.plan.floor}
+        fill={carpet_fill(hue)}
+      />
     </g>
   );
 }
 
-// The aisles along the axis, with the steps they climb: east from the doorway to the
-// centre floor, and its match on the west from the outermost walking path. The west aisle
-// widens round a pedestal that stands alone on the axis. Each outer ring has a walking
-// path in front of its pedestals, joining both aisles on both sides.
-function Paths({ layout }) {
+// One outer ring's carpeted walking path: it lies in front of the pedestals, runs to
+// the edge of the tier, and joins both aisles on both sides.
+function WalkingPath({ layout, ring, hue }) {
+  const path = ring.walkway;
+  if (!path) return null;
+  return [
+    [path.from, path.to],
+    [-path.to, -path.from],
+  ].map(([from, to]) => {
+    const d = plan_arc(layout, path.radius, from, to);
+    return (
+      <g key={from}>
+        <path
+          d={d}
+          fill="none"
+          stroke={carpet_fill(hue)}
+          strokeWidth={path.width}
+        />
+        {/* The line a docent keeps to: the middle of the path. */}
+        <path
+          d={d}
+          fill="none"
+          stroke={carpet_edge(hue)}
+          strokeWidth={0.8}
+          strokeDasharray="5 4"
+        />
+      </g>
+    );
+  });
+}
+
+// The carpet, in the world's colour: the walking paths, and the aisles along the axis,
+// east from the doorway to the centre floor and its match on the west from the outermost
+// walking path. The aisles are laid over the tier edges, so the way to the centre is
+// carpeted throughout, stepping up with each tier. A pedestal that stands alone on the
+// axis stands on the west aisle, which runs straight past it.
+function Paths({ layout, hue }) {
   const { center } = layout_view(layout);
   const { plan } = layout;
-  const half = plan.aisle / 2;
   const start = center + plan.floor;
   const end = plan_point(layout, plan.wall, plan.door.half_angle).x;
+  const fill = carpet_fill(hue);
   return (
     <g>
+      {layout.rings.map((ring) => (
+        <WalkingPath key={ring.number} layout={layout} ring={ring} hue={hue} />
+      ))}
       <rect
         x={start}
-        y={center - half}
+        y={center - plan.aisle / 2}
         width={end - start}
         height={plan.aisle}
-        fill={PATH_FILL}
-        stroke={PATH_EDGE}
-        strokeDasharray="3 3"
+        fill={fill}
       />
       {plan.west_aisle && (
         <rect
           x={center - plan.west_aisle}
-          y={center - half}
+          y={center - plan.west_aisle_width / 2}
           width={plan.west_aisle - plan.floor}
-          height={plan.aisle}
-          fill={PATH_FILL}
-          stroke={PATH_EDGE}
-          strokeDasharray="3 3"
+          height={plan.west_aisle_width}
+          fill={fill}
         />
       )}
-      {aisle_islands(layout).map((ring) => (
-        <circle
-          key={ring.number}
-          cx={center - ring.radius}
-          cy={center}
-          r={plan.island}
-          fill={PATH_FILL}
-          stroke={PATH_EDGE}
-          strokeDasharray="3 3"
-        />
-      ))}
-      {aisle_steps(layout).flatMap(({ ring, side }) =>
-        [0, STEP_GAP].map((offset) => (
-          <line
-            key={`${ring.number}:${side}:${offset}`}
-            x1={center + side * (ring.riser + offset)}
-            y1={center - half}
-            x2={center + side * (ring.riser + offset)}
-            y2={center + half}
-            stroke="#777777"
-          />
-        )),
-      )}
-      {layout.rings.flatMap((ring) => {
-        const path = ring.walkway;
-        if (!path) return [];
-        return [
-          [path.from, path.to],
-          [-path.to, -path.from],
-        ].map(([from, to]) => {
-          const d = plan_arc(layout, path.radius, from, to);
-          return (
-            <g key={`${ring.number}:${from}`}>
-              <path
-                d={d}
-                fill="none"
-                stroke={PATH_FILL}
-                strokeWidth={path.width}
-              />
-              <path
-                d={d}
-                fill="none"
-                stroke={PATH_EDGE}
-                strokeDasharray="3 4"
-              />
-            </g>
-          );
-        });
-      })}
     </g>
   );
 }
@@ -228,27 +241,34 @@ function Wall({ layout }) {
         strokeWidth={2}
         strokeDasharray="7 3"
       />
-      <text x={top.x + 10} y={top.y - 8} fill="#333333">
+      <text
+        x={top.x + 10}
+        y={top.y - 8}
+        fill="#333333"
+        fontSize={12 * plan.marker_scale}
+      >
+        <title>{`${plan.door.width_m} m × ${plan.door.height_m} m`}</title>
         {text("door")}
       </text>
       {plan.torches.map((torch) => {
-        const { x, y } = plan_point(layout, plan.wall - 8, torch.angle);
+        const k = plan.marker_scale;
+        const { x, y } = plan_point(layout, plan.wall - 8 * k, torch.angle);
         return (
           <g key={torch.number}>
             <title>{`${text("torch")} ${torch.number}`}</title>
             <circle
               cx={x}
               cy={y}
-              r={5.5}
+              r={5.5 * k}
               fill={`hsl(${FractoColors.pattern_hue(torch.number)}, 80%, 55%)`}
               stroke={INK}
               strokeWidth={0.6}
             />
             <text
               x={x}
-              y={y + 2.2}
+              y={y + 2.2 * k}
               textAnchor="middle"
-              fontSize={6}
+              fontSize={6 * k}
               fill="#111111"
             >
               {torch.number}
@@ -260,7 +280,7 @@ function Wall({ layout }) {
   );
 }
 
-function Ring({ layout, ring, hue }) {
+function Ring({ layout, ring, hue, on_ring, on_emblem, selected_label }) {
   const { center } = layout_view(layout);
   const pairs = ring.emblems.filter((emblem) => emblem.side !== "axis");
   const nearest = pairs.length
@@ -283,11 +303,13 @@ function Ring({ layout, ring, hue }) {
         y={label.y + 4}
         textAnchor="middle"
         fontWeight="bold"
-        fontSize={13}
+        fontSize={13 * layout.plan.marker_scale}
         fill={INK}
         stroke={EMPTY}
         strokeWidth={3}
         paintOrder="stroke"
+        onClick={on_ring ? () => on_ring(ring) : undefined}
+        style={on_ring ? { cursor: "pointer" } : undefined}
       >
         <title>{`${text("tier")} ${ring.tier}`}</title>
         {ring.number}
@@ -298,6 +320,9 @@ function Ring({ layout, ring, hue }) {
           layout={layout}
           ring={ring}
           emblem={emblem}
+          hue={hue}
+          on_emblem={on_emblem}
+          selected={emblem.label === selected_label}
         />
       ))}
     </g>
@@ -311,7 +336,7 @@ function Ring({ layout, ring, hue }) {
  * transport disk at the centre. Ring colour is the world's pattern colour; kind is also
  * shown by shape, reflection by a white fill.
  */
-export default function LayoutDiagram({ layout }) {
+export default function LayoutDiagram({ layout, on_ring, on_emblem }) {
   const { size, center } = layout_view(layout);
   const hue = FractoColors.pattern_hue(layout.world);
   return (
@@ -324,7 +349,8 @@ export default function LayoutDiagram({ layout }) {
       style={{ width: "100%", height: "100%", background: "#ffffff" }}
     >
       <Tiers layout={layout} hue={hue} />
-      <Paths layout={layout} />
+      <Paths layout={layout} hue={hue} />
+      <TierEdges layout={layout} />
       <line
         x1={4}
         y1={center}
@@ -335,14 +361,27 @@ export default function LayoutDiagram({ layout }) {
       />
       <Wall layout={layout} />
       {layout.rings.map((ring) => (
-        <Ring key={ring.number} layout={layout} ring={ring} hue={hue} />
+        <Ring
+          key={ring.number}
+          layout={layout}
+          ring={ring}
+          hue={hue}
+          on_ring={on_ring}
+          on_emblem={on_emblem}
+        />
       ))}
-      <circle cx={center} cy={center} r={14} fill={EMPTY} stroke="#666666" />
+      <circle
+        cx={center}
+        cy={center}
+        r={layout.plan.disk}
+        fill={EMPTY}
+        stroke="#666666"
+      />
       <text
         x={center}
-        y={center + 30}
+        y={center + layout.plan.disk + 14 * layout.plan.marker_scale}
         textAnchor="middle"
-        fontSize={10}
+        fontSize={10 * layout.plan.marker_scale}
         fill={MUTED}
       >
         {text("disk")}
@@ -351,10 +390,47 @@ export default function LayoutDiagram({ layout }) {
   );
 }
 
+/**
+ * One ring alone: its pedestals on their circle, the axis, and (an outer ring) the
+ * walking path in front of them. No wall, doorway or transport disk.
+ */
+export function RingDiagram({ layout, ring, on_emblem, selected_label }) {
+  const { center } = layout_view(layout);
+  const [left, top, size] = ring_window(layout, ring);
+  const hue = FractoColors.pattern_hue(layout.world);
+  return (
+    <svg
+      viewBox={`${left} ${top} ${size} ${size}`}
+      role="img"
+      aria-label={`${text("ring_diagram")}: ${text("world")} ${ring.number}`}
+      fontFamily="sans-serif"
+      fontSize={12}
+      style={{ width: "100%", height: "100%", background: "#ffffff" }}
+    >
+      <WalkingPath layout={layout} ring={ring} hue={hue} />
+      <line
+        x1={left + 4}
+        y1={center}
+        x2={left + size - 4}
+        y2={center}
+        stroke="#999999"
+        strokeDasharray="6 5"
+      />
+      <Ring
+        layout={layout}
+        ring={ring}
+        hue={hue}
+        on_emblem={on_emblem}
+        selected_label={selected_label}
+      />
+    </svg>
+  );
+}
+
 const SWATCH = 22;
 
 // Key to the drawing, kept outside it so it stays the same size for every room.
-export function LayoutLegend() {
+export function LayoutLegend({ hue = 0 }) {
   const half = SWATCH / 2;
   const swatch = (children) => (
     <svg width={SWATCH} height={SWATCH} aria-hidden="true">
@@ -388,24 +464,20 @@ export function LayoutLegend() {
     ],
     [
       swatch(
-        <>
-          <line x1={8} y1={1} x2={8} y2={SWATCH - 1} stroke="#777777" />
-          <line x1={12} y1={1} x2={12} y2={SWATCH - 1} stroke="#aaaaaa" />
-        </>,
+        <line
+          x1={half}
+          y1={1}
+          x2={half}
+          y2={SWATCH - 1}
+          stroke="#555555"
+          strokeWidth={2.2}
+        />,
       ),
       "step",
     ],
     [
       swatch(
-        <rect
-          x={1}
-          y={6}
-          width={20}
-          height={10}
-          fill={PATH_FILL}
-          stroke={PATH_EDGE}
-          strokeDasharray="3 3"
-        />,
+        <rect x={1} y={6} width={20} height={10} fill={carpet_fill(hue)} />,
       ),
       "paths",
     ],

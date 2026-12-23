@@ -1498,4 +1498,4 @@ independently of activation.
 
 ## Layouts
 
-`GamesLayouts.jsx` is the "layouts" page (title "plan layouts"), between worlds and test. A tree on the left lists the torch worlds (1, 3 … 15; world 1 selected by default) and the main area draws the selected world's torch-room plan. The tree is a `CoolTree`, as on the assets pages, so plans for side rooms and challenge areas can be added below each world. Modules and data source: [layouts/README.md](layouts/README.md).
+`GamesLayouts.jsx` is the "layouts" page (title "plan layouts"), between worlds and test. The tree on the left is Torch / World (ring) / Emblem (torch 1 on a first visit; the selection is remembered). A torch shows its whole room with notes beside it, a world its ring alone with its emblems in order of access, an emblem the renderings of its destination. The tree is a `CoolTree`, as on the assets pages. Modules and data source: [layouts/README.md](layouts/README.md).

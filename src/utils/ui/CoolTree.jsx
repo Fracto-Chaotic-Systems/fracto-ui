@@ -275,12 +275,22 @@ const render_tree_item_title = ({ item, title, context }) => {
         : JSON_TYPE_COLORS.key);
   const icon_element = icon ? (
     <CoolTreeStyles.IconWrapper
+      // The folder icon is the only place a click opens or closes a branch; it
+      // leaves the selection alone. Clicking the label selects without toggling.
       onClick={
-        item.isFolder && context?.arrowProps?.onClick
+        item.isFolder && context?.toggleExpandedState
           ? (event) => {
               event.stopPropagation();
-              context.arrowProps.onClick(event);
+              context.toggleExpandedState();
             }
+          : undefined
+      }
+      role={item.isFolder ? "button" : undefined}
+      aria-label={
+        item.isFolder
+          ? is_expanded
+            ? "Collapse branch"
+            : "Expand branch"
           : undefined
       }
       style={{
@@ -426,7 +436,9 @@ export class CoolTree extends Component {
     root_leaf_margin_left_px: undefined,
     label_depth_indent_px: undefined,
     label_depth_offset_px: 0,
-    interaction_mode: "click-item-to-expand",
+    // Clicking a label selects it; only the folder icon (or the arrow keys)
+    // opens and closes a branch, so labels can be clicked through in turn.
+    interaction_mode: "click-arrow-to-expand",
   };
 
   tree_id = create_tree_id();
@@ -590,7 +602,7 @@ export class CoolTree extends Component {
       : context.itemContainerWithoutChildrenProps;
     const interactive_style = {
       ...(context.interactiveElementProps.style || {}),
-      ...(item.isFolder ? { cursor: "pointer" } : {}),
+      cursor: "pointer",
     };
     const guide_lines = Array.from({ length: depth }, (_, index) => {
       const left = `${index * 16 + 8}px`;

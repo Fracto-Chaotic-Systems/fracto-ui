@@ -19,6 +19,7 @@ export const KEY_GAMES_SPLITTER_POS_PX = `${GAMES_FOLDER}/splitter_pos_px`;
 export const KEY_GAMES_WORDNET_SPLITTER_POS_PX = `${GAMES_FOLDER}/wordnet_splitter_pos_px`;
 export const KEY_GAMES_SECTION = `${GAMES_FOLDER}/games_section`;
 export const KEY_GAMES_LAYOUTS_SELECTION = `${GAMES_FOLDER}/layouts_selection`;
+export const KEY_GAMES_LAYOUTS_TREE_STATE = `${GAMES_FOLDER}/layouts_tree_state`;
 export const KEY_GAMES_CATALOG_TREE_STATE = `${GAMES_FOLDER}/catalog_tree_state`;
 export const KEY_GAMES_PLAY_SETTINGS_POSITION = `${GAMES_FOLDER}/play_settings_position`;
 export const KEY_GAMES_PLAY_FULL_SCREEN = `${GAMES_FOLDER}/play_full_screen`;
@@ -53,10 +54,17 @@ export const GAMES_STATUS = "games_status";
 export const APP_GAMES_SETTINGS = {
   [KEY_GAMES_LAYOUTS_SELECTION]: {
     data_type: TYPE_STRING,
-    default_value: "world:1",
+    default_value: "torch:1",
     description:
-      "selected entry of the plan layouts tree (world:<number>); world 1 on a first visit",
+      "selected entry of the plan layouts tree (torch:<t>, ring:<t>/<n> or emblem:<t>/<n>/<label>); torch 1 on a first visit",
     persist: true,
+  },
+  [KEY_GAMES_LAYOUTS_TREE_STATE]: {
+    data_type: TYPE_OBJECT,
+    default_value: { expanded: [] },
+    description: "open branches of the plan layouts tree",
+    persist: true,
+    max_persist_length: 65536,
   },
   [KEY_GAMES_CATALOG_TREE_STATE]: {
     data_type: TYPE_OBJECT,

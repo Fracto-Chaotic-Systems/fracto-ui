@@ -29,25 +29,6 @@ export const emblem_position = (layout, ring, emblem) =>
 // An inline emblem that stands alone, on the axis at the west end.
 export const stands_on_axis = (emblem) => Math.abs(emblem.angle) === 180;
 
-// The rings whose lone axis pedestal stands in the west aisle, which widens round it.
-export const aisle_islands = (layout) =>
-  layout.plan.west_aisle
-    ? layout.rings.filter(
-        (ring) =>
-          ring.radius < layout.plan.west_aisle &&
-          ring.emblems.some(stands_on_axis),
-      )
-    : [];
-
-// The risers each aisle climbs: all of them on the east, and on the west those inside
-// the end of the west aisle.
-export const aisle_steps = (layout) => [
-  ...layout.rings.map((ring) => ({ ring, side: 1 })),
-  ...layout.rings
-    .filter((ring) => ring.riser <= (layout.plan.west_aisle ?? -1))
-    .map((ring) => ({ ring, side: -1 })),
-];
-
 // SVG path of the arc at `radius` from angle `from` round to `to` (to > from).
 export function plan_arc(layout, radius, from, to) {
   const start = plan_point(layout, radius, from);
@@ -63,6 +44,17 @@ export const tier_outer_radius = (layout, index) =>
 // Where a docent stepping off a pedestal towards the centre arrives: the ring's walking
 // path, or (innermost ring) the edge of its tier above the centre floor.
 export const step_off_radius = (ring) => ring.walkway?.radius ?? ring.riser;
+
+// The square window that frames one ring alone: [left, top, size].
+export function ring_window(layout, ring) {
+  const { center } = layout_view(layout);
+  const reach = ring.radius + layout.plan.personal;
+  return [center - reach, center - reach, 2 * reach];
+}
+
+// A plan length in metres, at the layout's working scale.
+export const plan_metres = (layout, units) =>
+  units * layout.plan.metres_per_unit;
 
 export const is_reflection = (emblem) => emblem.label.endsWith("'");
 

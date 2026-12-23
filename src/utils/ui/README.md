@@ -33,6 +33,11 @@ this existing capability for its media markup. Do not enable it for database not
 
 MarkdownDocument accepts additional `remark_plugins` for caller-specific parsed-document decorations without changing the Markdown source.
 
+In every CoolTree, clicking a label selects that node without opening or closing it; a branch
+opens and closes only from its folder icon (or the left/right arrow keys), and the icon does not
+change the selection. This is the default `interaction_mode`, `click-arrow-to-expand`. Sibling
+labels sort numerically ("2" before "10"), branches before leaves.
+
 CoolTree uses CoolTreeItems.js to build its item map. The optional
 `hide_single_root` flag defaults to true for existing callers. Set it to false
 for inventories where every top-level folder or asset must remain visible, even

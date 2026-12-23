@@ -2355,15 +2355,19 @@
         {
           "key": "games/layouts_selection",
           "source": "src/settings/GamesSettings.jsx"
+        },
+        {
+          "key": "games/layouts_tree_state",
+          "source": "src/settings/GamesSettings.jsx"
         }
       ],
       "availability": "implemented",
-      "purpose": "Plan views of the torch rooms, one per torch world (1, 3, 5, 7, 9, 11, 13, 15). A tree on the left selects the world; the main area draws its emblem rings: one ring per number (the base, then its octaves), with the door, the real axis and the transport disk.",
-      "inputs": ["World selection in the tree"],
+      "purpose": "Plan layouts of the torch rooms, for drilling down from a room to a ring to an emblem. The tree on the left is Torch / World (ring) / Emblem. A torch shows the whole room (tiers, wall, doorway, torches, aisles, walking paths) with notes beside it; a world shows its ring alone with its emblems listed in order of access; an emblem shows the rendering of its destination, the Julia set of its core point and the animated orbital.",
+      "inputs": ["Selection in the tree, or by clicking a ring number or emblem in a drawing"],
       "access": "app-shell",
       "environment": [],
       "limitations": [
-        "Read-only. The layouts are generated in the root repository (game/worlds/build_manifest.py) and are proposals, not final designs. The tree lists worlds only; plans for side rooms and challenge areas are not drawn yet. The selected world is remembered per browser (world 1 on a first visit)."
+        "Read-only. The layouts are generated in the root repository (game/worlds/build_manifest.py) and are proposals, not final designs. Plans for side rooms and challenge areas are not drawn yet. The emblem renderings need the tile and data services; the selection and open branches are remembered per browser (torch 1 on a first visit)."
       ],
       "related_features": ["games-worlds"],
       "sources": [
