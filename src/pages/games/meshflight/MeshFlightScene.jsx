@@ -3,6 +3,7 @@ import styled from "styled-components";
 import AppText from "../../../AppText.jsx";
 import { MESH_FLIGHT_TEXT } from "../../../text/GamesText.jsx";
 import TilesBackend from "../../../backend/TilesBackend.jsx";
+import { relief_preferences } from "./MeshFlightRelief.js";
 import { horizon_peak } from "./MeshFlightSelection.js";
 import { start_mesh_flight_scene } from "./MeshFlightRuntime.js";
 
@@ -68,6 +69,19 @@ const Options = styled.div`
     gap: 0.35rem;
     flex-wrap: wrap;
   }
+  label.extent {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) 3rem;
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+    input {
+      width: 100%;
+      margin: 0;
+    }
+    span {
+      text-align: right;
+    }
+  }
   select,
   button {
     background: #243849;
@@ -84,19 +98,11 @@ const Options = styled.div`
 const key = "fracto.mesh-flight.relief";
 function preferences() {
   try {
-    const { angle, side } = JSON.parse(localStorage.getItem(key));
-    if (
-      Number.isInteger(angle) &&
-      angle >= -25 &&
-      angle <= 30 &&
-      ["beneath", "topside"].includes(side)
-    )
-      return { angle, side };
+    return relief_preferences(JSON.parse(localStorage.getItem(key)));
   } catch {
     /* Private browsing or first visit */
   }
-  // The initial pose is on a plateau at eye height when k = 1.
-  return { angle: -12, side: "beneath" };
+  return relief_preferences();
 }
 const text = (k) => AppText.get(MESH_FLIGHT_TEXT[k]);
 const stats_text = (stats) =>
@@ -108,7 +114,11 @@ const stats_text = (stats) =>
     `${AppText.get(MESH_FLIGHT_TEXT.drawn)} ${stats.draw_calls} / ${stats.triangles}`,
     ...(stats.flight
       ? [
-          text("terrain") + " " + stats.flight.levels,
+          text("terrain") +
+            " " +
+            stats.flight.levels +
+            " · " +
+            stats.flight.detail,
           text("first") + " " + (stats.flight.first?.toFixed(0) ?? "-"),
           text("gaps") +
             " " +
@@ -142,6 +152,7 @@ export default function MeshFlightScene({
       ? "98"
       : "local",
   );
+  const [tones, setTones] = useState("stored");
   const [mode, setMode] = useState("auto");
   const canvas_ref = useRef(null),
     runtime_ref = useRef(null);
@@ -160,15 +171,19 @@ export default function MeshFlightScene({
     };
   }, [flight_state, attempt]);
   useEffect(() => {
-    if (terrain === undefined)
-      runtime_ref.current?.connect?.(
-        import.meta.env.DEV && source !== "local"
-          ? lab_flight_reader(source)
-          : TilesBackend,
-        () => set_attempt((v) => v + 1),
-      );
-    else runtime_ref.current?.set_terrain?.(terrain);
-  }, [terrain, flight_state, attempt, source]);
+    if (terrain === undefined) {
+      let api = TilesBackend;
+      if (import.meta.env.DEV && source !== "local") {
+        api = lab_flight_reader(source);
+        if (tones !== "stored")
+          api.preview_tones = async (catalog, signal) => {
+            const { preview_tones } = await import("./MeshFlightTones.js");
+            return preview_tones(api, catalog, tones, signal);
+          };
+      }
+      runtime_ref.current?.connect?.(api, () => set_attempt((v) => v + 1));
+    } else runtime_ref.current?.set_terrain?.(terrain);
+  }, [terrain, flight_state, attempt, source, tones]);
   useEffect(() => {
     runtime_ref.current?.configure?.({ ...relief, mode });
     try {
@@ -176,7 +191,7 @@ export default function MeshFlightScene({
     } catch {
       /* optional */
     }
-  }, [mode, relief, flight_state, terrain, attempt, source]);
+  }, [mode, relief, flight_state, terrain, attempt, source, tones]);
   useEffect(() => {
     runtime_ref.current?.resize(width_px, height_px);
     runtime_ref.current?.set_haze(haze_percent);
@@ -209,6 +224,21 @@ export default function MeshFlightScene({
                 <option value="local">localhost</option>
               </select>
             )}
+          {import.meta.env.DEV && source !== "local" && (
+            <select
+              aria-label="Tone window"
+              value={tones}
+              onChange={(e) => {
+                setTones(e.target.value);
+                set_stats(null);
+                set_failed(false);
+              }}
+            >
+              <option value="stored">3×3 stored</option>
+              <option value="flat">5×5 direct</option>
+              <option value="blended">5×5 blended</option>
+            </select>
+          )}
           <select
             aria-label={text("terrain")}
             value={mode}
@@ -239,6 +269,23 @@ export default function MeshFlightScene({
             />
             {relief.angle}° / k {horizon_peak(relief.angle).toFixed(2)}
           </label>
+          {["grey", "pattern"].map((region) => (
+            <label className="extent" key={region}>
+              {text(region)}
+              <input
+                type="range"
+                min="0"
+                max="200"
+                aria-label={text(region)}
+                aria-valuetext={relief[region] + "%"}
+                value={relief[region]}
+                onChange={(e) =>
+                  setRelief({ ...relief, [region]: Number(e.target.value) })
+                }
+              />
+              <span>{relief[region]}%</span>
+            </label>
+          ))}
           {stats?.flight?.errors > 0 && (
             <button onClick={() => runtime_ref.current.retry_tiles()}>
               {text("retry")} ({stats.flight.errors})

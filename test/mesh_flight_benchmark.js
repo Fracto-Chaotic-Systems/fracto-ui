@@ -62,6 +62,8 @@ export async function benchmark(canvas, api, capture = () => {}) {
     await wait(() => latest.flight.levels.includes("5"));
     await frame();
     capture(canvas);
+    let maxTriangles = 0;
+    const detail = new Set();
     const levels = new Set(),
       intervals = [];
     let last = await frame(),
@@ -76,6 +78,8 @@ export async function benchmark(canvas, api, capture = () => {}) {
       intervals.push(now - last);
       last = now;
       levels.add(latest.flight.levels);
+      detail.add(latest.flight.detail);
+      maxTriangles = Math.max(maxTriangles, latest.triangles);
       if (error || latest.flight.errors) throw Error("invalid flight");
     } while (last - start < 12000);
     flight.update(entry_state);
@@ -109,6 +113,9 @@ export async function benchmark(canvas, api, capture = () => {}) {
       max: intervals.at(-1),
       over100: intervals.filter((x) => x > 100).length,
       frames: intervals.length,
+      detail: [...detail],
+      changes: latest.flight.changes,
+      maxTriangles,
       levels: [...levels],
       beneath,
       topside,

@@ -1,4 +1,7 @@
-import { flight_relief } from "../src/pages/games/meshflight/MeshFlightRelief.js";
+import {
+  flight_relief,
+  relief_preferences,
+} from "../src/pages/games/meshflight/MeshFlightRelief.js";
 import MeshFlightTerrain from "../src/pages/games/meshflight/MeshFlightTerrain.js";
 import { PerspectiveCamera, Vector3 } from "three";
 import { apply_mesh_flight_camera } from "../src/pages/games/meshflight/MeshFlightCamera.js";
@@ -186,6 +189,14 @@ test("hysteresis retains detail around one pixel per sample and releases it at d
     );
   const entered = select(0.8);
   assert(entered.split.has("033N"));
+  assert(
+    !select_flight(
+      catalog,
+      catalog.records,
+      { ...state, altitude_world: 0.8 },
+      { ...view, refinement: 1.5 },
+    ).split.has("033N"),
+  );
   assert(!select(0.92).split.has("033N"));
   assert(select(0.92, entered.split).split.has("033N"));
   assert(!select(1.2, entered.split).split.has("033N"));
@@ -253,20 +264,54 @@ test("worker stream bounds requests, retries failed files, rejects stale replies
         patterns: new Int32Array(65536).fill(1),
         validity,
       },
-      8,
+      4,
     ),
     validity,
     pixels: new Uint8Array(256 * 256 * 4),
   };
+  mesh.fallback = flight_relief(
+    {
+      heights: new Float32Array(66049).fill(0.3),
+      patterns: new Int32Array(65536).fill(1),
+      validity,
+    },
+    8,
+  );
   reply(pending[1], { mesh });
   await step(360);
   assert.equal(stream.active.size, 4);
   assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.745) < 1e-6);
+  const reads = requests.length;
+  stream.settings({
+    mode: "auto",
+    side: "beneath",
+    angle: 0,
+    grey: 200,
+    pattern: 0,
+  });
+  assert.equal(stream.height_at(-0.375, 0.375), 0.5);
+  await step(370);
+  assert.equal(stream.height_at(-0.375, 0.375), 0.5);
+  assert.equal(requests.length, reads);
+  assert.equal(stream.vertical, 1.5);
   stream.settings({ mode: "3", side: "topside", angle: 0 });
   await step(480);
   assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.255) < 1e-6);
   assert(requests.slice(2).every((r) => r.signal.aborted));
   assert.equal(stream.height_at(-0.375, -0.375), null);
+  const stride = () => stream.visible[0].patches[0].topology.stride;
+  const requestsBefore = requests.length;
+  assert.equal(stride(), 4);
+  let time = 480;
+  stream.governor.resetTiming();
+  await step(time);
+  for (let i = 0; i < 80; i++) await step((time += 25));
+  assert.equal(stream.stats(state).detail, "base");
+  assert.equal(stride(), 8);
+  for (let i = 0; i < 600; i++) await step((time += 10));
+  assert.equal(stream.stats(state).detail, "full");
+  assert.equal(stride(), 4);
+  assert.equal(requests.length, requestsBefore);
   stream.dispose();
   assert(stopped);
   assert.equal(stream.group.children.length, 0);
@@ -377,4 +422,256 @@ test("banks taper smoothly on both sides without moving the far terrain", () => 
     );
     assert.equal(offsets[4], offsets[5]);
   }
+});
+
+test("older relief settings preserve the view and invalid extents fall back independently", () => {
+  assert.deepEqual(relief_preferences({ side: "topside", angle: 12 }), {
+    side: "topside",
+    angle: 12,
+    grey: 100,
+    pattern: 100,
+  });
+  assert.deepEqual(relief_preferences({ grey: 0, pattern: 201 }), {
+    side: "beneath",
+    angle: -12,
+    grey: 0,
+    pattern: 100,
+  });
+  assert.deepEqual(relief_preferences({ grey: "25", pattern: 200 }), {
+    side: "beneath",
+    angle: -12,
+    grey: 100,
+    pattern: 200,
+  });
+});
+
+test("independent extents retain the coastline, mirrored heights and original GPU buffers", () => {
+  const mesh = coastTile("010", 0);
+  for (let y = 0; y < 256; y++) mesh.patterns.fill(2, y * 256, y * 256 + 128);
+  const surface = new MeshFlightTerrain({
+    placements: [false, true].map((mirror_y) => ({
+      mesh,
+      mirror_y,
+      stride: 4,
+    })),
+  });
+  const { left, right, top, bottom } = mesh.metadata.bounds;
+  const { geometry, material } = surface.patches[0].object;
+  const buffer = geometry.attributes.elevation;
+  const version = buffer.version;
+  const sample = (x, sign = 1) =>
+    surface.height_at(left + (right - left) * x, (sign * (top + bottom)) / 2);
+  for (const side of ["beneath", "topside"]) {
+    const sign = side === "beneath" ? 1 : -1;
+    for (const [grey, pattern] of [
+      [100, 100],
+      [0, 100],
+      [200, 0],
+      [25, 150],
+      [0, 0],
+    ]) {
+      surface.set_relief(side, 1, grey, pattern);
+      assert.equal(sample(0.5), 0.5);
+      assert.equal(sample(0.25), 0.5 + (sign * 0.28125 * pattern) / 100);
+      assert.equal(sample(0.75, -1), 0.5 - (sign * 0.28125 * grey) / 100);
+      assert.equal(geometry.attributes.elevation, buffer);
+      assert.equal(buffer.version, version);
+      assert.equal(material.uniforms.relief.value, surface.relief);
+    }
+  }
+  surface.dispose();
+});
+
+import {
+  histogram,
+  level_palettes,
+  map_tones,
+  palette,
+} from "../scripts/flight_tones.mjs";
+import { validate_tone_index } from "../src/pages/games/meshflight/MeshFlightTones.js";
+
+test("the tone window includes the second ring and reflects both rows below the axis", () => {
+  const tile = (n) =>
+    histogram({
+      patterns: [0, 1, -2, -2147483648],
+      iterations: [n, n + 10, -n - 20, NaN],
+    });
+  const grid = new Map([
+    ["0/0", tile(1)],
+    ["4/4", tile(2)],
+    ["5/4", tile(3)],
+  ]);
+  const direct = palette(grid, 8, 0, 0, 5);
+  assert.deepEqual(Object.keys(direct[0]), ["_1", "_2"]);
+  assert.deepEqual(Object.keys(direct[1]), ["_21", "_22"]);
+  assert.deepEqual(Object.keys(direct[2]), ["_11", "_12"]);
+  const reflected = new Map([
+    ["0/2", tile(2)],
+    ["0/3", tile(3)],
+    ["0/1", tile(1)],
+  ]);
+  const explicit = new Map([...reflected, ["0/4", tile(3)], ["0/5", tile(2)]]);
+  assert.deepEqual(
+    palette(reflected, 4, 0, 1, 5),
+    palette(explicit, 8, 0, 1, 5),
+  );
+});
+
+test("shared 5x5 tone maps agree along both axes and four-way corners for every category", () => {
+  const tiles = new Map();
+  for (const code of ["000", "001", "002", "003", "010", "020"]) {
+    const patterns = new Int32Array(65536),
+      iterations = new Float64Array(65536);
+    for (let i = 0; i < 65536; i++) {
+      const x = i % 256,
+        y = i >> 8;
+      patterns[i] = [0, 2, -3][((x % 255) + (y % 255)) % 3];
+      iterations[i] =
+        x === 0 || x === 255 || y === 0 || y === 255 ? 50 : Number(code) + 1;
+    }
+    tiles.set(code, { patterns, iterations });
+  }
+  const maps = level_palettes(tiles, 3);
+  const [a, b, c, d] = ["000", "001", "002", "003"].map(
+    (k) => map_tones(tiles.get(k), maps(k)).blended,
+  );
+  for (let i = 0; i < 256; i++) {
+    assert.equal(a[256 * i + 255], b[256 * i]);
+    assert.equal(a[65280 + i], c[i]);
+    assert.equal(b[65280 + i], d[i]);
+    assert.equal(c[256 * i + 255], d[256 * i]);
+  }
+  assert.equal(a[65535], d[0]);
+  assert.notEqual(a[0], 0);
+});
+
+test("preview checks hidden contributors and rejects mismatched or incomplete indexes", () => {
+  const plan = { namespace: "v2", inventory_epoch: "A", inventory_revision: 2 };
+  const a = { namespace: "v2", short_code: "010", sha256: "first" },
+    b = { ...a, short_code: "01001", sha256: "second" };
+  const catalog = { plan, records: new Map([[a.short_code, a]]) };
+  const plans = [{ ...plan, level: 5, tiles: [b] }];
+  validate_tone_index(catalog, plans, [a, b]);
+  for (const bad of [
+    [a],
+    [a, a],
+    [a, { ...b, sha256: "changed" }],
+    [{ ...a, namespace: "other" }, b],
+  ])
+    assert.throws(() => validate_tone_index(catalog, plans, bad));
+  assert.throws(() =>
+    validate_tone_index(
+      catalog,
+      [{ ...plans[0], inventory_revision: 3 }],
+      [a, b],
+    ),
+  );
+});
+
+import {
+  FlightGovernor,
+  use_fine_grid,
+} from "../src/pages/games/meshflight/MeshFlightGovernor.js";
+import { flight_stride } from "../src/pages/games/meshflight/MeshFlightRelief.js";
+
+test("governor ignores isolated stalls and pauses, sheds distant detail first and recovers gradually", () => {
+  const g = new FlightGovernor();
+  let time = 0;
+  const frames = (n, dt) => {
+    for (let i = 0; i < n; i++) g.frame((time += dt));
+  };
+  g.frame(time);
+  frames(1, 510);
+  frames(50, 10);
+  assert.equal(g.tier, 2);
+  frames(20, 25);
+  frames(1, 2000);
+  frames(20, 25);
+  assert.equal(g.tier, 2);
+  frames(20, 25);
+  assert.equal(g.tier, 1);
+  assert.deepEqual(
+    [3, 4, 5].map((l) => use_fine_grid(l, g.tier)),
+    [false, false, true],
+  );
+  frames(40, 25);
+  assert.equal(g.tier, 0);
+  frames(3 * 28, 18); // Three complete 504 ms windows in the dead band.
+  assert.equal(g.tier, 0);
+  frames(250, 10);
+  assert.equal(g.tier, 0);
+  frames(50, 10);
+  assert.equal(g.tier, 1);
+  frames(300, 10);
+  assert.equal(g.tier, 2);
+  assert.equal(g.changes, 4);
+  frames(40, 25);
+  assert.equal(g.tier, 1);
+  frames(300, 10);
+  assert.equal(g.tier, 1, "failed upgrade delays the next attempt");
+  frames(300, 10);
+  assert.equal(g.tier, 2);
+});
+
+function dualGrid(code, pattern) {
+  const mesh = coastTile(code, pattern);
+  const stride = flight_stride(code);
+  mesh.heights[128 * 257 + stride] = 0.75;
+  mesh.relief = flight_relief(mesh, stride);
+  mesh.fallback = flight_relief(mesh, stride * 2);
+  return mesh;
+}
+
+test("both grids switch geometry and contact together, retaining texture and mirrored elevation buffers", () => {
+  for (const code of ["010", "0100", "01000"]) {
+    const mesh = dualGrid(code, 1),
+      stride = flight_stride(code);
+    assert.equal(256 / stride + 1, code.length === 5 ? 129 : 65);
+    const { left, right, top, bottom } = mesh.metadata.bounds;
+    const re = left + ((right - left) * stride) / 256,
+      im = (top + bottom) / 2;
+    const tile = new MeshFlightTerrain({
+      placements: [false, true].map((mirror_y) => ({ mesh, mirror_y, stride })),
+    });
+    const [north, south] = tile.patches;
+    const texture = north.object.material.uniforms.colors.value;
+    const disposed = new Set();
+    for (const patch of tile.patches)
+      for (const grid of [patch.full, patch.fallback])
+        grid.geometry.addEventListener("dispose", () => disposed.add(grid));
+    for (const fine of [true, false, true, false]) {
+      tile.set_detail(fine);
+      const s = fine ? stride : stride * 2;
+      assert.equal(north.topology.stride, s);
+      assert.equal(north.object.geometry.index.count, 6 * (256 / s) ** 2);
+      assert.equal(
+        north.object.geometry.attributes.elevation,
+        south.object.geometry.attributes.elevation,
+      );
+      assert.equal(south.object.material.uniforms.colors.value, texture);
+      assert.equal(tile.height_at(re, im), fine ? 0.53125 : 0.78125);
+      assert.equal(tile.height_at(re, -im), tile.height_at(re, im));
+    }
+    tile.dispose();
+    assert.equal(disposed.size, 4);
+  }
+});
+
+test("coastline stays shared between adjacent tiles on either grid without mixing their edge registrations", () => {
+  const edges = new Map();
+  const a = dualGrid("010", 1),
+    b = dualGrid("011", 0);
+  const tiles = [a, b].map(
+    (mesh) =>
+      new MeshFlightTerrain({ edges, placements: [{ mesh, stride: 4 }] }),
+  );
+  const { right, top, bottom } = a.metadata.bounds;
+  for (const fine of [true, false, true]) {
+    for (const tile of tiles) {
+      tile.set_detail(fine);
+      assert.equal(tile.height_at(right, (top + bottom) / 2), 0.5);
+    }
+  }
+  tiles.forEach((t) => t.dispose());
+  assert.equal(edges.size, 0);
 });

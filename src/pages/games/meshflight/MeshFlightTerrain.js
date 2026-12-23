@@ -31,13 +31,14 @@ export function flight_bounds(
 
 const vertexShader = `
 uniform vec4 borders;
-uniform vec2 relief;
+uniform vec3 relief;
 attribute float elevation;
 varying vec2 texel;
 varying vec3 relative;
 void main(){
   vec2 xz=mix(borders.xy,borders.zw,position.xz);
-  float y=elevation*relief.x+relief.y;
+  float delta=elevation-0.5;
+  float y=relief.z+min(delta,0.0)*relief.x+max(delta,0.0)*relief.y;
   texel=position.xz;
   relative=vec3(xz.x,y-1.,xz.y);
  gl_Position=projectionMatrix*viewMatrix*vec4(xz.x,y,xz.y,1.0);
@@ -68,10 +69,17 @@ const sharedGrid = grid();
 export default class MeshFlightTerrain {
   group = new THREE.Group();
   haze = { value: 0 };
-  relief = new THREE.Vector2();
+  relief = new THREE.Vector3();
   patches = [];
   detach = [];
-  constructor({ edges = new Map(), placements, side = "beneath", peak = 1 }) {
+  constructor({
+    edges = new Map(),
+    placements,
+    side = "beneath",
+    peak = 1,
+    grey = 100,
+    pattern = 100,
+  }) {
     const levels = new Map(),
       files = new Map(),
       indices = new Map();
@@ -88,7 +96,7 @@ export default class MeshFlightTerrain {
         throw Error("Incompatible flight selection");
       levels.set(level, stride);
     }
-    this.set_relief(side, peak);
+    this.set_relief(side, peak, grey, pattern);
     const position = sharedGrid;
     for (const { mesh, stride = 1, mirror_y = false } of placements) {
       if (!files.has(mesh)) {
@@ -105,20 +113,33 @@ export default class MeshFlightTerrain {
         texture.needsUpdate = true;
         const relief = mesh.relief ?? flight_relief(mesh, stride);
         if (relief.stride !== stride) throw Error("Incompatible flight stride");
-        const elevation = new THREE.BufferAttribute(relief.elevation, 1);
-        this.detach.push(
-          join_flight_edges(edges, { ...mesh, relief }, elevation),
-        );
-        files.set(mesh, { texture, elevation });
+        const prepare = (surface) => {
+          const elevation = new THREE.BufferAttribute(surface.elevation, 1);
+          this.detach.push(
+            join_flight_edges(edges, { ...mesh, relief: surface }, elevation),
+          );
+          return { elevation, stride: surface.stride };
+        };
+        files.set(mesh, {
+          texture,
+          fine: prepare(relief),
+          coarse: mesh.fallback && prepare(mesh.fallback),
+        });
       }
-      const { texture, elevation } = files.get(mesh);
-      const topology = flight_topology(mesh, stride, mirror_y);
-      if (!indices.has(topology))
-        indices.set(topology, new THREE.BufferAttribute(topology.indices, 1));
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", position);
-      geometry.setAttribute("elevation", elevation);
-      geometry.setIndex(indices.get(topology));
+      const { texture, fine, coarse } = files.get(mesh);
+      const build = (surface) => {
+        const topology = flight_topology(mesh, surface.stride, mirror_y);
+        if (!indices.has(topology))
+          indices.set(topology, new THREE.BufferAttribute(topology.indices, 1));
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", position);
+        geometry.setAttribute("elevation", surface.elevation);
+        geometry.setIndex(indices.get(topology));
+        return { geometry, topology };
+      };
+      const full = build(fine),
+        fallback = coarse && build(coarse);
+      const { geometry, topology } = full;
       const borders = new THREE.Vector4();
       const material = new THREE.ShaderMaterial({
         vertexShader,
@@ -133,20 +154,26 @@ export default class MeshFlightTerrain {
       const object = new THREE.Mesh(geometry, material);
       object.frustumCulled = false;
       this.group.add(object);
-      this.patches.push({ mesh, topology, borders, object });
+      this.patches.push({ mesh, topology, borders, object, full, fallback });
     }
     this.patches.sort(
       (a, b) =>
         b.mesh.metadata.short_code.length - a.mesh.metadata.short_code.length,
     );
   }
-  set_relief(side, peak) {
+  // Switch both hemispheres and contact queries in one selection pass.
+  set_detail(fine) {
+    for (const patch of this.patches) {
+      const next = fine || !patch.fallback ? patch.full : patch.fallback;
+      patch.topology = next.topology;
+      patch.object.geometry = next.geometry;
+    }
+  }
+  set_relief(side, peak, grey = 100, pattern = 100) {
     if (!["beneath", "topside"].includes(side) || !Number.isFinite(peak))
       throw Error("Invalid flight relief");
-    this.relief.set(
-      side === "beneath" ? -peak : peak,
-      side === "beneath" ? peak : 0,
-    );
+    const scale = (side === "beneath" ? -peak : peak) / 100;
+    this.relief.set(pattern * scale, grey * scale, peak / 2);
   }
   update(state, haze = 0) {
     this.haze.value = haze;
@@ -164,7 +191,12 @@ export default class MeshFlightTerrain {
         (re - left) / (right - left),
         (top - (topology.mirror_y ? -im : im)) / (top - bottom),
       );
-      if (n !== null) return n * this.relief.x + this.relief.y;
+      // Every triangle is on one side of the shore or exactly level,
+      // so this piecewise linear transform commutes with interpolation.
+      if (n !== null)
+        return (
+          this.relief.z + (n - 0.5) * (n < 0.5 ? this.relief.x : this.relief.y)
+        );
     }
     return null;
   }
@@ -172,9 +204,10 @@ export default class MeshFlightTerrain {
     for (const detach of this.detach) detach();
     this.detach = [];
     const textures = new Set();
-    for (const { object } of this.patches) {
+    for (const { object, full, fallback } of this.patches) {
       textures.add(object.material.uniforms.colors.value);
-      object.geometry.dispose();
+      full.geometry.dispose();
+      fallback?.geometry.dispose();
       object.material.dispose();
     }
     for (const texture of textures) texture.dispose();

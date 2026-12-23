@@ -68,7 +68,7 @@ export async function flight_catalog(api, signal) {
 }
 
 const bounds = new Map();
-function distance(code, mirror, state, planes, haze) {
+function distance(code, mirror, state, planes, haze, vertical) {
   if (!bounds.has(code)) bounds.set(code, bounds_from_short_code(code));
   const { left, right, top, bottom } = bounds.get(code);
   const x = (left + right) / 2 - state.position_re,
@@ -78,7 +78,10 @@ function distance(code, mirror, state, planes, haze) {
   // Conservative vertical range for both relief signs, including the highest horizon setting.
   for (const [a, b, c] of planes)
     if (
-      a * x + c * z + r * (Math.abs(a) + Math.abs(c)) + 1.25 * h * Math.abs(b) <
+      a * x +
+        c * z +
+        r * (Math.abs(a) + Math.abs(c)) +
+        vertical * h * Math.abs(b) <
       0
     )
       return Infinity;
@@ -94,7 +97,7 @@ export function select_flight(
   { records, roots },
   resident,
   state,
-  { width, height, haze = 0, mode = "auto" },
+  { width, height, haze = 0, mode = "auto", vertical = 1.25, refinement = 1 },
   previous = new Set(),
 ) {
   const { forward, up, right } = mesh_flight_camera(state);
@@ -117,7 +120,7 @@ export function select_flight(
     wanted.set(code, Math.min(wanted.get(code) ?? Infinity, d));
   }
   function visit(code, mirror_y) {
-    const d = distance(code, mirror_y, state, planes, haze);
+    const d = distance(code, mirror_y, state, planes, haze, vertical);
     if (!Number.isFinite(d)) return;
     const key = code + (mirror_y ? "S" : "N"),
       level = code.length;
@@ -127,7 +130,7 @@ export function select_flight(
     if (
       level >= 5 ||
       mode !== "auto" ||
-      pixels < (previous.has(key) ? 0.85 : 1.05)
+      pixels < refinement * (previous.has(key) ? 0.85 : 1.05)
     )
       return;
     const children = [0, 1, 2, 3].map((i) => code + i);
@@ -138,7 +141,9 @@ export function select_flight(
     mode === "4" ? [...records.keys()].filter((c) => c.length === 4) : roots;
   for (const code of base) {
     const near = Math.min(
-      ...[false, true].map((m) => distance(code, m, state, planes, haze)),
+      ...[false, true].map((m) =>
+        distance(code, m, state, planes, haze, vertical),
+      ),
     );
     if (code.length === 3 || Number.isFinite(near))
       request(code, Number.isFinite(near) ? near : 1e9);

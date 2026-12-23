@@ -9,7 +9,8 @@ If Windows bind-mounted changes are visible in the container but Vite still serv
 ## Flying
 
 - **Adaptive 3–5** starts with ready northern level-3 files and mirrors them south. Close terrain can replace each parent with four children. Missing children, damaged files and incomplete downloads leave the parent in place. Missing roots and holes reveal the reference grid and have no sampled surface. **L3** and **L4** isolate a single native level for comparison.
-- **Beneath** raises low-iteration colored patterns and lowers low-iteration grey escape regions. They meet at half the peak height. **Topside** reverses the mapping. The peak horizon control sets `k = 1 + 2 tan(angle)` with an eye height of 1. Side and angle persist locally. A fresh session starts at −12° so the opening plateau stays below the eye. Positive settings may put the eye inside the surface. Collision response remains future work.
+- **Beneath** raises low-iteration colored patterns and lowers low-iteration grey escape regions. They meet at half the peak height. **Topside** reverses the mapping. The peak horizon control sets `k = 1 + 2 tan(angle)` with an eye height of 1. Side, angle and both relief sliders persist locally. A fresh session starts at −12° so the opening plateau stays below the eye. Positive settings may put the eye inside the surface. Collision response remains future work.
+- **Grey relief** and **Pattern relief** independently scale the distance from the coast. At 0% that region is flat at the coast, 100% keeps the original shape and 200% doubles its extent. Topside reverses direction while each slider stays attached to its color class. The sliders update shader uniforms and contact heights without rebuilding the mesh.
 - The overlay includes level mix, first terrain draw in milliseconds, root gaps, failed downloads, raw min/max height, sampled elevation under the eye, frame and CPU time, draw calls and triangles. Retry failed files in place. A service inventory revision change reloads the view.
 
 ## Rendering path
@@ -18,13 +19,29 @@ If Windows bind-mounted changes are visible in the container but Vite still serv
 
 `MeshFlightStream.js` permits four pending reads or staged files, cancels obsolete work, pins the roots and bounds the remaining cache to 128 intermediate and 48 fine files. `MeshFlight.worker.js` checks the compressed SHA-256, decodes the v2 profile and window metadata, and prepares stored-tone RGBA pixels. Each frame installs at most one file. Both hemisphere placements share elevation and texture data.
 
-`MeshFlightTerrain.js` uses the SDK validity-aware topology and the same triangles for height queries. Strides are 8 at levels 3 and 4 and 4 at level 5. A fixed scale keeps the coast stable as the visible tiles change. World endpoints use double precision relative to the eye, divided by flight altitude. East is positive X and north is negative Z. The renderer uses mipmaps and squared-distance haze. Mixed-level edges are not welded. Stored tones can change across tile boundaries.
+`MeshFlightTerrain.js` uses the SDK validity-aware topology and the same triangles for height queries. Full detail uses stride 4 at levels 3 and 4 and stride 2 at level 5. A fixed scale keeps the coast stable as the visible tiles change. World endpoints use double precision relative to the eye, divided by flight altitude. East is positive X and north is negative Z. The renderer uses mipmaps and squared-distance haze. Mixed-level edges are not welded. Stored tones can change across tile boundaries.
+
+## Frame-time governor
+
+The overlay shows the source levels and current geometry setting. **Full** draws 65×65 grids on levels 3–4 and 129×129 on level 5. **Near** drops levels 3–4 to 33×33 and keeps level 5 at 129×129. **Base** restores the previous 33×33 and 65×65 grids and raises the automatic refinement threshold by 50%. Fixed source level selections still govern triangle density. Canvas resolution and texture sampling stay unchanged.
+
+The governor targets 60 FPS. Two consecutive half-second windows averaging over 18 ms per frame drop one step. Six windows at or below 17 ms restore one step. If a promotion fails within five seconds, the next recovery wait doubles up to 24 seconds. Hidden or inactive views and gaps of one second or longer reset timing. Only visible terrain counts.
+
+Both grids are prepared during initial decode and share the texture. A separate elevation array and coastline mask for the fallback cost about 260 KiB of CPU memory per cached file, plus topology and any GPU uploads. A selection change swaps the active geometry and contact topology together across both hemispheres. A grid change alone does not require new mesh reads.
 
 ## Coastline relief
 
 The worker classifies each draw triangle from all valid native samples in its footprint, including negative pattern codes other than the invalid sentinel. A mixed triangle lies at half height. The distance from that height is half the square of one minus the stored normalized log height, eased to zero over four grid intervals near the shore. This deliberately flattens features narrower than a triangle. The texture, v2 files and validity mask stay unchanged.
 
 The east and south edges lack a separate row of pattern data. When same-level neighbors arrive, the renderer combines edge classifications and uses the smaller relief magnitude at shared vertices. The mirrored placement and contact queries use the same elevation buffer. The worker does the interior work once per file, with no extra draw calls or per-frame shoreline scan.
+
+## Tone comparison on Fracto-4
+
+Run `npm run preview:mesh-tones -- 98` in the UI checkout to generate the ignored local archives from a ready level 3–5 inventory. The script uses four concurrent read-only requests and checks the namespace, revision, code and compressed digest. A tile outside a complete flight quartet still contributes to its neighbors. The experiment uses ready mesh samples as its source. A missing mesh is absent from the sample, even if its underlying source tile exists.
+
+Reload Games → Test at localhost:3106, select a lab host, and use **Tone window**. The default **3×3 stored** reads v2 unchanged. **5×5 direct** uses one histogram per category for the whole 25-tile footprint. **5×5 blended** balances each corner over the nearest 4×4 tiles, then bilinearly interpolates their four tones for each sample before rounding. Their union is the same 5×5 footprint. Both placements of reflected rows contribute. Coordinates 0 and 255 use the exact shared corner weights, so equal iterations in the same category on either side of a same-level edge get equal tones. Pattern hue, texture filtering and geometry are unchanged.
+
+Changing the menu reconnects the stream. Each preview loads one compressed archive once per connection and checks its digest and complete source list before drawing. If the inventory changes, regenerate the archives or return to stored tones. For a timed circuit use `npm run benchmark:mesh-flight -- 98 blended` (or `flat`, `stored`). The report gives matching pair count and then, per variant, differing pairs, mean absolute tone difference, p95 and maximum. Differences in source values, LOD and texture mipmaps are outside this metric.
 
 ## Verification
 

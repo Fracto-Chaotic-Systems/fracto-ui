@@ -18,6 +18,8 @@ varying vec2 v_xz;
 void main() {
   v_xz = position.xz;
   gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  // Depth-test the fallback grid at the far plane, even below zero relief.
+  gl_Position.z = gl_Position.w;
 }`;
 const FRAGMENT = `
 uniform float u_scale;
@@ -150,7 +152,10 @@ export function start_mesh_flight_scene(
           draw_calls: renderer.info.render.calls,
           triangles: renderer.info.render.triangles,
         });
-    } else meter.reset();
+    } else {
+      meter.reset();
+      stream?.governor.resetTiming();
+    }
     frame = target_window.requestAnimationFrame(draw);
   };
   const lost = (event) => {
@@ -169,10 +174,6 @@ export function start_mesh_flight_scene(
       });
       scene.add(stream.group);
       plane.visible = true;
-      // Keep the reference grid just below the terrain for uncovered roots.
-      material.polygonOffset = true;
-      material.polygonOffsetFactor = 1;
-      material.polygonOffsetUnits = 2;
     },
     configure(options) {
       stream?.settings(options);
@@ -189,8 +190,8 @@ export function start_mesh_flight_scene(
       plane.visible = !terrain;
       if (terrain) scene.add(terrain.group);
     },
-    set_relief(side, peak) {
-      terrain?.set_relief(side, peak);
+    set_relief(side, peak, grey, pattern) {
+      terrain?.set_relief(side, peak, grey, pattern);
     },
     height_at(re, im) {
       return terrain?.height_at(re, im) ?? null;

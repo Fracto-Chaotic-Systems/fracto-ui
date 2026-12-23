@@ -1,6 +1,19 @@
 import { valid_vertex } from "@fracto/sdk/terrain/GeometryV2.js";
 
-export const flight_stride = (code) => (code.length === 5 ? 4 : 8);
+// Percentages are persisted with the horizon and orientation. Older saved
+// views have neither field, and should keep the original relief.
+export function relief_preferences(saved) {
+  const percent = (n) => (Number.isInteger(n) && n >= 0 && n <= 200 ? n : 100);
+  const angle = saved?.angle;
+  return {
+    angle: Number.isInteger(angle) && angle >= -25 && angle <= 30 ? angle : -12,
+    side: saved?.side === "topside" ? "topside" : "beneath",
+    grey: percent(saved?.grey),
+    pattern: percent(saved?.pattern),
+  };
+}
+
+export const flight_stride = (code) => (code.length === 5 ? 2 : 4);
 
 // Ease into the shore over four grid intervals. Scatter only from coast
 // vertices, so uniformly colored tiles skip the neighborhood search.
@@ -88,7 +101,7 @@ export function join_flight_edges(edges, mesh, attribute) {
     if (!valid_vertex(mesh.validity, i)) return;
     const re = bounds.left + ((bounds.right - bounds.left) * x) / side;
     const im = bounds.top - ((bounds.top - bounds.bottom) * y) / side;
-    const key = short_code.length + "/" + re + "/" + im;
+    const key = stride + "/" + short_code.length + "/" + re + "/" + im;
     let group = edges.get(key);
     if (!group) edges.set(key, (group = new Set()));
     const entry = { attribute, i, mask: masks[y * (side + 1) + x] };

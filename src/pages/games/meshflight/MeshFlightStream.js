@@ -1,4 +1,5 @@
-import { flight_stride } from "./MeshFlightRelief.js";
+import { FlightGovernor, use_fine_grid } from "./MeshFlightGovernor.js";
+import { flight_stride, relief_preferences } from "./MeshFlightRelief.js";
 import * as THREE from "three";
 import { watch_mesh_revision } from "@fracto/sdk/terrain/Revision.js";
 import MeshFlightTerrain from "./MeshFlightTerrain.js";
@@ -12,6 +13,7 @@ import {
 // resources participate in selection, so a failed child leaves its parent intact.
 export class FlightStream {
   group = new THREE.Group();
+  governor = new FlightGovernor();
   edges = new Map();
   cache = new Map();
   active = new Map();
@@ -28,6 +30,9 @@ export class FlightStream {
   mode = "auto";
   side = "beneath";
   peak = 1;
+  grey = 100;
+  pattern = 100;
+  vertical = 1.25;
   constructor(
     api,
     {
@@ -57,7 +62,9 @@ export class FlightStream {
     };
     const { signal } = this.controller;
     this.ready = flight_catalog(api, signal)
-      .then((catalog) => {
+      .then(async (catalog) => {
+        if (api.preview_tones)
+          this.tones = await api.preview_tones(catalog, signal);
         if (signal.aborted) return;
         this.catalog = catalog;
         this.stop = watch_mesh_revision(
@@ -90,11 +97,17 @@ export class FlightStream {
           cache: "no-store",
         })
         .then((bytes) => {
-          if (!task.signal.aborted)
-            this.worker.postMessage(
-              { record: this.catalog.records.get(code), bytes, id: task.id },
-              [bytes],
-            );
+          if (task.signal.aborted) return;
+          const tones = this.tones?.get(code)?.slice();
+          this.worker.postMessage(
+            {
+              record: this.catalog.records.get(code),
+              bytes,
+              id: task.id,
+              tones,
+            },
+            tones ? [bytes, tones.buffer] : [bytes],
+          );
         })
         .catch(() => {
           if (task.signal.aborted) return;
@@ -104,11 +117,27 @@ export class FlightStream {
         });
     }
   }
-  settings({ side, angle, mode }) {
+  settings(options) {
+    const { side, angle, grey, pattern } = relief_preferences(options);
     this.side = side;
     this.peak = horizon_peak(angle);
-    this.mode = mode;
-    this.dirty = true;
+    this.grey = grey;
+    this.pattern = pattern;
+    // Include exaggerated relief on either side of the eye in frustum tests.
+    const coast = this.peak / 2;
+    const vertical = Math.max(
+      1.25,
+      Math.abs(coast - 1) + (coast * Math.max(grey, pattern)) / 100,
+    );
+    if (this.mode !== options.mode || this.vertical !== vertical)
+      this.dirty = true;
+    this.vertical = vertical;
+    this.mode = options.mode;
+    this.apply_relief();
+  }
+  apply_relief() {
+    for (const tile of this.visible)
+      tile.set_relief(this.side, this.peak, this.grey, this.pattern);
   }
   retry() {
     this.failures.clear();
@@ -149,7 +178,12 @@ export class FlightStream {
       this.catalog,
       this.cache,
       state,
-      { ...view, mode: this.mode },
+      {
+        ...view,
+        mode: this.mode,
+        vertical: this.vertical,
+        refinement: this.governor.tier === 0 ? 1.5 : 1,
+      },
       this.previous,
     );
     this.previous = selection.split;
@@ -167,12 +201,14 @@ export class FlightStream {
       const tile = this.cache.get(code);
       if (!visible.has(tile)) {
         for (const patch of tile.patches) patch.object.visible = false;
+        tile.set_detail(use_fine_grid(code.length, this.governor.tier));
         tile.group.visible = true;
         visible.add(tile);
       }
       tile.patches[Number(mirror_y)].object.visible = true;
     }
     this.visible = [...visible];
+    this.apply_relief();
     this.levels = [...new Set(selection.placements.map((p) => p.code.length))]
       .sort()
       .join("/");
@@ -189,6 +225,8 @@ export class FlightStream {
   }
   update(state, view, time) {
     if (!this.catalog) return;
+    if (!this.visible.length) this.governor.resetTiming();
+    else if (this.governor.frame(time)) this.dirty = true;
     if (this.staging.length) this.install(this.staging.shift());
     const pose = [
       state.position_re,
@@ -212,11 +250,7 @@ export class FlightStream {
       this.dirty = false;
       this.select(state, view);
     }
-    if (!this.visible.length) return;
-    for (const tile of this.visible) {
-      tile.set_relief(this.side, this.peak);
-      tile.update(state, view.haze);
-    }
+    for (const tile of this.visible) tile.update(state, view.haze);
   }
   height_at(re, im) {
     for (const tile of this.visible) {
@@ -227,6 +261,8 @@ export class FlightStream {
   }
   stats(state) {
     return {
+      detail: ["base", "near", "full"][this.governor.tier],
+      changes: this.governor.changes,
       levels: this.levels || "-",
       loaded: this.cache.size,
       errors: this.failures.size,
