@@ -381,26 +381,13 @@ export default class SimulatorTerrain extends Component {
     if (plan.boundary_policy !== "neighbor-halo-v1") return true;
     const summary = await TilesBackend.mesh_inventory({ cache: "no-store" });
     if (sequence !== this.sequence) return false;
-    let observed = plan;
     if (!same_inventory_revision(plan, summary)) {
-      // Unrelated publication elsewhere in the lab need not starve this view.
-      const latest = await TilesBackend.mesh_terrain(this.plan_params());
-      if (sequence !== this.sequence) return false;
-      if (
-        plan.namespace !== latest.namespace ||
-        plan.inventory_epoch !== latest.inventory_epoch ||
-        JSON.stringify(plan.base_tiles ?? plan.tiles) !==
-          JSON.stringify(latest.tiles) ||
-        JSON.stringify(plan.refinements) !== JSON.stringify(latest.refinements)
-      ) {
-        this.refresh_inventory();
-        return false;
-      }
-      observed = latest;
+      this.refresh_inventory();
+      return false;
     }
     this.stop_revision_watch?.();
     this.stop_revision_watch = watch_mesh_revision(
-      observed,
+      plan,
       TilesBackend.mesh_inventory,
       this.refresh_inventory,
     );

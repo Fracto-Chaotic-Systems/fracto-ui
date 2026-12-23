@@ -1,3 +1,4 @@
+import { same_inventory_revision } from "@fracto/sdk/terrain/Revision.js";
 import { stored_digest } from "../../assets/WindowMeshReader.js";
 
 // The ordinary flight catalog omits incomplete L5 quartets. They still
@@ -8,6 +9,10 @@ export function validate_tone_index(catalog, plans, records) {
   for (const plan of plans) {
     if (
       plan.level !== 5 ||
+      !same_inventory_revision(catalog.plan, {
+        ...plan,
+        revision: plan.inventory_revision,
+      }) ||
       plan.namespace !== namespace ||
       plan.inventory_epoch !== inventory_epoch ||
       plan.inventory_revision !== inventory_revision
@@ -39,6 +44,7 @@ export async function preview_tones(
   signal,
   request = fetch,
 ) {
+  if (catalog.plan.profile?.version !== 2) throw Error("Preview requires v2");
   if (!["flat", "blended"].includes(mode)) throw Error("Unknown preview mode");
   const options = { signal, cache: "no-store" };
   const read = async (suffix) => {

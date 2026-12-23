@@ -1,3 +1,4 @@
+import { mesh_scope, plan_profile } from "@fracto/sdk/terrain/Profile.js";
 import {
   terrain_palette,
   terrain_palette_mapper,
@@ -12,14 +13,14 @@ export default class SimulatorMeshTextures {
     const base = plan.base_tiles || plan.tiles;
     return JSON.stringify([
       plan.region,
-      plan.namespace,
+      mesh_scope(plan),
       base.map((tile) => [tile.short_code, tile.sha256, tile.instances]),
     ]);
   }
   prepare(entries, plan) {
     // GPU-only entries have no CPU samples to recolor. Their stored tones
     // remain valid even when another tile in the selection failed to load.
-    if (plan.boundary_policy === "neighbor-halo-v1") {
+    if (plan_profile(plan).version >= 2) {
       const key = this.key_for(plan);
       if (key !== this.key) this.cache.clear();
       this.key = key;

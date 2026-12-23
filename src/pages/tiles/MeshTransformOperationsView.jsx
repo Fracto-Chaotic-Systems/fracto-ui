@@ -68,6 +68,7 @@ export default function MeshTransformOperationsView({
             short_code={job?.preview_short_code}
             sha256={job?.preview_sha256}
             namespace={job?.namespace}
+            profile={job?.profile}
             boundary_policy={job?.boundary_policy}
             scope={selection.region.scope}
           />

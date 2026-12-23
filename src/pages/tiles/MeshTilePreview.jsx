@@ -62,6 +62,7 @@ export default class MeshTilePreview extends Component {
     frame: PropTypes.object,
     short_code: PropTypes.string,
     namespace: PropTypes.string,
+    profile: PropTypes.object,
     sha256: PropTypes.string,
     boundary_policy: PropTypes.string,
     scope: PropTypes.number.isRequired,
@@ -94,6 +95,7 @@ export default class MeshTilePreview extends Component {
     else if (
       previous.short_code !== this.props.short_code ||
       previous.sha256 !== this.props.sha256 ||
+      previous.profile?.version !== this.props.profile?.version ||
       previous.namespace !== this.props.namespace ||
       previous.boundary_policy !== this.props.boundary_policy
     )
@@ -187,6 +189,7 @@ export default class MeshTilePreview extends Component {
     this.setState({ status: "preview_loading" });
     try {
       const compressed = await TilesBackend.mesh_file(code, {
+        identity: this.props,
         signal: request.signal,
       });
       const data = await decode_preview_mesh(

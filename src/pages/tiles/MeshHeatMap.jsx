@@ -7,7 +7,7 @@ import MeshHeatMapView from "./MeshHeatMapView.jsx";
 
 const POLL_MS = 5000;
 const token = (data) =>
-  `${data.inventory_epoch ?? ""}|${data.namespace}|${data.inventory_revision ?? data.revision}`;
+  `${data.inventory_epoch ?? ""}|${data.namespace}|${JSON.stringify(data.profile)}|${data.inventory_revision ?? data.revision}`;
 
 export function mesh_map_params({ frame_settings: frame, width_px }) {
   const aspect = frame?.aspect_ratio ?? 1;

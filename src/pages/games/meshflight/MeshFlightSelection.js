@@ -1,3 +1,4 @@
+import { compact_profile } from "../../assets/WindowMeshReader.js";
 import { bounds_from_short_code } from "@fracto/sdk/utils/TileBounds.js";
 import { same_inventory_revision } from "@fracto/sdk/terrain/Revision.js";
 import { mesh_flight_camera } from "./MeshFlightCamera.js";
@@ -33,6 +34,7 @@ export async function flight_catalog(api, signal) {
     !Number.isSafeInteger(summary.revision)
   )
     throw Error("Invalid flight inventory");
+  const profile = compact_profile(summary.profile);
   const records = new Map();
   function add(tile, level) {
     const { short_code: code, sha256 } = tile;
@@ -46,7 +48,10 @@ export async function flight_catalog(api, signal) {
       throw Error("Invalid flight record");
     records.set(code, {
       short_code: code,
+      profile,
       namespace: summary.namespace,
+      inventory_epoch: summary.inventory_epoch,
+      inventory_revision: summary.revision,
       sha256,
     });
   }
@@ -63,7 +68,7 @@ export async function flight_catalog(api, signal) {
         for (const tile of group.children) add(tile, plan.level + 1);
   }
   const roots = [...records.keys()].filter((c) => c.length === 3).sort();
-  if (!roots.length) throw Error("No v2 flight roots");
+  if (!roots.length) throw Error("No flight roots");
   return { records, roots, plan: plans[0] };
 }
 

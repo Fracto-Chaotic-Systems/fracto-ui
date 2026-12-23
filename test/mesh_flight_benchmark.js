@@ -10,7 +10,12 @@ import {
 
 // Reproducible low figure eight through the same area on either origin.
 // Frame sampling is independent of the simulation clock.
-export async function benchmark(canvas, api, capture = () => {}) {
+export async function benchmark(
+  canvas,
+  api,
+  capture = () => {},
+  { width = 960, height = 540, haze = 25 } = {},
+) {
   const flight = create_flight_state(INITIAL_FLIGHT_STATE);
   const route = compile_flight_plan({
     ...DEFAULT_FLIGHT_PLAN,
@@ -25,7 +30,16 @@ export async function benchmark(canvas, api, capture = () => {}) {
     altitude_world: 0.13,
   };
   let latest, error;
+  let peak = 0,
+    measuring = false;
+  const tiers = [0, 0, 0];
   const scene = start_mesh_flight_scene(canvas, flight, {
+    on_frame: (triangles, levels, tier) => {
+      if (measuring) {
+        peak = Math.max(peak, triangles);
+        tiers[tier]++;
+      }
+    },
     on_error: (e) => {
       error = e;
     },
@@ -43,8 +57,8 @@ export async function benchmark(canvas, api, capture = () => {}) {
     }
   };
   try {
-    scene.resize(960, 540);
-    scene.set_haze(25);
+    scene.resize(width, height, 1);
+    scene.set_haze(haze);
     scene.connect(api, () => {
       error = Error("inventory changed");
     });
@@ -61,27 +75,46 @@ export async function benchmark(canvas, api, capture = () => {}) {
     configure("auto");
     await wait(() => latest.flight.levels.includes("5"));
     await frame();
-    capture(canvas);
-    let maxTriangles = 0;
+    capture(canvas, "fixed");
+    scene.set_haze(0);
+    await frame();
+    capture(canvas, "clear");
+    scene.set_haze(haze);
+    if (canvas.width !== width || canvas.height !== height)
+      throw Error("Wrong drawing buffer");
     const detail = new Set();
     const levels = new Set(),
       intervals = [];
     let last = await frame(),
       start = last;
+    measuring = true;
     do {
       const t = (last - start) / 1000;
       flight.update({
         ...route({ elapsed_seconds: t, entry_state }),
-        altitude_world: 0.13 + 0.45 * Math.sin((t * Math.PI) / 12) ** 2,
+        altitude_world:
+          0.13 +
+          ((1.3 * height) / 540 - 0.13) * Math.sin((t * Math.PI) / 12) ** 2,
       });
       const now = await frame();
       intervals.push(now - last);
       last = now;
       levels.add(latest.flight.levels);
       detail.add(latest.flight.detail);
-      maxTriangles = Math.max(maxTriangles, latest.triangles);
+
       if (error || latest.flight.errors) throw Error("invalid flight");
     } while (last - start < 12000);
+    measuring = false;
+    flight.update({
+      ...route({ elapsed_seconds: 1.4, entry_state }),
+      altitude_world: 0.22,
+    });
+    await frame();
+    capture(canvas, "turn");
+    scene.set_haze(0);
+    await frame();
+    capture(canvas, "turnclear");
+    scene.set_haze(haze);
     flight.update(entry_state);
     await wait(
       () =>
@@ -107,15 +140,19 @@ export async function benchmark(canvas, api, capture = () => {}) {
       throw Error("Relief mismatch");
     intervals.sort((a, b) => a - b);
     return {
+      width: canvas.width,
+      height: canvas.height,
       first,
       fps: (1000 * intervals.length) / (last - start),
       p95: intervals[Math.floor(0.95 * intervals.length)],
+      p99: intervals[Math.floor(0.99 * intervals.length)],
       max: intervals.at(-1),
       over100: intervals.filter((x) => x > 100).length,
       frames: intervals.length,
       detail: [...detail],
       changes: latest.flight.changes,
-      maxTriangles,
+      maxTriangles: peak,
+      tiers,
       levels: [...levels],
       beneath,
       topside,

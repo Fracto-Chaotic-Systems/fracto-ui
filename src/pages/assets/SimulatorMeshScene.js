@@ -1,3 +1,4 @@
+import { mesh_scope, plan_profile } from "@fracto/sdk/terrain/Profile.js";
 import * as THREE from "three";
 import { TERRAIN_HEIGHT_SCOPE_RATIO } from "./SimulatorTerrainData.js";
 import SimulatorTerrainWelding from "./SimulatorTerrainWelding.js";
@@ -23,6 +24,11 @@ export default class SimulatorMeshScene {
   }
   install(data, wireframe) {
     const { plan, items } = data;
+    const scopeKey = mesh_scope(plan);
+    if (this.scopeKey !== scopeKey) {
+      for (const key of this.keys()) this.evict(key);
+      this.scopeKey = scopeKey;
+    }
     this.group.clear();
     const { scope, focal_point, aspect_ratio } = plan.region;
     this.region = plan.region;
@@ -92,14 +98,11 @@ export default class SimulatorMeshScene {
         this.group.add(mesh);
       }
     }
-    this.welding.apply(
-      this.group.children,
-      plan.boundary_policy === "neighbor-halo-v1",
-    );
+    this.welding.apply(this.group.children, plan_profile(plan).version >= 2);
     const visible = new Set(items.map((item) => item.key));
     for (const tile of plan.base_tiles || [])
       visible.add(
-        `${plan.namespace}/${tile.short_code}/${tile.sha256}${data.escape_scale && data.escape_scale !== 1 ? `/escape-${data.escape_scale}` : ""}`,
+        `${scopeKey}/${tile.short_code}/${tile.sha256}${data.escape_scale && data.escape_scale !== 1 ? `/escape-${data.escape_scale}` : ""}`,
       );
     this.palette_key = data.palette_key ?? null;
     while (this.cache.size > 64) {

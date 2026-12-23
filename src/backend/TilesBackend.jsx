@@ -1,3 +1,4 @@
+import { mesh_query } from "@fracto/sdk/terrain/Profile.js";
 import axios from "axios";
 
 import { service_origin } from "../utils/service_origin.jsx";
@@ -41,16 +42,15 @@ export class TilesBackend {
       options,
     );
 
-  static mesh_url = (short_code) =>
-    `${service_origin("tiles")}/meshes/${encodeURIComponent(short_code)}`;
+  static mesh_url = (short_code, identity) =>
+    `${service_origin("tiles")}/meshes/${encodeURIComponent(short_code)}` +
+    mesh_query(identity);
   static mesh_file = async (short_code, options = {}) => {
-    const response = await fetch(
-      `${service_origin("tiles")}/meshes/${encodeURIComponent(short_code)}`,
-      {
-        credentials: "include",
-        ...options,
-      },
-    );
+    const { identity, ...request } = options;
+    const response = await fetch(TilesBackend.mesh_url(short_code, identity), {
+      credentials: "include",
+      ...request,
+    });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.arrayBuffer();
   };

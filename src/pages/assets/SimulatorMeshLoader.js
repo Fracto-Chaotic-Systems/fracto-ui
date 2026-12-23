@@ -1,3 +1,4 @@
+import { plan_profile } from "@fracto/sdk/terrain/Profile.js";
 import TilesBackend from "../../backend/TilesBackend.jsx";
 
 const aborted = () =>
@@ -59,6 +60,7 @@ export default class SimulatorMeshLoader {
         options.plan ||
         (await this.fetch_plan(params, { signal: controller.signal }));
       if (id !== this.sequence) throw aborted();
+      plan_profile(plan);
       if (!plan.tiles.length)
         return {
           plan,
@@ -94,7 +96,7 @@ export default class SimulatorMeshLoader {
           urls: Object.fromEntries(
             plan.tiles.map((tile) => [
               tile.short_code,
-              this.mesh_url(tile.short_code),
+              this.mesh_url(tile.short_code, plan),
             ]),
           ),
         });

@@ -1,3 +1,4 @@
+import { mesh_scope, plan_profile } from "@fracto/sdk/terrain/Profile.js";
 import test from "node:test";
 import {
   same_inventory_revision,
@@ -153,6 +154,8 @@ test("persistent runtime worker reuses decoded files and skips geometry transfer
       scale_escape_relief,
       terrain_palette,
       terrain_palette_mapper,
+      mesh_scope,
+      plan_profile,
       resolve_lod_plan,
       FractoCanvasBuffer,
       AbortController,
@@ -286,6 +289,7 @@ test("runtime loader cancels obsolete navigation and retains one worker until un
     return worker;
   };
   const sandbox = {
+    plan_profile,
     TilesBackend: {},
     Worker: undefined,
     URL,

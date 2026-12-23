@@ -54,6 +54,7 @@ export function start_mesh_flight_scene(
   flight_state,
   {
     on_error = () => {},
+    on_frame,
     on_stats = () => {},
     environment = { window, document },
   } = {},
@@ -139,6 +140,11 @@ export function start_mesh_flight_scene(
       renderer.render(scene, camera);
       if (stream?.visible.length && stream.first === null)
         stream.first = target_window.performance.now() - stream.start;
+      on_frame?.(
+        renderer.info.render.triangles,
+        stream?.levels,
+        stream?.governor.tier,
+      );
       const report = meter.frame(
         time,
         target_window.performance.now() - started,
@@ -196,10 +202,12 @@ export function start_mesh_flight_scene(
     height_at(re, im) {
       return terrain?.height_at(re, im) ?? null;
     },
-    resize(width, height) {
+    resize(width, height, pixelRatio) {
       sized = width > 0 && height > 0;
       if (!sized) return;
-      renderer.setPixelRatio(Math.min(2, target_window.devicePixelRatio || 1));
+      renderer.setPixelRatio(
+        pixelRatio ?? Math.min(2, target_window.devicePixelRatio || 1),
+      );
       renderer.setSize(width, height, false);
       viewSize.width = width;
       viewSize.height = height;

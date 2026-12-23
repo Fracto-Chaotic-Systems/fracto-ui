@@ -1,6 +1,5 @@
 import { flight_relief, join_flight_edges } from "./MeshFlightRelief.js";
-import { stable_json } from "@fracto/sdk/terrain/Identity.js";
-import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
+import { compact_profile } from "../../assets/WindowMeshReader.js";
 import * as THREE from "three";
 import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 import {
@@ -88,7 +87,9 @@ export default class MeshFlightTerrain {
       const m = mesh.metadata,
         level = m.short_code.length;
       if (
-        stable_json(m.profile) !== stable_json(TERRAIN_MESH_PROFILE_V2) ||
+        compact_profile(m.profile) !==
+          compact_profile(placements[0].mesh.metadata.profile) ||
+        !m.namespace ||
         m.namespace !== placements[0].mesh.metadata.namespace ||
         ![1, 2, 4, 8].includes(stride) ||
         (levels.has(level) && levels.get(level) !== stride)

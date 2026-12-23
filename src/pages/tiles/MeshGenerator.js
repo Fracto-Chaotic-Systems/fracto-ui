@@ -134,6 +134,8 @@ export default class MeshGenerator {
       r.token = task.token;
       const windowed = task.profile?.version === 2;
       if (
+        (task.profile?.version != null &&
+          ![1, 2].includes(task.profile.version)) ||
         !this.profile(task.profile) ||
         (windowed
           ? task.work_version !== WINDOW_WORK_VERSION ||

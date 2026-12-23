@@ -44,6 +44,7 @@ const read = create_window_reader({
 const window = await read("02");
 const { compressed } = encode_window_mesh(window);
 const identity = {
+  profile: TERRAIN_MESH_PROFILE_V2,
   short_code: "02",
   namespace: window.metadata.namespace,
   sha256: createHash("sha256").update(compressed).digest("hex"),
@@ -132,6 +133,7 @@ test("a partial selection keeps the stored texture key for GPU-only entries", ()
   const textures = new SimulatorMeshTextures();
   const plan = {
     namespace: identity.namespace,
+    profile: TERRAIN_MESH_PROFILE_V2,
     boundary_policy: policy,
     tiles: [identity, { short_code: "03", sha256: "a".repeat(64) }],
   };
@@ -222,6 +224,7 @@ test("simulator module worker keeps the stored heights despite the legacy escape
   };
   const plan = {
     namespace: identity.namespace,
+    profile: TERRAIN_MESH_PROFILE_V2,
     boundary_policy: policy,
     tiles: [tile],
     level: 2,
@@ -254,6 +257,31 @@ test("simulator module worker keeps the stored heights despite the legacy escape
   assert.equal(next.cache_hits, 1);
   assert.equal(reads, 1);
   assert.equal(next.items[0].positions, undefined);
+  plan.inventory_revision = 2;
+  await run();
+  plan.inventory_epoch = "new";
+  await run();
+  assert.equal(reads, 3);
+  const window3 = await create_window_reader_v3({
+    source_generation: "c7",
+    has: () => true,
+    read_tile: () => source,
+  })("02");
+  const bytes = encode_window_mesh(window3).compressed;
+  globalThis.fetch = async () => new Response(bytes);
+  plan.profile = v3;
+  plan.namespace = window3.metadata.namespace;
+  Object.assign(tile, {
+    namespace: plan.namespace,
+    profile: v3,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  });
+  const stored = await run({ geometry_keys: [item.key] });
+  assert.equal(stored.cache_hits, 0);
+  assert.deepEqual(
+    stored.items[0].pixels,
+    terrain_pixels_v2(await decode_flight_mesh(bytes, tile)),
+  );
 });
 
 test("v2 transition patches leave equal neighbours unchanged and snap only the finer level", () => {
@@ -455,4 +483,67 @@ test("deep placements agree on endpoints and use one reversible height transform
     /Incompatible/,
   );
   terrain.dispose();
+});
+
+import { TERRAIN_MESH_PROFILE_V3 as v3 } from "@fracto/sdk/terrain/Profile.js";
+import { create_window_reader_v3 } from "@fracto/sdk/terrain/Window.js";
+test("v3 preview and flight use stored colors, holes and mirrored geometry without preview files", async () => {
+  const w = await create_window_reader_v3({
+    source_generation: "c7",
+    has: () => true,
+    read_tile: () => source,
+  })("02");
+  const { compressed: bytes } = encode_window_mesh(w);
+  const id = {
+    short_code: "02",
+    profile: v3,
+    namespace: w.metadata.namespace,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+  const mesh = await decode_flight_mesh(bytes, id),
+    preview = await decode_preview_mesh(bytes, policy, id);
+  assert.deepEqual(terrain_pixels_v2(mesh), terrain_pixels_v2(preview));
+  assert.deepEqual(flight_topology(mesh).indices, preview.indices);
+  for (const profile of [
+    undefined,
+    TERRAIN_MESH_PROFILE_V2,
+    { ...v3, palette: "bad" },
+  ]) {
+    await assert.rejects(decode_flight_mesh(bytes, { ...id, profile }));
+    await assert.rejects(
+      decode_preview_mesh(bytes, policy, { ...id, profile }),
+    );
+  }
+  const bad = bytes.subarray(0, 20);
+  await assert.rejects(
+    decode_flight_mesh(bad, {
+      ...id,
+      sha256: createHash("sha256").update(bad).digest("hex"),
+    }),
+  );
+  assert.throws(
+    () =>
+      new MeshFlightTerrain({
+        placements: [
+          { mesh },
+          {
+            mesh: {
+              ...mesh,
+              metadata: { ...mesh.metadata, profile: TERRAIN_MESH_PROFILE_V2 },
+            },
+          },
+        ],
+      }),
+    /Incompatible/,
+  );
+  const terrain = new MeshFlightTerrain({
+    placements: [{ mesh }, { mesh, mirror_y: true }],
+    grey: 70,
+    pattern: 35,
+  });
+  try {
+    close(terrain.height_at(-1.5, 0.5), terrain.height_at(-1.5, -0.5));
+  } finally {
+    terrain.dispose();
+  }
 });

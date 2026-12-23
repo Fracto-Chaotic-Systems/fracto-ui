@@ -1,3 +1,4 @@
+import { mesh_query } from "@fracto/sdk/terrain/Profile.js";
 // The local development service can still be on v1. Limit alternate
 // origins to the two lab replicas and expose no production operations.
 export function development_flight_source(location) {
@@ -33,7 +34,9 @@ export function lab_flight_reader(host, request = fetch) {
       ).json(),
     async mesh_file(code, options) {
       if (!/^[01][0-3]{2,4}$/.test(code)) throw Error("Invalid flight code");
-      return (await read("meshes/" + code, options)).arrayBuffer();
+      return (
+        await read("meshes/" + code + mesh_query(options?.identity), options)
+      ).arrayBuffer();
     },
   };
 }

@@ -1,4 +1,5 @@
-import { decode_render_mesh_v2, stored_digest } from "./WindowMeshReader.js";
+import { mesh_scope, plan_profile } from "@fracto/sdk/terrain/Profile.js";
+import { decode_render_mesh, stored_digest } from "./WindowMeshReader.js";
 import { decode_terrain_gzip } from "@fracto/sdk/terrain/Decode.js";
 import { resolve_lod_plan } from "@fracto/sdk/terrain/Lod.js";
 import SimulatorMeshTextures from "./SimulatorMeshTextures.js";
@@ -7,7 +8,7 @@ import { scale_escape_relief } from "./SimulatorEscapeRelief.js";
 const cache = new Map();
 const metadata = new Map();
 const textures = new SimulatorMeshTextures();
-let controller, active_id, last_view;
+let controller, active_id, last_view, scope;
 
 self.onmessage = async ({ data }) => {
   controller?.abort();
@@ -19,10 +20,25 @@ self.onmessage = async ({ data }) => {
     data;
   active_id = id;
   // Rebuilding relief from centre samples would discard the window halo.
-  const windowed = plan.boundary_policy === "neighbor-halo-v1";
+  let nextScope, windowed;
+  try {
+    nextScope = mesh_scope(plan);
+    windowed = plan_profile(plan).version >= 2;
+  } catch (error) {
+    self.postMessage({ id, error: error.message });
+    return;
+  }
+  if (scope !== nextScope) {
+    cache.clear();
+    metadata.clear();
+    textures.cache.clear();
+    textures.key = null;
+    last_view = null;
+    scope = nextScope;
+  }
   const scale = windowed ? 1 : data.escape_scale || 1;
   const key_of = (plan, tile) =>
-    `${plan.namespace}/${tile.short_code}/${tile.sha256}${scale === 1 ? "" : `/escape-${scale}`}`;
+    `${nextScope}/${tile.short_code}/${tile.sha256}${scale === 1 ? "" : `/escape-${scale}`}`;
   const request = (controller = new AbortController());
   const emit = (message) => {
     if (active_id === id) self.postMessage({ id, ...message });
@@ -101,7 +117,7 @@ self.onmessage = async ({ data }) => {
                   .join("");
             if (sha256 !== tile.sha256) throw new Error("Mesh changed");
             mesh = windowed
-              ? await decode_render_mesh_v2(compressed)
+              ? await decode_render_mesh(compressed, plan.profile)
               : scale_escape_relief(
                   await decode_terrain_gzip(compressed),
                   scale,

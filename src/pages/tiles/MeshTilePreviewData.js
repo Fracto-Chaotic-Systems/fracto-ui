@@ -1,18 +1,21 @@
+import { plan_profile } from "@fracto/sdk/terrain/Profile.js";
 import FractoCanvasBuffer from "@fracto/sdk/FractoCanvasBuffer.js";
 import { TERRAIN_HEIGHT_SCOPE_RATIO } from "../assets/SimulatorTerrainData.js";
 
 import { decode_terrain_gzip } from "@fracto/sdk/terrain/Decode.js";
 import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 import {
-  decode_render_mesh_v2,
+  decode_render_mesh,
   stored_digest,
 } from "../assets/WindowMeshReader.js";
 
 export async function decode_preview_mesh(bytes, policy, expected) {
+  if (expected?.profile)
+    plan_profile({ profile: expected.profile, boundary_policy: policy });
   if (policy !== "neighbor-halo-v1") return decode_terrain_gzip(bytes);
   if (stored_digest(bytes) !== expected?.sha256)
     throw Error("Preview mesh changed");
-  const mesh = await decode_render_mesh_v2(bytes);
+  const mesh = await decode_render_mesh(bytes, expected.profile);
   if (
     mesh.metadata.namespace !== expected.namespace ||
     mesh.metadata.short_code !== expected.short_code

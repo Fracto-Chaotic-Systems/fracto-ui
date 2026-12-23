@@ -5,6 +5,8 @@ import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 self.onmessage = async ({ data: { record, bytes, id, tones } }) => {
   const code = record.short_code;
   try {
+    if (tones && record.profile?.version !== 2)
+      throw Error("Preview requires v2");
     const decoded = await decode_flight_mesh(bytes, record);
     const { metadata, validity } = decoded;
     const relief = flight_relief(decoded, flight_stride(code));

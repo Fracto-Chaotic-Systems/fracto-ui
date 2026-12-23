@@ -70,7 +70,12 @@ test("only the loopback development UI selects a read-only lab mesh source", asy
 });
 
 const namespace = "a".repeat(32);
-const summary = { namespace, inventory_epoch: "epoch", revision: 9 };
+const summary = {
+  profile: TERRAIN_MESH_PROFILE_V2,
+  namespace,
+  inventory_epoch: "epoch",
+  revision: 9,
+};
 const record = (short_code) => ({ short_code, sha256: "e".repeat(64) });
 const children = (c) => [0, 1, 2, 3].map((i) => c + i);
 const root = "033",
@@ -98,6 +103,7 @@ function api() {
         namespace,
         inventory_epoch: "epoch",
         inventory_revision: 9,
+        profile: TERRAIN_MESH_PROFILE_V2,
         boundary_policy: "neighbor-halo-v1",
         level,
         tiles: (level === 3 ? [root] : quartet).map(record),
@@ -674,4 +680,53 @@ test("coastline stays shared between adjacent tiles on either grid without mixin
   }
   tiles.forEach((t) => t.dispose());
   assert.equal(edges.size, 0);
+});
+
+import { TERRAIN_MESH_PROFILE_V3 as v3 } from "@fracto/sdk/terrain/Profile.js";
+test("v3 rejects incomplete profiles, skips previews and discards late replies on invalidation", async () => {
+  const service = {
+    ...api(),
+    mesh_inventory: async () => ({ ...summary, profile: v3 }),
+    mesh_terrain: async (p) => ({
+      ...(await api().mesh_terrain(p)),
+      profile: v3,
+    }),
+    preview_tones: assert.fail,
+    mesh_file: async () => new ArrayBuffer(1),
+  };
+  await assert.rejects(
+    flight_catalog({
+      ...service,
+      mesh_inventory: async () => ({ ...summary, profile: undefined }),
+    }),
+  );
+  await assert.rejects(
+    flight_catalog({ ...service, mesh_terrain: api().mesh_terrain }),
+  );
+  let invalidate,
+    task,
+    refreshed = false;
+  const worker = { postMessage: (m) => (task = m), terminate() {} };
+  const stream = new FlightStream(service, {
+    create_worker: () => worker,
+    watch: (_, __, fn) => {
+      invalidate = fn;
+    },
+    refresh: () => {
+      refreshed = true;
+    },
+    on_error: assert.fail,
+  });
+  await stream.ready;
+  stream.update(state, view, 0);
+  await Promise.resolve();
+  assert.equal(task.record.profile.version, 3);
+  invalidate();
+  assert.ok(refreshed);
+  worker.onmessage({
+    data: { id: task.id, code: task.record.short_code, mesh: {} },
+  });
+  assert.equal(stream.staging.length, 0);
+  assert.equal(stream.cache.size, 0);
+  assert.equal(stream.catalog, null);
 });

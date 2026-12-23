@@ -1,3 +1,4 @@
+import { compact_profile } from "../../assets/WindowMeshReader.js";
 import { FlightGovernor, use_fine_grid } from "./MeshFlightGovernor.js";
 import { flight_stride, relief_preferences } from "./MeshFlightRelief.js";
 import * as THREE from "three";
@@ -39,6 +40,7 @@ export class FlightStream {
       upload = () => {},
       on_error,
       refresh,
+      watch = watch_mesh_revision,
       create_worker = () =>
         new Worker(new URL("./MeshFlight.worker.js", import.meta.url), {
           type: "module",
@@ -63,14 +65,17 @@ export class FlightStream {
     const { signal } = this.controller;
     this.ready = flight_catalog(api, signal)
       .then(async (catalog) => {
-        if (api.preview_tones)
+        if (catalog.plan.profile.version === 2 && api.preview_tones)
           this.tones = await api.preview_tones(catalog, signal);
         if (signal.aborted) return;
         this.catalog = catalog;
-        this.stop = watch_mesh_revision(
+        this.stop = watch(
           catalog.plan,
           api.mesh_inventory,
-          refresh,
+          () => {
+            this.dispose();
+            refresh();
+          },
           10000,
         );
       })
@@ -94,6 +99,7 @@ export class FlightStream {
       this.api
         .mesh_file(code, {
           signal: AbortSignal.any([task.signal, AbortSignal.timeout(20000)]),
+          identity: this.catalog.records.get(code),
           cache: "no-store",
         })
         .then((bytes) => {
@@ -144,6 +150,23 @@ export class FlightStream {
     this.dirty = true;
   }
   install({ code, mesh }) {
+    const record = this.catalog.records.get(code);
+    let profile;
+    try {
+      profile = compact_profile(mesh?.metadata?.profile);
+    } catch {
+      this.failures.add(code);
+      return;
+    }
+    if (
+      !record ||
+      mesh?.metadata?.namespace !== record.namespace ||
+      mesh.metadata.short_code !== code ||
+      profile !== record.profile
+    ) {
+      this.failures.add(code);
+      return;
+    }
     if (!this.wanted.has(code)) {
       this.dirty = true;
       return;
@@ -261,6 +284,7 @@ export class FlightStream {
   }
   stats(state) {
     return {
+      profileVersion: this.catalog?.plan.profile.version,
       detail: ["base", "near", "full"][this.governor.tier],
       changes: this.governor.changes,
       levels: this.levels || "-",
@@ -273,13 +297,17 @@ export class FlightStream {
     };
   }
   dispose() {
+    if (this.controller.signal.aborted) return;
     this.controller.abort();
+    this.catalog = null;
+    this.tones = null;
     this.stop?.();
     for (const task of this.active.values()) task.abort();
     this.active.clear();
     this.worker.terminate();
     for (const tile of this.cache.values()) tile.dispose();
     this.cache.clear();
+    this.edges.clear();
     this.group.clear();
     this.visible = [];
     this.staging = [];

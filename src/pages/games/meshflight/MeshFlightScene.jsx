@@ -224,21 +224,23 @@ export default function MeshFlightScene({
                 <option value="local">localhost</option>
               </select>
             )}
-          {import.meta.env.DEV && source !== "local" && (
-            <select
-              aria-label="Tone window"
-              value={tones}
-              onChange={(e) => {
-                setTones(e.target.value);
-                set_stats(null);
-                set_failed(false);
-              }}
-            >
-              <option value="stored">3×3 stored</option>
-              <option value="flat">5×5 direct</option>
-              <option value="blended">5×5 blended</option>
-            </select>
-          )}
+          {import.meta.env.DEV &&
+            source !== "local" &&
+            stats?.flight?.profileVersion === 2 && (
+              <select
+                aria-label="Tone window"
+                value={tones}
+                onChange={(e) => {
+                  setTones(e.target.value);
+                  set_stats(null);
+                  set_failed(false);
+                }}
+              >
+                <option value="stored">3×3 stored</option>
+                <option value="flat">5×5 direct</option>
+                <option value="blended">5×5 blended</option>
+              </select>
+            )}
           <select
             aria-label={text("terrain")}
             value={mode}
