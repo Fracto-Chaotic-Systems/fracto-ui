@@ -10,6 +10,7 @@ import {
   GAMES_OVERVIEW,
   GAMES_WORDNET,
   GAMES_WORLDS,
+  GAMES_LAYOUTS,
   GAMES_TEST,
   GAMES_PLAY,
   GAMES_INVENTORY,
@@ -34,6 +35,7 @@ import {
 
 import GamesWordnet from "./games/GamesWordnet.jsx";
 import GamesWorlds from "./games/GamesWorlds.jsx";
+import GamesLayouts from "./games/GamesLayouts.jsx";
 import GamesTest from "./games/GamesTest.jsx";
 import GamesPlay from "./games/GamesPlay.jsx";
 import GamesIngredients from "./games/GamesIngredients.jsx";
@@ -44,6 +46,7 @@ import GamesEnvironments from "./games/GamesEnvironments.jsx";
 import GamesMedia from "./games/GamesMedia.jsx";
 import GamesMidi from "./games/GamesMidi.jsx";
 import {
+  KEY_GAMES_LAYOUTS,
   KEY_GAMES_TEST,
   KEY_GAMES_PLAY,
   KEY_GAMES_INVENTORY,
@@ -69,6 +72,11 @@ const SIDEBAR_LIST = [
     title_key: KEY_GAMES_WORLDS,
     section_code: GAMES_WORLDS,
     right_pane: <GamesWorlds />,
+  },
+  {
+    title_key: KEY_GAMES_LAYOUTS,
+    section_code: GAMES_LAYOUTS,
+    right_pane: <GamesLayouts />,
   },
   {
     title_key: KEY_GAMES_TEST,
@@ -196,6 +204,7 @@ export class Games extends Component {
       <styles.PaneWrapper
         style={
           [
+            GAMES_LAYOUTS,
             GAMES_TEST,
             GAMES_PLAY,
             GAMES_INVENTORY,

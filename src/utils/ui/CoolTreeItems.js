@@ -23,7 +23,10 @@ export const build_tree_items = (
       }
       const left_label = String(left.label ?? left.title ?? left.key ?? "");
       const right_label = String(right.label ?? right.title ?? right.key ?? "");
-      return left_label.localeCompare(right_label);
+      // Numeric-aware, so "World 3" comes before "World 11".
+      return left_label.localeCompare(right_label, undefined, {
+        numeric: true,
+      });
     });
   const items = {};
   const visit = (node, parent_key = null, path_segments = []) => {

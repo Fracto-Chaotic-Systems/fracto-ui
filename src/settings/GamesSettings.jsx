@@ -18,6 +18,7 @@ export const KEY_GAMES_PLAY_NIGHT_FLIGHT = `${GAMES_FOLDER}/play_night_flight`;
 export const KEY_GAMES_SPLITTER_POS_PX = `${GAMES_FOLDER}/splitter_pos_px`;
 export const KEY_GAMES_WORDNET_SPLITTER_POS_PX = `${GAMES_FOLDER}/wordnet_splitter_pos_px`;
 export const KEY_GAMES_SECTION = `${GAMES_FOLDER}/games_section`;
+export const KEY_GAMES_LAYOUTS_SELECTION = `${GAMES_FOLDER}/layouts_selection`;
 export const KEY_GAMES_CATALOG_TREE_STATE = `${GAMES_FOLDER}/catalog_tree_state`;
 export const KEY_GAMES_PLAY_SETTINGS_POSITION = `${GAMES_FOLDER}/play_settings_position`;
 export const KEY_GAMES_PLAY_FULL_SCREEN = `${GAMES_FOLDER}/play_full_screen`;
@@ -35,6 +36,7 @@ export const KEY_GAMES_WORLD_MAPPING = `${GAMES_FOLDER}/world_mapping`;
 
 export const GAMES_OVERVIEW = "games_overview";
 export const GAMES_WORLDS = "games_worlds";
+export const GAMES_LAYOUTS = "games_layouts";
 export const GAMES_TEST = "games_test";
 export const GAMES_PLAY = "games_play";
 export const GAMES_INVENTORY = "games_inventory";
@@ -49,6 +51,13 @@ export const GAMES_SETTINGS = "games_settings";
 export const GAMES_STATUS = "games_status";
 
 export const APP_GAMES_SETTINGS = {
+  [KEY_GAMES_LAYOUTS_SELECTION]: {
+    data_type: TYPE_STRING,
+    default_value: "world:1",
+    description:
+      "selected entry of the plan layouts tree (world:<number>); world 1 on a first visit",
+    persist: true,
+  },
   [KEY_GAMES_CATALOG_TREE_STATE]: {
     data_type: TYPE_OBJECT,
     default_value: INVENTORY_TREE_STATE_DEFAULT,

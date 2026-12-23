@@ -2337,6 +2337,51 @@
       ]
     },
     {
+      "id": "games-layouts",
+      "area": "games",
+      "section": "games_layouts",
+      "component": "src/pages/games/GamesLayouts.jsx",
+      "label": {
+        "key": "games/layouts",
+        "text": "layouts",
+        "source": "src/text/GamesText.jsx"
+      },
+      "title": {
+        "key": "games/layouts_title",
+        "text": "plan layouts",
+        "source": "src/text/GamesText.jsx"
+      },
+      "settings": [
+        {
+          "key": "games/layouts_selection",
+          "source": "src/settings/GamesSettings.jsx"
+        }
+      ],
+      "availability": "implemented",
+      "purpose": "Plan views of the torch rooms, one per torch world (1, 3, 5, 7, 9, 11, 13, 15). A tree on the left selects the world; the main area draws its emblem rings: one ring per number (the base, then its octaves), with the door, the real axis and the transport disk.",
+      "inputs": ["World selection in the tree"],
+      "access": "app-shell",
+      "environment": [],
+      "limitations": [
+        "Read-only. The layouts are generated in the root repository (game/worlds/build_manifest.py) and are proposals, not final designs. The tree lists worlds only; plans for side rooms and challenge areas are not drawn yet. The selected world is remembered per browser (world 1 on a first visit)."
+      ],
+      "related_features": ["games-worlds"],
+      "sources": [
+        {
+          "repository": "ui",
+          "path": "src/pages/Games.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesLayouts.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/layouts/README.md"
+        }
+      ]
+    },
+    {
       "id": "games-test",
       "area": "games",
       "section": "games_test",

@@ -791,6 +791,32 @@ export const KEY_GAMES_PLAY_FULL_SCREEN_UNAVAILABLE = `${GAMES_FOLDER}/play_full
 export const KEY_GAMES_WORLDS = `${GAMES_FOLDER}/worlds`;
 export const KEY_GAMES_WORLDS_TITLE = `${GAMES_FOLDER}/worlds_title`;
 
+export const KEY_GAMES_LAYOUTS = `${GAMES_FOLDER}/layouts`;
+export const KEY_GAMES_LAYOUTS_TITLE = `${GAMES_FOLDER}/layouts_title`;
+export const LAYOUTS_TEXT = {
+  tree: `${GAMES_FOLDER}/layouts_tree`,
+  world: `${GAMES_FOLDER}/layouts_world`,
+  diagram: `${GAMES_FOLDER}/layouts_diagram`,
+  axis: `${GAMES_FOLDER}/layouts_axis`,
+  halves: `${GAMES_FOLDER}/layouts_halves`,
+  door: `${GAMES_FOLDER}/layouts_door`,
+  disk: `${GAMES_FOLDER}/layouts_disk`,
+  node: `${GAMES_FOLDER}/layouts_node`,
+  freeform: `${GAMES_FOLDER}/layouts_freeform`,
+  inline: `${GAMES_FOLDER}/layouts_inline`,
+  reflection: `${GAMES_FOLDER}/layouts_reflection`,
+  rooms: `${GAMES_FOLDER}/layouts_rooms`,
+  order: `${GAMES_FOLDER}/layouts_order`,
+  magnitude: `${GAMES_FOLDER}/layouts_magnitude`,
+  tier: `${GAMES_FOLDER}/layouts_tier`,
+  torch: `${GAMES_FOLDER}/layouts_torch`,
+  step: `${GAMES_FOLDER}/layouts_step`,
+  paths: `${GAMES_FOLDER}/layouts_paths`,
+  wall: `${GAMES_FOLDER}/layouts_wall`,
+  lintel: `${GAMES_FOLDER}/layouts_lintel`,
+  torches: `${GAMES_FOLDER}/layouts_torches`,
+};
+
 export const KEY_GAMES_TEST = `${GAMES_FOLDER}/test`;
 export const KEY_GAMES_TEST_TITLE = `${GAMES_FOLDER}/test_title`;
 export const MESH_FLIGHT_TEXT = {
@@ -2105,6 +2131,31 @@ export const APP_GAMES_TEXT = {
     "All contenders are listed with their assigned cardinalities. Use the filter to find a word or definition.",
   [KEY_GAMES_WORLDS]: "worlds",
   [KEY_GAMES_WORLDS_TITLE]: "all worlds",
+  [KEY_GAMES_LAYOUTS]: "layouts",
+  [KEY_GAMES_LAYOUTS_TITLE]: "plan layouts",
+  [LAYOUTS_TEXT.tree]: "Torch room layouts",
+  [LAYOUTS_TEXT.world]: "World",
+  [LAYOUTS_TEXT.diagram]: "Plan of the torch room emblem rings",
+  [LAYOUTS_TEXT.axis]:
+    "Dashed axis: the real line. The doorway is in the wall at the east; rooms are met largest first from the door westward, ending with the inline rooms at the west. A number without a ring is the central disk.",
+  [LAYOUTS_TEXT.halves]:
+    "Upper half: positive-i side. Lower half: reflections. Rings outward are octaves; each ring stands on its own tier, a step above the one inside it.",
+  [LAYOUTS_TEXT.door]: "door",
+  [LAYOUTS_TEXT.disk]: "transport disk",
+  [LAYOUTS_TEXT.node]: "node",
+  [LAYOUTS_TEXT.freeform]: "freeform",
+  [LAYOUTS_TEXT.inline]: "inline (at the west end)",
+  [LAYOUTS_TEXT.reflection]: "white: reflection (negative-i)",
+  [LAYOUTS_TEXT.tier]: "tier",
+  [LAYOUTS_TEXT.torch]: "torch",
+  [LAYOUTS_TEXT.step]: "step up to the next tier",
+  [LAYOUTS_TEXT.paths]: "aisle and walking paths",
+  [LAYOUTS_TEXT.wall]: "wall",
+  [LAYOUTS_TEXT.lintel]: "lintel of the doorway",
+  [LAYOUTS_TEXT.torches]: "arc of torches on the wall",
+  [LAYOUTS_TEXT.rooms]: "torch rooms",
+  [LAYOUTS_TEXT.order]: "order of play",
+  [LAYOUTS_TEXT.magnitude]: "magnitude",
   [KEY_GAMES_TEST]: "test",
   [KEY_GAMES_TEST_TITLE]: "feature tests",
   [MESH_FLIGHT_TEXT.view]: "Mesh flight over the complex plane",

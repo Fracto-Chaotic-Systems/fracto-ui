@@ -308,7 +308,7 @@ UI ports use a thin `/api/component-runtime` proxy. Neither path queries an
 authoring registry. Files are immutable and browser-cacheable; the optimized
 release totals about 38 MB, with visible sections and their nearby resources
 loaded first.
-Sidebar order is Overview, separator, worlds, music, play, assets group (MIDI, media, materials, characters, expressions, components, areas), separator, wordnet, Settings, Status.
+Sidebar order is Overview, separator, worlds, layouts, test, play, assets group (MIDI, media, materials, characters, expressions, components, areas), separator, wordnet, Settings, Status.
 The assets group (text key `KEY_GAMES_MODELS`) uses the same labeled sidebar separator as Study’s bailiwicks group.
 Overview, Settings, and Status intentionally remain blank.
 
@@ -1495,3 +1495,7 @@ session and after a page refresh. Switching it off applies to the current sessio
 Engagement follows a replaceable flight plan and blocks manual movement/buttons
 while retaining the right look joystick. Its nameplate follows night lighting
 independently of activation.
+
+## Layouts
+
+`GamesLayouts.jsx` is the "layouts" page (title "plan layouts"), between worlds and test. A tree on the left lists the torch worlds (1, 3 … 15; world 1 selected by default) and the main area draws the selected world's torch-room plan. The tree is a `CoolTree`, as on the assets pages, so plans for side rooms and challenge areas can be added below each world. Modules and data source: [layouts/README.md](layouts/README.md).
