@@ -1,3 +1,4 @@
+import { flight_stride } from "./MeshFlightRelief.js";
 import * as THREE from "three";
 import { watch_mesh_revision } from "@fracto/sdk/terrain/Revision.js";
 import MeshFlightTerrain from "./MeshFlightTerrain.js";
@@ -11,6 +12,7 @@ import {
 // resources participate in selection, so a failed child leaves its parent intact.
 export class FlightStream {
   group = new THREE.Group();
+  edges = new Map();
   cache = new Map();
   active = new Map();
   failures = new Set();
@@ -129,10 +131,11 @@ export class FlightStream {
         }
     }
     const tile = new MeshFlightTerrain({
+      edges: this.edges,
       placements: [false, true].map((mirror_y) => ({
         mesh,
         mirror_y,
-        stride: code.length === 5 ? 4 : 8,
+        stride: flight_stride(code),
       })),
     });
     tile.group.visible = false;
@@ -174,11 +177,14 @@ export class FlightStream {
       .sort()
       .join("/");
     if (this.visible.length) {
-      this.target = {
-        low: Math.min(...this.visible.map((t) => t.range.low)),
-        high: Math.max(...this.visible.map((t) => t.range.high)),
+      // Keep raw sample diagnostics independent of the fixed coastline.
+      const metadata = this.visible.map(
+        (tile) => tile.patches[0].mesh.metadata,
+      );
+      this.range = {
+        low: Math.min(...metadata.map((m) => m.minimum_height)),
+        high: Math.max(...metadata.map((m) => m.maximum_height)),
       };
-      this.range ??= { ...this.target };
     }
   }
   update(state, view, time) {
@@ -207,12 +213,8 @@ export class FlightStream {
       this.select(state, view);
     }
     if (!this.visible.length) return;
-    const fraction = 1 - Math.exp(-(time - (this.time ?? time)) / 250);
-    this.time = time;
-    for (const key of ["low", "high"])
-      this.range[key] += (this.target[key] - this.range[key]) * fraction;
     for (const tile of this.visible) {
-      tile.set_relief(this.side, this.peak, this.range);
+      tile.set_relief(this.side, this.peak);
       tile.update(state, view.haze);
     }
   }

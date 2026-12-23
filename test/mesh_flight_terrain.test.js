@@ -1,3 +1,5 @@
+import { flight_relief } from "../src/pages/games/meshflight/MeshFlightRelief.js";
+import MeshFlightTerrain from "../src/pages/games/meshflight/MeshFlightTerrain.js";
 import { PerspectiveCamera, Vector3 } from "three";
 import { apply_mesh_flight_camera } from "../src/pages/games/meshflight/MeshFlightCamera.js";
 import test from "node:test";
@@ -245,20 +247,134 @@ test("worker stream bounds requests, retries failed files, rejects stale replies
       minimum_height: 0.1,
       maximum_height: 0.9,
     },
-    heights: new Float32Array(66049).fill(0.3),
+    relief: flight_relief(
+      {
+        heights: new Float32Array(66049).fill(0.3),
+        patterns: new Int32Array(65536).fill(1),
+        validity,
+      },
+      8,
+    ),
     validity,
     pixels: new Uint8Array(256 * 256 * 4),
   };
   reply(pending[1], { mesh });
   await step(360);
   assert.equal(stream.active.size, 4);
-  assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.75) < 1e-6);
+  assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.745) < 1e-6);
   stream.settings({ mode: "3", side: "topside", angle: 0 });
   await step(480);
-  assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.25) < 1e-6);
+  assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.255) < 1e-6);
   assert(requests.slice(2).every((r) => r.signal.aborted));
   assert.equal(stream.height_at(-0.375, -0.375), null);
   stream.dispose();
   assert(stopped);
   assert.equal(stream.group.children.length, 0);
+});
+
+function coastTile(code, pattern) {
+  const validity = new Uint8Array(8257).fill(255);
+  validity[8256] = 1;
+  return {
+    metadata: {
+      short_code: code,
+      namespace,
+      bounds: window_layout(code).bounds,
+      profile: TERRAIN_MESH_PROFILE_V2,
+    },
+    validity,
+    heights: new Float32Array(66049).fill(0.25),
+    patterns: new Int32Array(65536).fill(pattern),
+    tones: new Uint8Array(65536),
+  };
+}
+
+test("low iterations raise patterns and lower escapes, meeting at a common coast", () => {
+  for (const stride of [1, 4, 8]) {
+    const mesh = coastTile("010", 0);
+    for (let y = 0; y < 256; y++)
+      mesh.patterns.fill(-2, y * 256, y * 256 + 128);
+    for (const x of [64, 192]) mesh.heights[x] = 0.85;
+    mesh.heights[32] = mesh.heights[224] = 1;
+    const { elevation: e } = flight_relief(mesh, stride);
+    assert(e[16] < e[64] && e[64] < 0.5);
+    assert(e[240] > e[192] && e[192] > 0.5);
+    for (const x of [32, 128, 224]) assert.equal(e[x], 0.5);
+    assert.equal(mesh.heights[16], 0.25);
+    assert.equal(mesh.patterns[16], -2);
+  }
+});
+
+test("a sub-stride island levels its triangle and invalid samples do not create coasts", () => {
+  for (const stride of [4, 8]) {
+    const mesh = coastTile("010", 0);
+    mesh.patterns[257] = 7;
+    const { elevation } = flight_relief(mesh, stride);
+    for (const i of [0, stride, 257 * stride]) assert.equal(elevation[i], 0.5);
+    assert(elevation[258 * stride] > 0.5);
+    mesh.patterns[257] = -1;
+    mesh.validity[258 >> 3] &= ~(1 << (258 % 8));
+    assert(flight_relief(mesh, stride).elevation[0] > 0.5);
+  }
+});
+
+test("streamed neighboring tiles share the coastline in either order, including mirrors and corners", () => {
+  for (const reverse of [false, true]) {
+    const edges = new Map();
+    const tiles = [
+      coastTile("010", 1),
+      coastTile("011", 0),
+      coastTile("012", 1),
+      coastTile("013", 1),
+    ];
+    if (reverse) tiles.reverse();
+    const surfaces = tiles.map(
+      (mesh) =>
+        new MeshFlightTerrain({
+          edges,
+          placements: [false, true].map((mirror_y) => ({
+            mesh,
+            mirror_y,
+            stride: 8,
+          })),
+        }),
+    );
+    const { right, bottom, top } = window_layout("010").bounds;
+    for (const surface of surfaces) {
+      assert.equal(surface.height_at(right, bottom), 0.5);
+      assert.equal(surface.height_at(right, -bottom), 0.5);
+      const { mesh, object } = surface.patches[0];
+      if (mesh.metadata.bounds.top === top) {
+        assert.equal(surface.height_at(right, (top + bottom) / 2), 0.5);
+        assert.equal(
+          object.geometry.attributes.elevation.array[
+            128 * 257 + (mesh.metadata.short_code === "010" ? 256 : 0)
+          ],
+          0.5,
+        );
+      }
+    }
+    surfaces.forEach((s) => s.dispose());
+    assert.equal(edges.size, 0);
+  }
+});
+
+test("banks taper smoothly on both sides without moving the far terrain", () => {
+  const mesh = coastTile("010", 0);
+  for (let y = 0; y < 256; y++) mesh.patterns.fill(3, y * 256, y * 256 + 128);
+  const { elevation } = flight_relief(mesh, 4);
+  const bank = (x) => Math.abs(elevation[128 * 257 + x] - 0.5);
+  for (const direction of [-1, 1]) {
+    const offsets = [0, 4, 8, 12, 16, 20].map((dx) =>
+      bank((direction < 0 ? 124 : 128) + direction * dx),
+    );
+    assert.equal(offsets[0], 0);
+    assert(
+      offsets[1] > 0 &&
+        offsets[1] < offsets[2] &&
+        offsets[2] < offsets[3] &&
+        offsets[3] < offsets[4],
+    );
+    assert.equal(offsets[4], offsets[5]);
+  }
 });

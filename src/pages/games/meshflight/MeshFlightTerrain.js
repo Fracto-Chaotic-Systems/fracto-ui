@@ -1,3 +1,4 @@
+import { flight_relief, join_flight_edges } from "./MeshFlightRelief.js";
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
 import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
 import * as THREE from "three";
@@ -69,12 +70,12 @@ export default class MeshFlightTerrain {
   haze = { value: 0 };
   relief = new THREE.Vector2();
   patches = [];
-  constructor({ placements, side = "beneath", peak = 1 }) {
+  detach = [];
+  constructor({ edges = new Map(), placements, side = "beneath", peak = 1 }) {
     const levels = new Map(),
       files = new Map(),
       indices = new Map();
-    let low = 1,
-      high = 0;
+
     for (const { mesh, stride = 1 } of placements) {
       const m = mesh.metadata,
         level = m.short_code.length;
@@ -86,10 +87,7 @@ export default class MeshFlightTerrain {
       )
         throw Error("Incompatible flight selection");
       levels.set(level, stride);
-      low = Math.min(low, m.minimum_height);
-      high = Math.max(high, m.maximum_height);
     }
-    this.range = { low, high };
     this.set_relief(side, peak);
     const position = sharedGrid;
     for (const { mesh, stride = 1, mirror_y = false } of placements) {
@@ -105,10 +103,13 @@ export default class MeshFlightTerrain {
         texture.minFilter = THREE.LinearMipmapLinearFilter;
         texture.magFilter = THREE.LinearFilter;
         texture.needsUpdate = true;
-        files.set(mesh, {
-          texture,
-          elevation: new THREE.BufferAttribute(mesh.heights, 1),
-        });
+        const relief = mesh.relief ?? flight_relief(mesh, stride);
+        if (relief.stride !== stride) throw Error("Incompatible flight stride");
+        const elevation = new THREE.BufferAttribute(relief.elevation, 1);
+        this.detach.push(
+          join_flight_edges(edges, { ...mesh, relief }, elevation),
+        );
+        files.set(mesh, { texture, elevation });
       }
       const { texture, elevation } = files.get(mesh);
       const topology = flight_topology(mesh, stride, mirror_y);
@@ -139,14 +140,12 @@ export default class MeshFlightTerrain {
         b.mesh.metadata.short_code.length - a.mesh.metadata.short_code.length,
     );
   }
-  set_relief(side, peak, range = this.range) {
+  set_relief(side, peak) {
     if (!["beneath", "topside"].includes(side) || !Number.isFinite(peak))
       throw Error("Invalid flight relief");
-    const { low, high } = range;
-    const scale = peak / Math.max(0.02, high - low);
     this.relief.set(
-      side === "beneath" ? -scale : scale,
-      (side === "beneath" ? high : -low) * scale,
+      side === "beneath" ? -peak : peak,
+      side === "beneath" ? peak : 0,
     );
   }
   update(state, haze = 0) {
@@ -160,7 +159,7 @@ export default class MeshFlightTerrain {
       const { left, right, top, bottom } = mesh.metadata.bounds;
       if (!object.visible) continue;
       const n = flight_sample(
-        mesh.heights,
+        object.geometry.attributes.elevation.array,
         topology,
         (re - left) / (right - left),
         (top - (topology.mirror_y ? -im : im)) / (top - bottom),
@@ -170,6 +169,8 @@ export default class MeshFlightTerrain {
     return null;
   }
   dispose() {
+    for (const detach of this.detach) detach();
+    this.detach = [];
     const textures = new Set();
     for (const { object } of this.patches) {
       textures.add(object.material.uniforms.colors.value);

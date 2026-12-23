@@ -388,6 +388,7 @@ test("deep placements agree on endpoints and use one reversible height transform
   });
   const low = make(a, 0.25),
     high = make(b, 0.75);
+  low.patterns.fill(2);
   const placements = [
     { mesh: low },
     { mesh: high },
@@ -427,11 +428,20 @@ test("deep placements agree on endpoints and use one reversible height transform
     mirror.material.uniforms.relief.value,
   );
   const mid = (bounds) => (bounds.left + bounds.right) / 2;
-  close(terrain.height_at(mid(left), state.position_im), 0.8);
-  close(terrain.height_at(mid(right), -state.position_im), 0);
+  close(
+    terrain.height_at(mid(left), state.position_im),
+    0.8 * (0.5 + 0.5 * 0.75 ** 2),
+  );
+  close(
+    terrain.height_at(mid(right), -state.position_im),
+    0.8 * (0.5 - 0.5 * 0.25 ** 2),
+  );
   terrain.set_relief("topside", 0.8);
   terrain.update({ ...state, altitude_world: 1e-4 });
-  close(terrain.height_at(mid(right), -state.position_im), 0.8);
+  close(
+    terrain.height_at(mid(right), -state.position_im),
+    0.8 * (0.5 + 0.5 * 0.25 ** 2),
+  );
   assert.equal(terrain.height_at(0, 0), null);
   assert.equal(high.heights[258], 0.75);
   assert.throws(
