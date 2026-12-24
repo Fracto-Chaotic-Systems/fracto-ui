@@ -80,15 +80,14 @@ export default class AdminMeshLevels extends Component {
         for (const level of levels) {
           if (view.local.levels.includes(level)) continue;
           let offset = 0;
-          do {
-            if (!this.mounted) return;
+          while (this.mounted) {
             const { scanned, count } = await prepare(level, offset);
             if (!(scanned > offset && scanned <= count))
               throw Error("Invalid mesh preparation response");
             this.setState({ progress: { level, scanned, count } });
             offset = scanned;
             if (offset === count) break;
-          } while (true);
+          }
         }
       }
       if (!this.mounted) return;
