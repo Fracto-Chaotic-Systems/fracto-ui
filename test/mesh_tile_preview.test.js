@@ -150,6 +150,42 @@ test("live source paints once and pairs with worker geometry without a mesh down
   component.componentWillUnmount();
 });
 
+test("windowed previews keep the previous tile until the next texture is painted", () => {
+  const { component, paints } = harness();
+  const draws = [];
+  component.source.current.getContext = () => ({
+    clearRect() { draws.push("clear"); },
+    drawImage(texture) {
+      assert.equal(texture, paints.at(-1)?.[1]);
+      draws.push(paints.at(-1)[0].metadata.short_code);
+    },
+  });
+  const update = (frame) => {
+    const previous = component.props;
+    component.props = { ...previous, frame };
+    component.componentDidUpdate(previous);
+  };
+  const first = { short_code: "010", window_sha256: "a" };
+  const second = { short_code: "011", window_sha256: "b" };
+  const ready = (frame) => ({
+    ...frame,
+    geometry: { metadata: frame.metadata, tones: [1] },
+  });
+  const a = { tile: [[1]], metadata: first };
+  const b = { tile: [[2]], metadata: second };
+  update(a);
+  assert.deepEqual(draws, []);
+  update(ready(a));
+  update(b);
+  assert.equal(component.state.displayed, "010");
+  assert.equal(component.data.metadata, first);
+  assert.deepEqual(draws, ["clear", "010"]);
+  update(ready(b));
+  assert.deepEqual(draws, ["clear", "010", "clear", "011"]);
+  assert.equal(component.state.displayed, "011");
+  component.componentWillUnmount();
+});
+
 test("preview cancels superseded tiles, keeps both canvases synchronized and disposes on unmount", async () => {
   const h = harness();
   assert.equal(h.requests.length, 0);
