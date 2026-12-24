@@ -2688,9 +2688,10 @@
       },
       "settings": [],
       "availability": "implemented",
-      "purpose": "Import and browse 3D characters in the shared asset catalog, inspect their models and edit catalog metadata.",
+      "purpose": "Import and browse 3D characters in the shared asset catalog, inspect their models, try their clips, face, movements and joints, and edit catalog metadata.",
       "inputs": [
         "Local character asset folders",
+        "Animation clip, head view, face-shape, movement and joint controls (preview only, not saved)",
         "Folder navigation, model preview and attribution edits"
       ],
       "access": "service-api",
@@ -2736,7 +2737,7 @@
       "availability": "implemented",
       "purpose": "Browse facial expression recipes and preview ARKit face-shape weights on a catalog character; save edited expressions and variants.",
       "inputs": [
-        "Character selection, expression intensity and face-shape controls",
+        "Character selection, expression intensity, family and the face-shape controls of that family",
         "Save expression weights, create variants and capture thumbnails"
       ],
       "access": "service-api",

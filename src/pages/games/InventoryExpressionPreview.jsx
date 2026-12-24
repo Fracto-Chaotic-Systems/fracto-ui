@@ -3,12 +3,13 @@ import { createPortal } from "react-dom";
 import AppText from "../../AppText.jsx";
 import { INVENTORY_TEXT } from "../../text/GamesText.jsx";
 import {
-  ARKIT_BLENDSHAPES,
   EXPRESSION_FAMILIES,
   expression_influences,
 } from "@fracto/sdk/FractoExpressionCatalog.js";
 import { InventoryViewport } from "./InventoryStyles.jsx";
 import { PreviewRange } from "./InventoryPreviewControls.jsx";
+import { FaceShapeControls } from "./InventoryRigControls.jsx";
+import { family_face_shapes } from "./RigGroups.js";
 import { fetch_inventory_assets } from "./InventoryAssetRequest.js";
 import { create_expression_scene } from "./InventoryExpressionScene.js";
 import {
@@ -166,7 +167,10 @@ export default function InventoryExpressionPreview({
       return text("expression_thumbnail_saved");
     });
 
-  const names = ARKIT_BLENDSHAPES.filter((name) => weights[name] > 0);
+  // The family chooses which face controls are offered. An empty recipe is saved
+  // as neutral whatever is chosen here, so the choice itself is what is shown.
+  const shown_family = family === "neutral" ? draft.family : family;
+  const offered = family_face_shapes(shown_family, weights);
   const controls = (
     <>
       {characters?.length > 0 && (
@@ -198,7 +202,7 @@ export default function InventoryExpressionPreview({
       <label>
         {text("expression_family")}{" "}
         <select
-          value={draft.family}
+          value={shown_family}
           disabled={busy}
           onChange={(event) => set_family(event.target.value)}
         >
@@ -211,8 +215,19 @@ export default function InventoryExpressionPreview({
       </label>
       <fieldset disabled={busy}>
         <legend>{text("expression_weights")}</legend>
-        {names.length === 0 && <p>{text("expression_neutral")}</p>}
-        {names.map((name) => (
+        {!Object.values(weights).some((value) => value > 0) && (
+          <p>{text("expression_neutral")}</p>
+        )}
+        <FaceShapeControls
+          key={`${record_key}:${shown_family}`}
+          names={offered.names}
+          weights={weights}
+          on_change={(name, value) =>
+            set_weights((current) => ({ ...current, [name]: value }))
+          }
+        />
+        {offered.extra.length > 0 && <p>{text("expression_also_used")}</p>}
+        {offered.extra.map((name) => (
           <div key={name}>
             <PreviewRange
               label={name}
@@ -227,34 +242,13 @@ export default function InventoryExpressionPreview({
             <button
               aria-label={text("expression_remove").replace("{name}", name)}
               onClick={() =>
-                set_weights((current) => {
-                  const next = { ...current };
-                  delete next[name];
-                  return next;
-                })
+                set_weights((current) => ({ ...current, [name]: 0 }))
               }
             >
               ×
             </button>
           </div>
         ))}
-        <select
-          aria-label={text("expression_add_control")}
-          value=""
-          onChange={(event) =>
-            event.target.value &&
-            set_weights((current) => ({ ...current, [event.target.value]: 0.5 }))
-          }
-        >
-          <option value="">{text("expression_add_control")}</option>
-          {ARKIT_BLENDSHAPES.filter((name) => !(weights[name] > 0)).map(
-            (name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ),
-          )}
-        </select>
       </fieldset>
       <button disabled={busy || !changed} onClick={save}>
         {text("expression_save")}

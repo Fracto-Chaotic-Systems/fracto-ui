@@ -47,3 +47,18 @@ export function inventory_camera_position(
     .clone()
     .addScaledVector(direction, distance * 1.12 + span * 0.01);
 }
+
+/**
+ * A close-up of a head: from in front and slightly to one side. `head` is the
+ * head joint (base of the skull), `above` the height from it to the model's top.
+ */
+export function inventory_head_view(head, above, aspect, fov) {
+  const height = Math.max(above, 0.001);
+  const target = new Vector3(head.x, head.y + height * 0.4, head.z);
+  const half = Math.tan((fov * Math.PI) / 360) * Math.min(1, aspect);
+  const position = new Vector3(0.35, 0.06, 1)
+    .normalize()
+    .multiplyScalar((height * 1.25) / half)
+    .add(target);
+  return { target, position };
+}

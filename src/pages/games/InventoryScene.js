@@ -1,4 +1,5 @@
 import { create_inventory_animation } from "./InventoryAnimation.js";
+import { create_inventory_rig } from "./InventoryRig.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { load_inventory_model } from "./InventoryModelLoader.js";
@@ -8,6 +9,7 @@ import { repair_fbx_cutouts } from "./InventoryMaterialPreview.js";
 import {
   inventory_camera_position,
   inventory_camera_target,
+  inventory_head_view,
 } from "./InventoryCamera.js";
 
 export const DEFAULT_INVENTORY_PREVIEW = {
@@ -23,6 +25,12 @@ export const DEFAULT_INVENTORY_PREVIEW = {
   // "saved" uses each fire's cardinality from asset.json; a supported
   // cardinality previews that orbital pattern's flame color instead.
   flame_cardinality: "saved",
+  // Rig controls (characters): clip undefined plays the first, null rests;
+  // shapes and joints add to the clip (see InventoryRig.js).
+  clip: undefined,
+  view: "whole",
+  shapes: {},
+  joints: {},
 };
 
 function dispose_tree(root) {
@@ -108,6 +116,7 @@ export function create_inventory_scene(
     context_failed = false,
     model = null,
     animation = null,
+    rig = null,
     effects = null,
     frame = null,
     last_frame = null,
@@ -120,6 +129,13 @@ export function create_inventory_scene(
     options = { ...DEFAULT_INVENTORY_PREVIEW };
   const render = () => {
     if (!disposed) renderer.render(scene, camera);
+  };
+  // Manual rig values sit on top of the clip, so they come off before it moves.
+  const pose = (delta) => {
+    rig?.release();
+    animation?.select(options.clip);
+    animation?.update(delta);
+    rig?.apply(options.shapes, options.joints);
   };
   const stop_animation = () => {
     if (frame !== null) cancelAnimationFrame(frame);
@@ -141,7 +157,7 @@ export function create_inventory_scene(
       if (disposed || !options.animation || document.hidden) return;
       if (last_frame !== null) {
         const delta = Math.min((time - last_frame) / 1000, 0.1);
-        if (animation?.count) animation.update(delta);
+        if (animation?.count) pose(delta);
         effects?.update(delta, camera, canvas.height);
       }
       last_frame = time;
@@ -158,16 +174,28 @@ export function create_inventory_scene(
   controls.addEventListener("change", render);
   const reset_camera = () => {
     const size = model_size.clone().multiplyScalar(options.scale);
-    controls.target.copy(inventory_camera_target(size, options.reference));
-    camera.position.copy(
-      inventory_camera_position(
-        size,
-        controls.target,
+    if (options.view === "head" && model && rig?.head) {
+      const head = rig.head.getWorldPosition(new THREE.Vector3());
+      const view = inventory_head_view(
+        head,
+        size.y - head.y,
         camera.aspect,
         camera.fov,
-        options.reference,
-      ),
-    );
+      );
+      controls.target.copy(view.target);
+      camera.position.copy(view.position);
+    } else {
+      controls.target.copy(inventory_camera_target(size, options.reference));
+      camera.position.copy(
+        inventory_camera_position(
+          size,
+          controls.target,
+          camera.aspect,
+          camera.fov,
+          options.reference,
+        ),
+      );
+    }
     const distance = camera.position.distanceTo(controls.target);
     controls.minDistance = Math.max(0.000001, distance * 0.05);
     camera.near = Math.max(0.000001, Math.min(0.01, distance / 1000));
@@ -178,7 +206,8 @@ export function create_inventory_scene(
     render();
   };
   const update = (next) => {
-    const reframe = options.reference !== next.reference;
+    const reframe =
+      options.reference !== next.reference || options.view !== next.view;
     options = next;
     if (options.animation) start_animation();
     else stop_animation();
@@ -203,6 +232,7 @@ export function create_inventory_scene(
         }
       }
       model.scale.setScalar(options.scale);
+      pose(0);
       model.traverse((node) => {
         if (!node.isMesh || node.userData.inventory_effect) return;
         for (const material of [node.material].flat()) {
@@ -264,7 +294,12 @@ export function create_inventory_scene(
         dispose_tree(loaded);
         return;
       }
+      rig = create_inventory_rig(loaded);
       animation = create_inventory_animation(loaded);
+      // A posed limb can leave the bounds measured at rest.
+      loaded.traverse((node) => {
+        if (node.isSkinnedMesh) node.frustumCulled = false;
+      });
       const bounds = new THREE.Box3().setFromObject(loaded, true),
         size = bounds.getSize(new THREE.Vector3());
       const center = bounds.getCenter(new THREE.Vector3());
@@ -307,6 +342,8 @@ export function create_inventory_scene(
       model_info = {
         material_repairs,
         animations: animation.count,
+        clips: animation.names,
+        rig: rig.info,
         height: size.y,
         triangles: Math.round(triangles),
         materials: materials.size,

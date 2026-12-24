@@ -6,6 +6,7 @@ import {
   PreviewLightingControls,
   PreviewFlameColor,
 } from "./InventoryPreviewControls.jsx";
+import InventoryRigControls from "./InventoryRigControls.jsx";
 import MaterialMetadataPanel from "./MaterialMetadataPanel.jsx";
 import InventoryMediaPreview, {
   InventoryMediaFacts,
@@ -407,6 +408,22 @@ export default function GamesInventory({
                         <PreviewAnimationToggle
                           checked={options.animation}
                           on_change={(value) => set_option("animation", value)}
+                        />
+                      )}
+                    {status === "ready" &&
+                      category === "character" &&
+                      model_info?.rig && (
+                        <InventoryRigControls
+                          key={asset.id}
+                          rig={model_info.rig}
+                          clips={model_info.clips}
+                          options={options}
+                          on_change={(changes) =>
+                            set_options((current) => ({
+                              ...current,
+                              ...changes,
+                            }))
+                          }
                         />
                       )}
                     {status === "ready" && model_info?.effects > 0 && (

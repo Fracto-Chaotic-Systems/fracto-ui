@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import { catalog_category_kind } from "@fracto/sdk/FractoEnvironmentCatalog.js";
 
 function fixture(assets = []) {
   const source = readFileSync(
@@ -54,6 +55,10 @@ function fixture(assets = []) {
       INVENTORY_CATALOG_TEXT: text,
       create_inventory_scene: () => ({}),
       DEFAULT_INVENTORY_PREVIEW: {},
+      catalog_category_kind,
+      is_inventory_root: (folder) => folder === "/",
+      inventory_root_label: (category) => category,
+      InventoryRigControls: "rig-controls",
       InventoryCatalogPanel: "catalog",
       MaterialMetadataPanel: "metadata",
       InventoryImport: "import",

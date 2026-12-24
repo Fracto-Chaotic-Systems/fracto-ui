@@ -337,6 +337,13 @@ The dedicated pages are **media**, **materials**, **characters**, **components**
 category `character`, SDK kind `model`) holds 3D game characters such as the
 persona; it follows the materials/areas pattern (3D preview, Import folder,
 publication under the asset library's `characters` tier).
+Its right panel adds `InventoryRigControls.jsx`: animation clip (or the rest pose),
+whole-figure or head view, the model's own movements (morph targets that are not ARKit
+face shapes, such as a docent's hair), face shapes by region, and joint angles by body
+part. Only what the loaded model has is offered; joints with nothing attached are left
+out. The values are view state, added on top of the playing clip by `InventoryRig.js`
+and never saved. Joint angles are about the character's own axes, not the joint's.
+`RigGroups.js` holds the grouping of face shapes and joint names.
 **expressions** (`GamesExpressions.jsx`, category `expression`, SDK kind
 `expression`) holds facial-expression recipes: weights for ARKit face shapes
 (`@fracto/sdk/FractoExpressionCatalog.js`), with variants linked to their parent.
@@ -344,7 +351,9 @@ publication under the asset library's `characters` tier).
 the characters catalog (`InventoryExpressionScene.js`, head-and-shoulders framing),
 sets its ARKit morph targets from the recipe at an intensity, and puts the controls
 (character, intensity, family, face-control sliders, save changes, save as variant,
-use this view as thumbnail) in the right panel. The toolbar's **new expression**
+use this view as thumbnail) in the right panel. The family decides which face controls
+are offered (`family_face_shapes` in `RigGroups.js`); controls the recipe uses from outside
+its family are listed after them, so nothing in a recipe is hidden. The toolbar's **new expression**
 creates a neutral recipe in the selected folder; the metadata tab lists the recipe.
 Requests go through `InventoryExpressionApi.js`; drafts and the remembered preview
 character are in `InventoryExpressionDraft.js`. `GamesMedia.jsx` shows the shared catalog's media
