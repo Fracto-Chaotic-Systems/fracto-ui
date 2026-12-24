@@ -133,11 +133,26 @@ test("it points where it is told, from its own root and at its own length", () =
   }
 });
 
-test("it is alive between movements, and the same moment always looks the same", () => {
-  const tip = (t) => middle(posed({}, t)).at(-1);
-  assert.deepEqual(tip(2), tip(2));
-  assert.ok(far(tip(0), tip(1)) > 0.01, "it has moved");
-  assert.ok(far(tip(1), tip(1 + 1 / 60)) < 0.006, "without a jump");
+test("it flows with the hair, with a wave of its own now and then or when asked", () => {
+  const rest = middle(posed({}, 0)),
+    away = (values, t) =>
+      Math.max(...middle(posed(values, t)).map((p, s) => far(p, rest[s])));
+  const quiet = [4, 5, 6, 7, 8, 9, 10].map((t) => away({}, t));
+  assert.ok(
+    Math.max(...quiet) < 0.03,
+    `hardly moves alone: ${Math.max(...quiet)}`,
+  );
+  assert.ok(away({}, 1.4) > 1.5 * Math.max(...quiet), "a wave of its own");
+  assert.ok(
+    away({ swatchRipple: 1 }, 6) > 1.5 * Math.max(...quiet),
+    "a wave on request",
+  );
+  assert.deepEqual(middle(posed({}, 2)), middle(posed({}, 2)));
+  for (let t = 0; t < 12; t += 0.25) {
+    const a = middle(posed({ swatchRipple: 1 }, t)),
+      b = middle(posed({ swatchRipple: 1 }, t + 1 / 60));
+    assert.ok(far(a.at(-1), b.at(-1)) < 0.02, "without a jump");
+  }
 });
 
 test("a wipe crosses the brow from side to side and ends where it began", () => {
@@ -163,37 +178,41 @@ test("in shyness it lies over the ear on its own side", () => {
   assert.ok(SWATCH_VALUES.includes("swatchDrape"));
 });
 
-test("a placement finds hair wherever the hairline is", () => {
+test("the row begins at the hairline, wherever that is, and runs back from it", () => {
   const roots = [];
-  for (let a = 0; a < 36; a++)
-    for (let e = 4; e <= 9; e++) {
-      const x = (a / 18) * Math.PI,
-        y = (e / 18) * Math.PI;
-      roots.push([
+  for (let a = 0; a < 72; a++)
+    for (let e = 0; e <= 30; e++) {
+      const x = (a / 36) * Math.PI,
+        rise = 20 + 15 * Math.cos(x) + e * 2, // higher in front than behind
+        y = (rise / 180) * Math.PI;
+      if (rise > 88) continue;
+      const n = [
         Math.sin(x) * Math.cos(y),
         -Math.cos(x) * Math.cos(y),
         Math.sin(y),
-      ]);
+      ];
+      roots.push({ p: n, n });
     }
-  const skin = (p) => {
-    const l = Math.hypot(...p),
-      n = p.map((x) => x / l);
-    return { p: n, n };
-  };
-  const { root, line, normal } = swatch_row(
-    { turn: 0, rise: 0 },
-    0,
-    [0, 0, 0],
-    roots,
-    skin,
-  );
-  assert.ok(root[1] < 0 && Math.abs(root[0]) < 0.1, "at the front");
-  assert.ok(root[2] >= Math.sin((4 / 18) * Math.PI) - 1e-6, "where hair grows");
-  assert.ok(
-    line[1] > 0 && Math.abs(line[0]) < 0.05,
-    "the row runs front to back",
-  );
-  assert.ok(
-    Math.abs(line.reduce((sum, x, k) => sum + x * normal[k], 0)) < 1e-9,
-  );
+  for (const turn of [0, 28, -55]) {
+    const { root, line, normal } = swatch_row(
+      { turn, rise: 5 },
+      0,
+      0.0125,
+      [0, 0, 0],
+      roots,
+    );
+    const tip = root.map((x, k) => x - line[k] * 0.00625),
+      rise = (Math.asin(tip[2] / Math.hypot(...tip)) * 180) / Math.PI,
+      edge = 20 + 15 * Math.cos((turn / 180) * Math.PI);
+    assert.ok(Math.abs(rise - edge) < 2.5, `${rise} at a hairline of ${edge}`);
+    assert.equal(
+      Math.sign(Math.round(tip[0] * 20)),
+      Math.sign(turn),
+      "its own side",
+    );
+    assert.ok(line[1] > 0 && line[2] > 0, "back and up the head");
+    assert.ok(
+      Math.abs(line.reduce((sum, x, k) => sum + x * normal[k], 0)) < 1e-9,
+    );
+  }
 });

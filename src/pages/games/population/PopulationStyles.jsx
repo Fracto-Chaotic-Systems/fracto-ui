@@ -5,46 +5,33 @@ export const PopulationWorkspace = styled.div`
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(420px, 1fr);
-  grid-template-columns: 210px minmax(0, 1fr) 270px;
+  grid-template-columns: 250px minmax(0, 1fr) 270px;
   gap: 1rem;
 `;
 export const PopulationList = styled.nav`
   min-height: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   border-right: 1px solid #ccd4d6;
   padding-right: 0.5rem;
-  summary {
-    cursor: pointer;
-    padding: 0.3rem 0;
-    font-weight: 600;
-  }
-  button {
-    display: flex;
-    width: 100%;
-    gap: 0.5rem;
-    align-items: center;
-    padding: 0.25rem 0.5rem;
-    border: 0;
-    border-radius: 4px;
-    background: none;
-    text-align: left;
-    cursor: pointer;
-    font: inherit;
-  }
-  button:hover {
-    background: #eef3f4;
-  }
-  button[aria-current="true"] {
-    background: #d8e5e9;
-  }
+`;
+/** The tree fills what is left and scrolls inside itself. */
+export const PopulationTreePane = styled.div`
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   small {
-    margin-left: auto;
+    margin-left: 0.4rem;
     color: #56666b;
+    font-weight: normal;
   }
 `;
 export const VerdictMark = styled.span`
-  flex: 0 0 0.7rem;
-  height: 0.7rem;
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.35rem;
   border-radius: 50%;
   border: 1px solid #7a8a8f;
   background: ${({ $verdict }) =>
@@ -75,6 +62,22 @@ export const PopulationCanvas = styled.div`
     width: 100%;
     height: 100%;
     touch-action: none;
+  }
+  .signs {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .signs span {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 0 0.35rem;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 78%);
+    font-size: 0.75rem;
+    white-space: nowrap;
   }
   > p {
     position: absolute;

@@ -8,8 +8,12 @@ import {
   is_changed,
   review_counts,
   with_genes,
-  worlds_of,
 } from "../src/pages/games/population/PopulationReview.js";
+import {
+  build_population_tree,
+  population_ancestors,
+  resolve_population_selection,
+} from "../src/pages/games/population/PopulationTree.js";
 import {
   create_movement_library,
   save_review,
@@ -18,13 +22,15 @@ import {
 const person = {
   id: "W5-N1a",
   world: 5,
+  place: { number: 5, order: 1 },
   genes: { age: 0.7, "hair.style": "fern" },
 };
 const population = {
   individuals: [
     person,
-    { ...person, id: "W5-N2b" },
-    { ...person, id: "W9-N1a", world: 9 },
+    { ...person, id: "W5-N2b", place: { number: 5, order: 4 } },
+    { ...person, id: "W10-N1a", place: { number: 10, order: 1 } },
+    { ...person, id: "W9-N1a", world: 9, place: { number: 9, order: 1 } },
   ],
   edits: {
     "W5-N2b": {
@@ -54,22 +60,60 @@ test("a gene put back to the docent's own value is no change", () => {
   assert.equal(is_changed({ ...EMPTY_REVIEW, note: " " }, EMPTY_REVIEW), false);
 });
 
-test("docents are listed by world and by verdict", () => {
-  assert.deepEqual(
-    worlds_of(population).map((w) => [w.world, w.people.length]),
-    [
-      [5, 2],
-      [9, 1],
+const LABELS = { torch: "Torch", world: "World" };
+const tree = (show) =>
+  build_population_tree(population, LABELS, show, ({ id }) => id).map(
+    (torch) => [
+      torch.title,
+      torch.children.map((world) => [
+        world.key,
+        world.children.map(({ key }) => key),
+      ]),
     ],
   );
-  assert.deepEqual(
-    worlds_of(population, "approved").map((w) => w.people[0].id),
-    ["W5-N2b"],
-  );
+
+test("the tree is Torch / World / docent, in the order of play", () => {
+  assert.deepEqual(tree("all"), [
+    [
+      "Torch 5",
+      [
+        ["world:5", ["W5-N1a", "W5-N2b"]],
+        ["world:10", ["W10-N1a"]],
+      ],
+    ],
+    ["Torch 9", [["world:9", ["W9-N1a"]]]],
+  ]);
+  assert.deepEqual(tree("approved"), [["Torch 5", [["world:5", ["W5-N2b"]]]]]);
+  assert.deepEqual(tree("revise"), []);
+});
+
+test("a folder stands for its whole team, a leaf for one docent", () => {
+  const at = (key) => resolve_population_selection(population, key);
+  const ids = (key) => at(key).people.map(({ id }) => id);
+  assert.deepEqual(ids("world:5"), ["W5-N1a", "W5-N2b"]);
+  assert.deepEqual(ids("torch:5"), ["W5-N1a", "W5-N2b", "W10-N1a"]);
+  assert.deepEqual(ids("W10-N1a"), ["W10-N1a"]);
+  assert.deepEqual(population_ancestors(at("W10-N1a")), [
+    "torch:5",
+    "world:10",
+  ]);
+  assert.deepEqual(population_ancestors(at("world:10")), ["torch:5"]);
+  assert.deepEqual(population_ancestors(at("torch:5")), []);
+  for (const wrong of [undefined, "docent-w05-01", "world:4"])
+    assert.equal(at(wrong).key, "world:5", "the first team there is");
+});
+
+test("verdicts are counted for everyone, or for one team", () => {
   assert.deepEqual(review_counts(population), {
     approved: 1,
     revise: 0,
-    open: 2,
+    open: 3,
+  });
+  const { people } = resolve_population_selection(population, "world:10");
+  assert.deepEqual(review_counts(population, people), {
+    approved: 0,
+    revise: 0,
+    open: 1,
   });
 });
 

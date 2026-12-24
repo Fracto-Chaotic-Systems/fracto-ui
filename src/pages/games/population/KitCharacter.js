@@ -13,7 +13,13 @@ import { Surface, grow_hair } from "./KitHair.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
 import { SWATCH_VALUES, pose_swatch } from "./KitSwatch.js";
-import { inverse, multiply, pose_at, rotate } from "./KitMovement.js";
+import {
+  inverse,
+  multiply,
+  pose_at,
+  rotate,
+  values_at,
+} from "./KitMovement.js";
 
 const minus = (a, b) => a.map((x, k) => x - b[k]);
 
@@ -304,6 +310,7 @@ export function create_kit_materials(kit, file_url, on_load) {
   };
 }
 
+const LEAD = 0.14; // seconds by which the swatch is ahead of the other hair
 const MESHES = [
   { name: "skin", parts: ["body"] },
   { name: "cloth", parts: ["bodice", "skirt", "capri", "sash"] },
@@ -433,11 +440,20 @@ export function create_character(
         ...(hair.swatch ? SWATCH_VALUES : []),
       ]),
     ],
-    /** Shows a pose: joints from a movement, plus values of face and hair. */
-    show(pose, extra = {}, alive = 0) {
-      const values = { ...pose.values };
-      for (const [name, value] of Object.entries(extra))
-        values[name] = Math.min(1, Math.max(0, (values[name] ?? 0) + value));
+    /**
+     * Shows a pose: joints from a movement, plus values of face, hair and swatch (0 to 1).
+     * `extra` is added to them: what a conversation asks of the face and the swatch.
+     * `soon`: the values a moment from now, which the swatch already answers to.
+     * `alive`: seconds that run on past the end of a movement, for the swatch.
+     */
+    show(pose, extra = {}, alive = 0, soon = pose.values) {
+      const with_extra = (given) => {
+        const values = { ...given };
+        for (const [name, value] of Object.entries(extra))
+          values[name] = Math.min(1, Math.max(0, (values[name] ?? 0) + value));
+        return values;
+      };
+      const values = with_extra(pose.values);
       bones.forEach((bone, i) => {
         bone.quaternion.set(...pose.turns[i]);
         bone.position.set(...pose.places[i]);
@@ -446,18 +462,29 @@ export function create_character(
         mesh.userData.names.forEach((name, i) => {
           mesh.morphTargetInfluences[i] = values[name] ?? 0;
         });
-      hair_pose(drawn, place_joints(body, pose), values, alive);
-      drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, alive);
-    },
-    /** `alive`: seconds that run on past the end of a movement, for the swatch. */
-    play(movement, seconds, extra, alive = seconds) {
-      this.show(
-        movement
-          ? pose_at(body, movement, seconds)
-          : { turns: body.rest_turn, places: body.rest_place, values: {} },
-        extra,
+      hair_pose(
+        drawn,
+        place_joints(body, pose),
+        values,
+        with_extra(soon),
         alive,
       );
+      drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, alive);
+    },
+    play(movement, seconds, extra, alive = seconds) {
+      if (movement)
+        this.show(
+          pose_at(body, movement, seconds),
+          extra,
+          alive,
+          values_at(movement, seconds + LEAD),
+        );
+      else
+        this.show(
+          { turns: body.rest_turn, places: body.rest_place, values: {} },
+          extra,
+          alive,
+        );
     },
     dispose() {
       for (const mesh of meshes) mesh.geometry.dispose();
@@ -491,7 +518,7 @@ function hair_on_body(kit, body, hair, genome) {
     now = Object.fromEntries(
       Object.entries(rest).map(([key, list]) => [key, list.slice()]),
     );
-  return (drawn, { p, q }, values, alive) => {
+  return (drawn, { p, q }, values, soon, alive) => {
     const active = Object.entries(moves).filter(
       ([name]) => values[name] > 0.0005,
     );
@@ -512,7 +539,17 @@ function hair_on_body(kit, body, hair, genome) {
       for (const key of Object.keys(now))
         for (let i = 0; i < now[key].length; i++)
           now[key][i] += state[key][i] * values[name];
-    if (swatch) pose_swatch(swatch, now.points, now.normals, values, alive);
+    if (swatch) {
+      // the hair that is won is a moment ahead of the hair that was given
+      const from = swatch.first * HAIR_POINTS * 3;
+      for (let i = from; i < from + HAIR_POINTS * 3; i++) {
+        now.points[i] = rest.points[i];
+        for (const [name, state] of Object.entries(moves))
+          if (soon[name] > 0.0005)
+            now.points[i] += state.points[i] * soon[name];
+      }
+      pose_swatch(swatch, now.points, now.normals, soon, alive);
+    }
     for (let row = 0; row < rows; row++) {
       const loose =
           swatch && row >= swatch.first && row < swatch.first + swatch.count,

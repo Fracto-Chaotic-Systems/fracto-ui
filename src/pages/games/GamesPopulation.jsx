@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppText from "../../AppText.jsx";
 import AppSettings from "../../AppSettings.jsx";
-import { KEY_GAMES_POPULATION_SELECTION } from "../../settings/GamesSettings.jsx";
+import {
+  KEY_GAMES_POPULATION_SELECTION,
+  KEY_GAMES_POPULATION_TREE_STATE,
+} from "../../settings/GamesSettings.jsx";
 import { MainStyles as styles } from "../../styles/MainStyles.jsx";
 import {
   KEY_GAMES_POPULATION_TITLE,
   POPULATION_TEXT,
 } from "../../text/GamesText.jsx";
+import CoolTree from "../../utils/ui/CoolTree.jsx";
 import { InventoryLayout } from "./InventoryStyles.jsx";
 import { load_kit } from "./population/KitFile.js";
 import {
@@ -24,9 +28,13 @@ import {
   review_counts,
   review_of,
   with_genes,
-  worlds_of,
 } from "./population/PopulationReview.js";
 import { create_population_scene } from "./population/PopulationScene.js";
+import {
+  build_population_tree,
+  population_ancestors,
+  resolve_population_selection,
+} from "./population/PopulationTree.js";
 import {
   PopulationActions,
   PopulationCanvas,
@@ -34,6 +42,7 @@ import {
   PopulationPanel,
   PopulationStage,
   PopulationToolbar,
+  PopulationTreePane,
   PopulationWorkspace,
   VerdictMark,
 } from "./population/PopulationStyles.jsx";
@@ -49,7 +58,8 @@ const DRAFT_DELAY_MS = 60;
 
 /**
  * Every docent of the game, assembled in the browser from one shared kit, for
- * review and refinement: look, play movements, change characteristics, decide.
+ * review and refinement: look, play movements, change characteristics, decide. The
+ * tree is Torch / World / docent; a folder shows its whole team together.
  */
 export default function GamesPopulation() {
   const [data, set_data] = useState(null),
@@ -57,7 +67,9 @@ export default function GamesPopulation() {
     [selected, set_selected] = useState(null),
     [drafts, set_drafts] = useState({}),
     [filter, set_filter] = useState("all"),
-    [family, set_family] = useState(false),
+    [expanded, set_expanded_keys] = useState(
+      () => AppSettings.get(KEY_GAMES_POPULATION_TREE_STATE)?.expanded ?? [],
+    ),
     [view, set_view] = useState("whole"),
     [movement, set_movement] = useState("idle"),
     [playing, set_playing] = useState(true),
@@ -76,14 +88,15 @@ export default function GamesPopulation() {
     ]).then(
       ([kit, population, movements]) => {
         if (!current) return;
-        const before = AppSettings.get(KEY_GAMES_POPULATION_SELECTION);
-        set_data({ kit, population, movements });
-        set_selected(
-          (
-            population.individuals.find(({ id }) => id === before) ??
-            population.individuals[0]
-          ).id,
+        const before = resolve_population_selection(
+          population,
+          AppSettings.get(KEY_GAMES_POPULATION_SELECTION),
         );
+        set_data({ kit, population, movements });
+        set_selected(before.key);
+        set_expanded_keys((open) => [
+          ...new Set([...open, ...population_ancestors(before)]),
+        ]);
       },
       () => current && set_problem("load_failed"),
     );
@@ -97,6 +110,12 @@ export default function GamesPopulation() {
     set_selected(id);
     set_saving(null);
   }, []);
+  const set_expanded = (keys) => {
+    set_expanded_keys(keys);
+    AppSettings.on_settings_changed({
+      [KEY_GAMES_POPULATION_TREE_STATE]: { expanded: keys },
+    });
+  };
 
   const { kit, population } = data ?? {};
   useEffect(() => {
@@ -107,10 +126,7 @@ export default function GamesPopulation() {
         file_url: kit_url(SPECIES),
         label: text("view"),
         on_status: set_status,
-        on_pick: (id) => {
-          select(id);
-          set_family(false);
-        },
+        on_pick: select,
       });
     } catch {
       queueMicrotask(() => set_problem("webgl_failed"));
@@ -122,22 +138,24 @@ export default function GamesPopulation() {
     };
   }, [kit, select]);
 
-  const person = population?.individuals.find(({ id }) => id === selected),
+  const selection = useMemo(
+      () =>
+        population ? resolve_population_selection(population, selected) : null,
+      [population, selected],
+    ),
+    person = selection?.kind === "docent" ? selection.people[0] : null,
+    family = !!selection && !person,
     saved = population && person ? review_of(population, person.id) : null,
     review = drafts[selected] ?? saved,
     changed = !!review && is_changed(review, saved);
 
   // -- who is on stage
-  const world = person?.world;
   useEffect(() => {
-    if (!population || !person) return undefined;
-    const people = family
-      ? population.individuals.filter((item) => item.world === world)
-      : [person];
+    if (!population || !selection) return undefined;
     const timer = setTimeout(
       () =>
         scene.current?.show(
-          people.map((item) =>
+          selection.people.map((item) =>
             with_genes(item, drafts[item.id] ?? review_of(population, item.id)),
           ),
           { family },
@@ -145,7 +163,7 @@ export default function GamesPopulation() {
       DRAFT_DELAY_MS,
     );
     return () => clearTimeout(timer);
-  }, [population, person, world, family, drafts]);
+  }, [population, selection, family, drafts]);
   useEffect(() => {
     if (!kit) return undefined;
     const timer = setTimeout(
@@ -153,7 +171,7 @@ export default function GamesPopulation() {
       DRAFT_DELAY_MS + 10,
     );
     return () => clearTimeout(timer);
-  }, [kit, view, family, selected, world]);
+  }, [kit, view, family, selected]);
   useEffect(() => {
     if (!kit) return undefined;
     let current = true;
@@ -204,6 +222,36 @@ export default function GamesPopulation() {
   };
 
   const counts = population && review_counts(population);
+  const tree = useMemo(
+    () =>
+      population
+        ? build_population_tree(
+            population,
+            { torch: text("torch"), world: text("world") },
+            filter,
+            (item) => {
+              const verdict = review_of(population, item.id).verdict;
+              return (
+                <span>
+                  <VerdictMark
+                    $verdict={verdict}
+                    title={text(`verdict_${verdict ?? "open"}`)}
+                  />
+                  {place_name(item)}
+                  {drafts[item.id] ? " *" : ""}
+                  {item.presides && <small>{text("presides")}</small>}
+                </span>
+              );
+            },
+          )
+        : [],
+    [population, filter, drafts],
+  );
+  const team_name =
+    selection &&
+    (selection.kind === "torch"
+      ? `${text("torch")} ${selection.torch}`
+      : `${text("world")} ${selection.number}`);
   return (
     <InventoryLayout style={{ maxWidth: "none" }}>
       <styles.SectionTitle>
@@ -211,7 +259,7 @@ export default function GamesPopulation() {
       </styles.SectionTitle>
       {problem && <p role="alert">{text(problem)}</p>}
       {!data && !problem && <p role="status">{text("loading")}</p>}
-      {data && person && (
+      {data && selection && (
         <PopulationWorkspace>
           <PopulationList aria-label={text("list")}>
             <label>
@@ -230,40 +278,19 @@ export default function GamesPopulation() {
                 ))}
               </select>
             </label>
-            {worlds_of(population, filter).map((group) => (
-              <details
-                key={group.world}
-                open={group.world === world || undefined}
-              >
-                <summary>
-                  {fill("world", {
-                    world: group.world,
-                    count: group.people.length,
-                  })}
-                </summary>
-                {group.people.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={item.id === selected}
-                    onClick={() => {
-                      select(item.id);
-                      set_family(false);
-                    }}
-                  >
-                    <VerdictMark
-                      $verdict={review_of(population, item.id).verdict}
-                      title={text(
-                        `verdict_${review_of(population, item.id).verdict ?? "open"}`,
-                      )}
-                    />
-                    {place_name(item)}
-                    {drafts[item.id] ? " *" : ""}
-                    {item.presides && <small>{text("presides")}</small>}
-                  </button>
-                ))}
-              </details>
-            ))}
+            <PopulationTreePane>
+              <CoolTree
+                tree_data={tree}
+                tree_label={text("list")}
+                selected_keys={[selection.key]}
+                expanded_keys={expanded}
+                on_expand={set_expanded}
+                on_select={(keys) => keys[0] && select(keys[0])}
+                show_live_description={false}
+                root_leaf_margin_left_px={0}
+                hide_single_root={false}
+              />
+            </PopulationTreePane>
           </PopulationList>
           <PopulationStage>
             <PopulationToolbar>
@@ -298,91 +325,95 @@ export default function GamesPopulation() {
                   <option value="head">{text("look_head")}</option>
                 </select>
               </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={family}
-                  onChange={(event) => set_family(event.target.checked)}
-                />{" "}
-                {fill("family", { world })}
-              </label>
             </PopulationToolbar>
             <PopulationCanvas ref={host}>
               {status !== "ready" && <p role="status">{text(status)}</p>}
-              {status === "ready" && family && <p>{text("family_help")}</p>}
+              {status === "ready" && family && <p>{text("team_help")}</p>}
             </PopulationCanvas>
           </PopulationStage>
-          <PopulationPanel aria-label={text("review")}>
-            <h2>{place_name(person)}</h2>
-            <div>
-              {fill("place", {
-                world,
-                number: person.place.number,
-                kind: person.place.kind,
-                bailiwick: person.place.bailiwick,
-              })}
-            </div>
-            <PopulationActions role="group" aria-label={text("verdict")}>
-              {["approved", "revise"].map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={review.verdict === name}
-                  onClick={() =>
-                    edit({
-                      ...review,
-                      verdict: review.verdict === name ? null : name,
-                    })
+          {family ? (
+            <PopulationPanel aria-label={text("review")}>
+              <h2>{fill("team", { name: team_name })}</h2>
+              <p>
+                {fill("team_counts", {
+                  count: selection.people.length,
+                  ...review_counts(population, selection.people),
+                })}
+              </p>
+            </PopulationPanel>
+          ) : (
+            <PopulationPanel aria-label={text("review")}>
+              <h2>{place_name(person)}</h2>
+              <div>
+                {fill("place", {
+                  world: person.world,
+                  number: person.place.number,
+                  kind: person.place.kind,
+                  bailiwick: person.place.bailiwick,
+                })}
+              </div>
+              <PopulationActions role="group" aria-label={text("verdict")}>
+                {["approved", "revise"].map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={review.verdict === name}
+                    onClick={() =>
+                      edit({
+                        ...review,
+                        verdict: review.verdict === name ? null : name,
+                      })
+                    }
+                  >
+                    {text(`verdict_${name}`)}
+                  </button>
+                ))}
+              </PopulationActions>
+              <label>
+                {text("note")}
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  value={review.note}
+                  onChange={(event) =>
+                    edit({ ...review, note: event.target.value })
                   }
+                />
+              </label>
+              <PopulationActions>
+                <button
+                  type="button"
+                  disabled={!changed || saving === "saving"}
+                  onClick={save}
                 >
-                  {text(`verdict_${name}`)}
+                  {text("save")}
                 </button>
-              ))}
-            </PopulationActions>
-            <label>
-              {text("note")}
-              <textarea
-                rows={3}
-                maxLength={2000}
-                value={review.note}
-                onChange={(event) =>
-                  edit({ ...review, note: event.target.value })
+                <button
+                  type="button"
+                  disabled={!changed}
+                  onClick={() => drop_draft(selected)}
+                >
+                  {text("undo")}
+                </button>
+                <button
+                  type="button"
+                  disabled={!Object.keys(review.genes).length}
+                  onClick={() => edit({ ...review, genes: {} })}
+                >
+                  {text("own_genes")}
+                </button>
+              </PopulationActions>
+              {saving && <p role="status">{text(saving)}</p>}
+              <GeneControls
+                kit={kit}
+                person={person}
+                review={review}
+                on_change={(name, value) =>
+                  edit(change_gene(person, review, name, value))
                 }
               />
-            </label>
-            <PopulationActions>
-              <button
-                type="button"
-                disabled={!changed || saving === "saving"}
-                onClick={save}
-              >
-                {text("save")}
-              </button>
-              <button
-                type="button"
-                disabled={!changed}
-                onClick={() => drop_draft(selected)}
-              >
-                {text("undo")}
-              </button>
-              <button
-                type="button"
-                disabled={!Object.keys(review.genes).length}
-                onClick={() => edit({ ...review, genes: {} })}
-              >
-                {text("own_genes")}
-              </button>
-            </PopulationActions>
-            {saving && <p role="status">{text(saving)}</p>}
-            <GeneControls
-              kit={kit}
-              person={person}
-              review={review}
-              on_change={(name, value) =>
-                edit(change_gene(person, review, name, value))
-              }
-            />
-          </PopulationPanel>
+            </PopulationPanel>
+          )}
         </PopulationWorkspace>
       )}
     </InventoryLayout>

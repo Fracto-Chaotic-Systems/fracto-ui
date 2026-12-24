@@ -591,16 +591,8 @@ export function grow_hair(kit, genome, head, seed) {
   // -- the swatch: a ribbon from one thin row, as long as the rest of the hair
   let ribbon = null;
   if (place) {
-    const row = swatch_row(
-      place,
-      g["hair.swatch_turn"],
-      centre,
-      scalp.map((r) => r.p),
-      (p) => {
-        const i = body.surface.nearest(p);
-        return { p: body.surface.p[i], n: body.surface.n[i] };
-      },
-    );
+    const wide = g["hair.swatch_row"] / 100, // the gene is in centimetres
+      row = swatch_row(place, g["hair.swatch_turn"], wide, centre, scalp);
     let vertex = 0,
       far = Infinity;
     for (let i = 0; i < count; i++) {
@@ -610,17 +602,16 @@ export function grow_hair(kit, genome, head, seed) {
         vertex = i;
       }
     }
-    const wide = g["hair.swatch_row"] / 100, // the gene is in centimetres
-      lock = {
-        root: row.root,
-        normal: row.normal,
-        vertex,
-        length: long(() => 1)(row.root),
-        layer: volume * 1.35 + 0.012 * size,
-        phase: rng.uniform(0, 6.28),
-        turn: 1,
-        bias: [0, 0, 0],
-      };
+    const lock = {
+      root: row.root,
+      normal: row.normal,
+      vertex,
+      length: long(() => 1)(row.root),
+      layer: volume * 1.25 + 0.005 * size,
+      phase: rng.uniform(0, 6.28),
+      turn: 1,
+      bias: [0, 0, 0],
+    };
     const strands = Array.from({ length: 64 }, () => {
       const u = rng.uniform(-0.5, 0.5),
         at = Math.round((u + 0.5) * (RIBBON_ROWS - 1)),
@@ -637,18 +628,24 @@ export function grow_hair(kit, genome, head, seed) {
         stem: 1,
       };
     });
-    ribbon = { ...row, wide, layer: lock.layer, seed: rng.uniform(0, 6.28) };
+    ribbon = {
+      ...row,
+      wide,
+      lift: volume * 0.95 + 0.004 * size,
+      layer: volume * 1.15 + 0.005 * size,
+      seed: rng.uniform(0, 6.28),
+    };
     growths.push([
       {
         locks: Array(RIBBON_ROWS).fill(lock),
         strands,
         segs: 9,
-        lift: 0.55,
+        lift: 0.42,
         swatch: true,
-        vivid: 1.7,
+        vivid: 1.25,
       },
       { ...own, clump: 0 },
-      1.25,
+      0.9,
     ]);
   }
   return pack(growths, states, body, part, own, rng, g, ribbon);
@@ -661,6 +658,64 @@ const resample = (list, segs) =>
       f = at - i;
     return list[i].map((x, k) => x * (1 - f) + list[i + 1][k] * f);
   });
+
+/**
+ * Lays the swatch along the locks beside it, in every state of the hair, at its own
+ * length and just above them: whatever they do, it goes with them.
+ */
+function follow_neighbours({ root, normal, lift }, growths, rest, moves) {
+  const first = growths
+      .slice(0, -1)
+      .reduce((sum, [growth]) => sum + growth.locks.length, 0),
+    own = growths.at(-1)[0].locks,
+    width = HAIR_POINTS * 3,
+    near = growths[0][0].locks
+      .map((lock, row) => ({
+        row,
+        d: hypot(...lock.root.map((x, k) => x - root[k])),
+      }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 3)
+      .map(({ row, d }) => ({ row, w: 1 / (d + 0.004) }));
+  const total = near.reduce((sum, { w }) => sum + w, 0);
+  const curve = (state) => {
+    const get = (row, s, k) => {
+      const i = row * width + s * 3 + k;
+      return rest.points[i] + (state ? state.points[i] : 0);
+    };
+    const line = Array.from({ length: HAIR_POINTS }, (_, s) =>
+      [0, 1, 2].map(
+        (k) =>
+          near.reduce(
+            (sum, { row, w }) => sum + (get(row, s, k) - get(row, 0, k)) * w,
+            0,
+          ) / total,
+      ),
+    );
+    const long = line
+      .slice(1)
+      .reduce(
+        (sum, p, i) => sum + hypot(...p.map((x, k) => x - line[i][k])),
+        0,
+      );
+    return line.flatMap((p, s) =>
+      p.map(
+        (x, k) =>
+          root[k] +
+          (x * own[0].length) / (long || 1) +
+          normal[k] * lift * smooth(0, 0.3, s / SEGS),
+      ),
+    );
+  };
+  const still = curve(null);
+  for (let row = first; row < first + own.length; row++)
+    rest.points.set(still, row * width);
+  for (const state of Object.values(moves)) {
+    const there = curve(state).map((x, i) => x - still[i]);
+    for (let row = first; row < first + own.length; row++)
+      state.points.set(there, row * width);
+  }
+}
 
 /** Everything as flat numbers: guides per state, then one row per strand. */
 function pack(growths, states, body, part, own, rng, genome, ribbon) {
@@ -702,6 +757,7 @@ function pack(growths, states, body, part, own, rng, genome, ribbon) {
       return [name, state];
     }),
   );
+  if (ribbon) follow_neighbours(ribbon, growths, rest, moves);
   const strands = [],
     pale = floor(rng.next() * 1e6);
   let first = 0,

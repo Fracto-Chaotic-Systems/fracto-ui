@@ -4,7 +4,7 @@ import { create_character, create_kit_materials } from "./KitCharacter.js";
 
 const SPACING = 0.85; // metres between neighbours in a family line-up
 
-/** How a family stands: one to four rows, about equally long. */
+/** How a team stands: one to four rows, about equally long. */
 export function family_rows(count) {
   const rows = count > 24 ? 4 : count > 14 ? 3 : count > 6 ? 2 : 1;
   return { rows, per_row: Math.ceil(count / rows) };
@@ -85,8 +85,26 @@ export function create_population_scene(
     wake();
   });
 
+  // -- who is who in a group: a small sign on each one's tunic
+  const signs = document.createElement("div");
+  signs.setAttribute("aria-hidden", "true"); // the tree names them already
+  signs.className = "signs";
+  host.append(signs);
+  const spot = new THREE.Vector3();
+  const place_signs = () => {
+    const { clientWidth: w, clientHeight: h } = host;
+    for (const { character, sign } of present.values()) {
+      if (!sign) continue;
+      spot.copy(character.root.position);
+      spot.y += character.height * 0.6;
+      spot.project(camera);
+      sign.style.transform = `translate(-50%, -50%) translate(${((spot.x + 1) / 2) * w}px, ${((1 - spot.y) / 2) * h}px)`;
+    }
+  };
+
   const remove = (id) => {
     present.get(id)?.character.dispose();
+    present.get(id)?.sign?.remove();
     present.delete(id);
   };
   const build = ({ person, place, key: version }) => {
@@ -97,7 +115,13 @@ export function create_population_scene(
     character.root.position.set(place.x, place.y, place.z);
     character.root.userData.id = person.id;
     scene.add(character.root);
-    present.set(person.id, { character, key: version, place });
+    let sign = null;
+    if (family) {
+      sign = document.createElement("span");
+      sign.textContent = person.id;
+      signs.append(sign);
+    }
+    present.set(person.id, { character, key: version, place, sign });
     // in a family nobody moves in step
     character.offset = family ? ((person.individual ?? 0) * 0.37) % 3 : 0;
   };
@@ -129,6 +153,7 @@ export function create_population_scene(
     }
     controls.update();
     renderer.render(scene, camera);
+    if (family) place_signs();
     if (queue.length || (movement && playing && !document.hidden)) wake();
     else last = null;
   }
@@ -138,11 +163,13 @@ export function create_population_scene(
       tall = one?.genes[kit.height.gene] ?? 1.3;
     if (family) {
       const { rows, per_row } = family_rows(wanted.length),
-        wide = (per_row + 0.5) * SPACING;
-      const middle = 0.65 + (rows - 1) * 0.22,
-        need = Math.max(wide / Math.max(0.6, camera.aspect), 1.5 + rows * 0.45);
+        wide = (per_row + 0.1) * SPACING;
+      const middle = 0.72 + (rows - 1) * 0.24,
+        tall = 1.75 + rows * 0.5,
+        // far enough for the front row, which looks widest, to fit from side to side
+        need = Math.max(wide / Math.max(0.6, camera.aspect), tall);
       controls.target.set(0, middle, -(rows - 1) * 0.45);
-      camera.position.set(0, middle + 0.5, need * 1.9 + 0.3);
+      camera.position.set(0, middle + 0.45, need * 1.95 + 0.35);
     } else if (view === "head") {
       controls.target.set(0, tall * 0.86, 0);
       camera.position.set(0.45, tall * 0.9, 1.35);
@@ -272,6 +299,7 @@ export function create_population_scene(
       controls.dispose();
       [...present.keys()].forEach(remove);
       materials.dispose();
+      signs.remove();
       ground.geometry.dispose();
       ground.material.dispose();
       renderer.dispose();

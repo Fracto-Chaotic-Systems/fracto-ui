@@ -1,16 +1,21 @@
 /**
  * The swatch: a ribbon of vibrant hair in the colour of a docent's torch, won by
  * serving a torch room (game/characters/docents/swatches.json, ADR-0029). It grows
- * from one thin row, set front to back, among the ordinary hair, is as long as that
- * hair, and lives a life of its own: always a little in motion, first to act, able to
- * point, wipe the brow, lie over an ear, glow and sparkle. All of it is worked out
- * here, moment by moment, for whatever head and hair it sits on.
+ * from one thin row that begins at the hairline and runs back, is as long as the rest
+ * of the hair, and flows with it: it lies on top, does what the hair does a moment
+ * earlier, and now and then a wave runs along it. Only for a reason does it act alone:
+ * point, wipe the brow, lie over an ear. It can also glow and sparkle.
+ *
+ * The values below are its vocabulary. The movements use them as a default; what is
+ * said and felt in a conversation is to set them live, as it does the face
+ * (`extra` in KitCharacter's `play` and `show`).
  *
  * Axes as in the kit: x the docent's left, -y front, z up, metres.
  */
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 
 const SEGS = HAIR_POINTS - 1;
+const EVERY = 11; // seconds from one wave of its own to the next
 /** Guide curves side by side across the ribbon. */
 export const RIBBON_ROWS = 5;
 const { hypot, sin, cos, min, max, sqrt, PI } = Math;
@@ -27,6 +32,7 @@ export const SWATCH_VALUES = [
   ...Object.keys(WAYS),
   "swatchWipe",
   "swatchDrape",
+  "swatchRipple",
   "swatchGlow",
   "swatchSparkle",
 ];
@@ -48,29 +54,32 @@ const cross = (a, b) => [
 const beside = (a, b) => unit(plus(a, b, -dot(a, b)));
 
 /**
- * Where the row stands: the middle of it, the skin's normal and the line of the row,
- * front to back. `roots`: points where hair grows, `skin`: the nearest skin to a point.
+ * Where the row stands: its middle, the skin's normal and its line, front to back. Its
+ * front end is at the hairline: in the direction `turn` (degrees from the front, the
+ * docent's left positive) the lowest hair not under `rise`.
+ * `roots`: places where hair grows, with the skin's normal there: { p, n }.
  */
-export function swatch_row(place, turn, centre, roots, skin) {
-  const a = ((place.turn + turn) * PI) / 180,
-    e = (place.rise * PI) / 180;
-  const aim = [sin(a) * cos(e), -cos(a) * cos(e), sin(e)];
-  // the nearest place where hair does grow, whatever the shape of the hairline
-  let at = aim,
-    near = -Infinity;
-  for (const p of roots) {
-    const d = unit(minus(p, centre)),
-      x = dot(d, aim);
-    if (x > near) {
-      near = x;
-      at = d;
-    }
-  }
-  const back = [0, 1, 0.25];
-  if (near < 0.995) at = unit(plus(at, beside(back, at), 0.09)); // off the edge, into the hair
-  const reach = hypot(...minus(roots[0], centre)),
-    { p, n } = skin(plus(centre, at, reach));
-  return { root: p, normal: n, line: beside(back, n) };
+export function swatch_row(place, turn, wide, centre, roots) {
+  const seen = roots.map(({ p, n }) => {
+    const d = unit(minus(p, centre));
+    const angle = (Math.atan2(d[0], -d[1]) * 180) / PI - place.turn - turn;
+    return {
+      p,
+      n,
+      off: Math.abs(((((angle + 180) % 360) + 360) % 360) - 180),
+      rise: (Math.asin(d[2]) * 180) / PI,
+    };
+  });
+  let edge = [];
+  for (let span = 4; edge.length < 4 && span < 180; span *= 1.6)
+    edge = seen.filter((q) => q.off < span && q.rise >= place.rise);
+  if (!edge.length) edge = seen;
+  // the second lowest: one stray root does not make a hairline
+  const { p, n } = edge.sort((a, b) => a.rise - b.rise)[
+    min(1, edge.length - 1)
+  ];
+  const line = beside([0, 0, 1], n); // away from the edge, up the head
+  return { root: plus(p, line, wide / 2), normal: unit(n), line };
 }
 
 /** Points along the forehead, from the docent's right to its left. */
@@ -116,11 +125,6 @@ export function pose_swatch(swatch, points, normals, values, seconds = 0) {
     dirs = dirs.map((d, i) => unit(mix(d, to[i], by)));
   };
   const each = (get) => dirs.map((_, i) => get((i + 1) / SEGS));
-
-  // it never lies buried: up through the other hair first, then along it
-  dirs = dirs.map((d, i) =>
-    unit(plus(d, n0, 1.1 * (1 - smooth(0.1, 0.75, (i + 1) / SEGS)))),
-  );
 
   const wipe = min(1, max(0, values.swatchWipe ?? 0)),
     drape = min(1, max(0, values.swatchDrape ?? 0)),
@@ -210,19 +214,27 @@ export function pose_swatch(swatch, points, normals, values, seconds = 0) {
     );
   }
 
-  // -- alive: a slow wave runs out along it, and more of it the freer it is
-  const calm = 1 - 0.75 * near_skin,
-    beat = seconds * 1.9 + seed;
+  // -- alive: hardly more than the hair round it, but now and then, or when asked,
+  // a wave runs out along it
+  const free = 1 - 0.8 * near_skin,
+    turn = (seconds + seed * 1.6) % EVERY,
+    whim = smooth(0, 0.7, turn) * (1 - smooth(1.9, 3, turn)),
+    ripple = free * max(0.6 * whim, min(1, values.swatchRipple ?? 0));
   dirs = dirs.map((d, i) => {
     const t = (i + 1) / SEGS,
       e1 = beside(Math.abs(d[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1], d),
       e2 = cross(e1, d),
-      far = calm * t ** 1.1;
+      wave = ripple * smooth(0.05, 0.4, t);
     return unit(
       plus(
-        plus(d, e2, 0.34 * far * sin(beat - 3.1 * t)),
+        plus(
+          d,
+          e2,
+          0.07 * free * t * sin(1.3 * seconds + seed - 2 * t) +
+            0.3 * wave * sin(3.4 * seconds + seed - 5 * t),
+        ),
         e1,
-        0.24 * far * sin(0.73 * beat - 2.3 * t + 1.3) + 0.14 * far,
+        0.62 * wave * sin(5.2 * seconds - 7.5 * t),
       ),
     );
   });
@@ -254,27 +266,19 @@ export function pose_swatch(swatch, points, normals, values, seconds = 0) {
       n = body.settle(p, off, true, drape > 0.5),
       went = unit(minus(p, path[i]));
     path.push(plus(path[i], went, step));
-    // the ribbon keeps its face as it goes, with a slow turn of its own
+    // the row runs with the hair, so the ribbon turns over at its root and then lies
+    // flat on what is under it; held free it keeps the face it has
     let face = beside(span[i], went);
-    const twist = (0.16 + 0.12 * sin(0.61 * beat - 2 * t)) * calm;
+    const flat = cross(n, went);
+    swatch.hand ??= dot(flat, plus(line, [1e-3, 0, 0])) < 0 ? -1 : 1;
+    const lying = max(near_skin, 1 - pull) * smooth(0, 0.25, t);
     face = unit(
-      plus(
-        face.map((x) => x * cos(twist)),
-        cross(went, face),
-        sin(twist),
+      mix(
+        face,
+        flat.map((x) => x * swatch.hand),
+        lying,
       ),
     );
-    if (near_skin > 0.01) {
-      // lying on skin it lies flat
-      const flat = cross(n, went);
-      face = unit(
-        mix(
-          face,
-          dot(flat, face) < 0 ? flat.map((x) => -x) : flat,
-          near_skin * 0.8,
-        ),
-      );
-    }
     span.push(face);
     out.push(unit(cross(went, face)));
   });

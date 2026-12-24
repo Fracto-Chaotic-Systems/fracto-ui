@@ -35,20 +35,9 @@ export const is_changed = (a, b) =>
   Object.keys(a.genes).length !== Object.keys(b.genes).length ||
   Object.entries(a.genes).some(([name, value]) => !same(value, b.genes[name]));
 
-/** The list on the left: worlds, each with its docents in the order of play. */
-export function worlds_of(population, show = "all") {
-  const worlds = new Map();
-  for (const person of population.individuals) {
-    const verdict = review_of(population, person.id).verdict;
-    if (show !== "all" && show !== (verdict ?? "open")) continue;
-    if (!worlds.has(person.world)) worlds.set(person.world, []);
-    worlds.get(person.world).push(person);
-  }
-  return [...worlds].map(([world, people]) => ({ world, people }));
-}
-
-export const review_counts = (population) =>
-  population.individuals.reduce(
+/** How many of `people` have each verdict. */
+export const review_counts = (population, people = population.individuals) =>
+  people.reduce(
     (counts, { id }) => {
       counts[review_of(population, id).verdict ?? "open"] += 1;
       return counts;

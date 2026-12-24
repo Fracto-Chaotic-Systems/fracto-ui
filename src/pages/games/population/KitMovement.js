@@ -116,6 +116,14 @@ export function pose_at(body, movement, seconds) {
   return { turns, places, values };
 }
 
+/** Only the values of a movement, at any moment of it. */
+export function values_at(movement, seconds) {
+  const f = max(0, min(movement.frames - 1, seconds * movement.fps));
+  return Object.fromEntries(
+    movement.values.map(([name, list]) => [name, read(list, 1, f)[0]]),
+  );
+}
+
 /** Joint positions and turns in the character's space, for some joints. */
 export function chain(body, turns, places, joint) {
   const up = body.parent[joint];
