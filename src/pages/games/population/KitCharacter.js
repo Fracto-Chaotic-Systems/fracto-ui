@@ -1,0 +1,547 @@
+import * as THREE from "three";
+import {
+  colour_of,
+  fill_name,
+  full_genome,
+  normals_of,
+  paint,
+  shape_of,
+} from "./KitGenes.js";
+import { HAIR_POINTS, Surface, grow_hair, smooth } from "./KitHair.js";
+import { create_hair_mesh } from "./KitHairMaterial.js";
+import { inverse, multiply, pose_at, rotate } from "./KitMovement.js";
+
+const minus = (a, b) => a.map((x, k) => x - b[k]);
+
+/** Joints of one individual: rest turns are the species', places are its own. */
+export function body_of(kit, joints) {
+  const { skeleton } = kit,
+    head = (i) => [0, 1, 2].map((c) => joints[i * 3 + c]);
+  const parent = skeleton.map((item) => item.parent),
+    rest = skeleton.map((item) => item.rest);
+  const local = (get, i) =>
+    parent[i] < 0
+      ? get(i)
+      : rotate(inverse(rest[parent[i]]), minus(get(i), get(parent[i])));
+  const rest_place = skeleton.map((_, i) => local(head, i)),
+    first = skeleton.map((_, i) => local((j) => skeleton[j].head, i));
+  const long = (v) => Math.hypot(...v);
+  const reach = skeleton.map((item, i) =>
+    ["Root", "pelvis"].includes(item.name)
+      ? joints[kit.joint.pelvis * 3 + 2] / skeleton[kit.joint.pelvis].head[2]
+      : long(first[i]) > 1e-6
+        ? long(rest_place[i]) / long(first[i])
+        : 1,
+  );
+  return {
+    joint: kit.joint,
+    parent,
+    rest,
+    head: skeleton.map((_, i) => head(i)),
+    rest_turn: rest.map((q, i) =>
+      parent[i] < 0 ? q : multiply(inverse(rest[parent[i]]), q),
+    ),
+    rest_place,
+    reach,
+    tail: skeleton.map((item, i) =>
+      rotate(inverse(item.rest), minus(item.tail, item.head)).map(
+        (x) => x * reach[i],
+      ),
+    ),
+  };
+}
+
+/** Where every joint is in the character's own space. */
+export function place_joints(body, { turns, places }) {
+  const p = [],
+    q = [];
+  turns.forEach((turn, i) => {
+    const up = body.parent[i];
+    if (up < 0) {
+      p.push(places[i]);
+      q.push(turn);
+    } else {
+      const move = rotate(q[up], places[i]);
+      p.push(p[up].map((x, k) => x + move[k]));
+      q.push(multiply(q[up], turn));
+    }
+  });
+  return { p, q };
+}
+
+/** Brow strands lie on the brow, never in it, whatever shape the brow has. */
+function lift_strands(kit, shape, name, gap = 0.0009) {
+  const part = kit.parts[name],
+    list = shape.parts[name],
+    rooted = new Set(part.root),
+    { body } = shape.parts;
+  const low = Math.min(...[...rooted].map((i) => body[i * 3 + 2])) - 0.05;
+  const surface = new Surface(
+    [
+      {
+        position: body,
+        normal: shape.body_normal,
+        pick: (i) => body[i * 3 + 2] > low && body[i * 3 + 1] < 0,
+      },
+    ],
+    0.01,
+  );
+  for (let i = 0; i < part.count; i++) {
+    if (i % part.strand < 2) continue; // the root pair stays planted
+    const at = i * 3,
+      p = [list[at], list[at + 1], list[at + 2]],
+      j = surface.nearest(p);
+    if (j < 0) continue;
+    const q = surface.p[j],
+      n = surface.n[j],
+      height = p.reduce((sum, x, k) => sum + (x - q[k]) * n[k], 0),
+      need = gap + 0.0014 * ((Math.floor(i / part.strand) % 5) / 4);
+    if (height < need)
+      for (let k = 0; k < 3; k++) list[at + k] += n[k] * (need - height);
+  }
+}
+
+/** Render attributes of one part, seams split, ready to be joined with others. */
+function surface(kit, name, shape, genome, world, limit) {
+  const part = kit.parts[name],
+    { body } = kit.parts;
+  const position = shape.parts[name];
+  let { source, index } = part;
+  if (limit !== undefined) {
+    // the first strands of many: how many is a gene
+    const most = limit * part.strand;
+    const cut = index.findIndex(
+      (_, i) => i % 3 === 0 && source[index[i]] >= most,
+    );
+    if (cut >= 0) index = index.subarray(0, cut);
+  }
+  const normal = part.root ? null : normals_of(position, index, source),
+    colour = paint(kit, name, genome, world),
+    n = source.length;
+  const out = {
+    name,
+    count: n,
+    source,
+    index,
+    position: new Float32Array(n * 3),
+    normal: new Float32Array(n * 3),
+    color: new Float32Array(n * 3),
+    uv: shape.uv[name] ?? part.uv ?? new Float32Array(n * 2),
+    joints: new Uint8Array(n * 4),
+    weights: new Uint8Array(n * 4),
+    shared_normal: normal,
+  };
+  for (let i = 0; i < n; i++) {
+    const s = source[i],
+      skin = part.root ? part.root[s] : s,
+      from = part.root ? body : part,
+      nor = part.root ? shape.body_normal : normal;
+    for (let c = 0; c < 3; c++) {
+      out.position[i * 3 + c] = position[s * 3 + c];
+      out.normal[i * 3 + c] = nor[skin * 3 + c];
+      out.color[i * 3 + c] = Math.min(1, Math.max(0, colour[s * 3 + c]));
+    }
+    for (let c = 0; c < 4; c++) {
+      out.joints[i * 4 + c] = from.joints[skin * 4 + c];
+      out.weights[i * 4 + c] = from.weights[skin * 4 + c];
+    }
+  }
+  return out;
+}
+
+const joined = (list, key, Type) => {
+  const out = new Type(list.reduce((sum, item) => sum + item[key].length, 0));
+  let at = 0;
+  for (const item of list) {
+    out.set(item[key], at);
+    at += item[key].length;
+  }
+  return out;
+};
+
+function geometry_of(kit, surfaces, shape, faces) {
+  const geometry = new THREE.BufferGeometry();
+  const set = (name, list, size, normalized = false) =>
+    geometry.setAttribute(
+      name,
+      new THREE.BufferAttribute(list, size, normalized),
+    );
+  set("position", joined(surfaces, "position", Float32Array), 3);
+  set("normal", joined(surfaces, "normal", Float32Array), 3);
+  set("color", joined(surfaces, "color", Float32Array), 3);
+  set("uv", joined(surfaces, "uv", Float32Array), 2);
+  set("skinIndex", joined(surfaces, "joints", Uint8Array), 4);
+  set("skinWeight", joined(surfaces, "weights", Uint8Array), 4, true);
+  const index = [];
+  let base = 0;
+  for (const item of surfaces) {
+    for (const i of item.index) index.push(i + base);
+    base += item.count;
+  }
+  geometry.setIndex(index);
+  if (!faces) return { geometry, names: [] };
+  // -- face shapes: the species' own movement, as strong as this face is large
+  const names = [
+    ...new Set(
+      surfaces.flatMap(({ name }) => [
+        ...Object.keys(kit.parts[name].morphs),
+        ...(kit.parts[name].root ? Object.keys(kit.parts.body.morphs) : []),
+      ]),
+    ),
+  ];
+  const targets = [];
+  for (const morph of names) {
+    const list = new Float32Array(base * 3);
+    let at = 0;
+    for (const { name, source, count } of surfaces) {
+      const part = kit.parts[name],
+        add = (dense, pick, by) => {
+          for (let i = 0; i < count; i++) {
+            const s = pick(source[i]),
+              strength = by ? by[s] : 1;
+            for (let c = 0; c < 3; c++)
+              list[(at + i) * 3 + c] +=
+                dense[s * 3 + c] * strength * shape.scale;
+          }
+        };
+      if (part.morphs[morph])
+        add(
+          dense_of(part.morphs[morph], part.count),
+          (s) => s,
+          name === "body" ? shape.gain : null,
+        );
+      if (part.root && kit.parts.body.morphs[morph])
+        add(
+          dense_of(kit.parts.body.morphs[morph], kit.parts.body.count),
+          (s) => part.root[s],
+          shape.gain,
+        );
+      at += count;
+    }
+    const target = new THREE.BufferAttribute(list, 3);
+    target.name = morph;
+    targets.push(target);
+  }
+  if (targets.length) {
+    geometry.morphAttributes.position = targets;
+    geometry.morphTargetsRelative = true;
+  }
+  return { geometry, names };
+}
+
+const dense_cache = new WeakMap();
+function dense_of(change, count) {
+  if (!change.i) return change.d;
+  if (!dense_cache.has(change)) {
+    const out = new Float32Array(count * 3);
+    change.i.forEach((v, n) => {
+      for (let c = 0; c < 3; c++) out[v * 3 + c] = change.d[n * 3 + c];
+    });
+    dense_cache.set(change, out);
+  }
+  return dense_cache.get(change);
+}
+
+/** Textures and materials, shared by every individual made from the kit. */
+export function create_kit_materials(kit, file_url, on_load) {
+  const loader = new THREE.TextureLoader(),
+    textures = new Map(),
+    materials = new Map();
+  const texture = (name, colour) => {
+    if (!textures.has(name)) {
+      const item = loader.load(
+        file_url(`${name}.jpg`),
+        () => on_load?.(),
+        undefined,
+        () => on_load?.("texture_failed"),
+      );
+      item.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      item.wrapS = item.wrapT = THREE.RepeatWrapping;
+      item.anisotropy = 4;
+      textures.set(name, item);
+    }
+    return textures.get(name);
+  };
+  return {
+    get(name, genome) {
+      const rule = kit.materials[name],
+        map = rule.map && fill_name(rule.map, kit, genome),
+        normal = rule.normal && fill_name(rule.normal, kit, genome),
+        key = `${name}|${map}|${normal}`;
+      if (!materials.has(key)) {
+        const Kind = rule.clearcoat
+          ? THREE.MeshPhysicalMaterial
+          : THREE.MeshStandardMaterial;
+        const material = new Kind({
+          roughness: rule.roughness,
+          vertexColors: true,
+          side: rule.double ? THREE.DoubleSide : THREE.FrontSide,
+          ...(map ? { map: texture(map, true) } : {}),
+          ...(normal ? { normalMap: texture(normal, false) } : {}),
+          ...(rule.clearcoat ? { clearcoat: rule.clearcoat } : {}),
+        });
+        if (normal) material.normalScale.setScalar(rule.strength ?? 1);
+        if (rule.double)
+          // both faces of a strand are lit like the skin it grows from
+          material.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+              "#include <normal_fragment_begin>",
+              "#include <normal_fragment_begin>\n  normal = normalize(vNormal);",
+            );
+          };
+        materials.set(key, material);
+      }
+      return materials.get(key);
+    },
+    dispose() {
+      for (const item of [...textures.values(), ...materials.values()])
+        item.dispose();
+    },
+  };
+}
+
+const MESHES = [
+  { name: "skin", parts: ["body"] },
+  { name: "cloth", parts: ["bodice", "skirt", "capri", "sash"] },
+  { name: "eyes", parts: ["eyes"] },
+  { name: "teeth", parts: ["teeth"] },
+  { name: "tongue", parts: ["tongue"] },
+  { name: "strands", parts: ["brows", "lashes", "bodyhair"] },
+];
+
+/**
+ * One individual, assembled from the kit and a genome.
+ * `faces: false` leaves out face shapes (cheaper, for a character in a crowd).
+ */
+export function create_character(
+  kit,
+  materials,
+  { id, world, genes },
+  { faces = true } = {},
+) {
+  const genome = full_genome(kit, genes),
+    shape = shape_of(kit, genome),
+    body = body_of(kit, shape.joints);
+  shape.body_normal = normals_of(
+    shape.parts.body,
+    kit.parts.body.index,
+    kit.parts.body.source,
+  );
+  lift_strands(kit, shape, "brows");
+  const root = new THREE.Group();
+  root.name = id;
+  root.rotation.x = -Math.PI / 2; // the kit is in Blender's axes, z up
+  const bones = kit.skeleton.map((item) => {
+    const bone = new THREE.Bone();
+    bone.name = item.name;
+    return bone;
+  });
+  bones.forEach((bone, i) => {
+    const up = body.parent[i];
+    (up < 0 ? root : bones[up]).add(bone);
+  });
+  const rest_inverse = body.head.map((p, i) =>
+    new THREE.Matrix4()
+      .compose(
+        new THREE.Vector3(...p),
+        new THREE.Quaternion(...body.rest[i]),
+        new THREE.Vector3(1, 1, 1),
+      )
+      .invert(),
+  );
+  const skeleton = new THREE.Skeleton(bones, rest_inverse);
+  const meshes = [],
+    limits = {};
+  for (const [name, { count, all }] of Object.entries(kit.strands))
+    limits[name] = Math.round(
+      (kit.parts[name].count / kit.parts[name].strand) *
+        Math.min(1, genome[count] / all),
+    );
+  let cloth_normal;
+  for (const { name, parts } of MESHES) {
+    const surfaces = parts
+      .filter((part) => limits[part] !== 0)
+      .map((part) => surface(kit, part, shape, genome, world, limits[part]));
+    if (name === "cloth") cloth_normal = surfaces[0].shared_normal;
+    const { geometry, names } = geometry_of(
+      kit,
+      surfaces,
+      shape,
+      faces && name !== "cloth" && name !== "eyes",
+    );
+    const mesh = new THREE.SkinnedMesh(geometry, materials.get(name, genome));
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.userData.names = names;
+    root.add(mesh);
+    mesh.bind(skeleton, new THREE.Matrix4());
+    meshes.push(mesh);
+  }
+  // -- head hair
+  const part = kit.parts.body,
+    hue = 0;
+  const hair = grow_hair(
+    kit,
+    genome,
+    {
+      position: shape.parts.body,
+      normal: shape.body_normal,
+      template: part.template,
+      index: part.index,
+      source: part.source,
+      masks: part.masks,
+      cloth: { position: shape.parts.bodice, normal: cloth_normal },
+    },
+    id,
+  );
+  const drawn = create_hair_mesh(hair, {
+    hair_colour: colour_of(
+      { hsv: ["hair.h", "hair.s", "hair.v"] },
+      genome,
+      hue,
+    ),
+    skin_colour: colour_of(
+      { hsv: ["skin.h", "skin.s", "skin.v"] },
+      genome,
+      hue,
+    ),
+  });
+  root.add(drawn.mesh);
+  const hair_pose = hair_on_body(kit, body, hair, genome);
+
+  const character = {
+    id,
+    root,
+    genome,
+    body,
+    hair,
+    height: genome[kit.height.gene],
+    value_names: [
+      ...new Set([
+        ...meshes.flatMap((mesh) => mesh.userData.names),
+        ...Object.keys(hair.moves),
+      ]),
+    ],
+    /** Shows a pose: joints from a movement, plus values of face and hair. */
+    show(pose, extra = {}) {
+      const values = { ...pose.values };
+      for (const [name, value] of Object.entries(extra))
+        values[name] = Math.min(1, Math.max(0, (values[name] ?? 0) + value));
+      bones.forEach((bone, i) => {
+        bone.quaternion.set(...pose.turns[i]);
+        bone.position.set(...pose.places[i]);
+      });
+      for (const mesh of meshes)
+        mesh.userData.names.forEach((name, i) => {
+          mesh.morphTargetInfluences[i] = values[name] ?? 0;
+        });
+      hair_pose(drawn, place_joints(body, pose), values);
+    },
+    play(movement, seconds, extra) {
+      this.show(
+        movement
+          ? pose_at(body, movement, seconds)
+          : { turns: body.rest_turn, places: body.rest_place, values: {} },
+        extra,
+      );
+    },
+    dispose() {
+      for (const mesh of meshes) mesh.geometry.dispose();
+      drawn.dispose();
+      skeleton.dispose();
+      root.removeFromParent();
+    },
+  };
+  character.play(null, 0);
+  return character;
+}
+
+/** Long hair is held by the head above the collar and rests on the body below it. */
+function hair_on_body(kit, body, hair, genome) {
+  const { locks, rest, moves } = hair,
+    part = kit.parts.body,
+    rows = locks.length;
+  const size = genome.stature / 1.3,
+    chin = body.head[kit.joint.neck_01][2] + 0.05 * size,
+    collar = body.head[kit.joint.clavicle_l][2],
+    chest = kit.joint.spine_03;
+  const hold = locks.map(({ vertex }) =>
+    [0, 1, 2, 3]
+      .map((c) => [
+        part.joints[vertex * 4 + c],
+        part.weights[vertex * 4 + c] / 255,
+      ])
+      .filter(([, w]) => w > 0.01),
+  );
+  const m = new Float32Array(9);
+  return (drawn, { p, q }, values) => {
+    const active = Object.entries(moves).filter(
+      ([name]) => values[name] > 0.0005,
+    );
+    // how each joint has turned and moved since rest
+    const turn = q.map((now, i) => multiply(now, inverse(body.rest[i])));
+    const moved = (i, v) => {
+      const r = rotate(turn[i], minus(v, body.head[i]));
+      return r.map((x, k) => x + p[i][k]);
+    };
+    const { data } = drawn,
+      width = HAIR_POINTS * 4;
+    for (let row = 0; row < rows; row++) {
+      let clump = rest.clump[row],
+        lie = rest.lie[row];
+      for (const [name, state] of active) {
+        clump += state.clump[row] * values[name];
+        lie += state.lie[row] * values[name];
+      }
+      lie = Math.min(1, Math.max(0, lie));
+      const at = row * 3 * width,
+        w = hold[row];
+      for (let s = 0; s < HAIR_POINTS; s++) {
+        const k = (row * HAIR_POINTS + s) * 3,
+          v = [0, 1, 2].map((c) => rest.points[k + c]),
+          n = [0, 1, 2].map((c) => rest.normals[k + c]);
+        const low = 1 - smooth(collar, chin, v[2]);
+        for (const [name, state] of active)
+          for (let c = 0; c < 3; c++) {
+            v[c] += state.points[k + c] * values[name];
+            n[c] += state.normals[k + c] * values[name];
+          }
+        const out = [0, 0, 0],
+          nor = [0, 0, 0];
+        const add = (j, share) => {
+          if (share <= 0) return;
+          const a = moved(j, v),
+            b = rotate(turn[j], n);
+          for (let c = 0; c < 3; c++) {
+            out[c] += a[c] * share;
+            nor[c] += b[c] * share;
+          }
+        };
+        let sum = 0;
+        for (const [, share] of w) sum += share;
+        for (const [j, share] of w) add(j, (share / sum) * (1 - low));
+        add(chest, low);
+        data.set(out, at + s * 4);
+        data[at + s * 4 + 3] = clump;
+        data.set(nor, at + width + s * 4);
+        data[at + width + s * 4 + 3] = lie;
+      }
+      // how the root itself has turned, for what stands off the guide
+      const [x, y, z, r] = turn[w[0]?.[0] ?? kit.joint.head];
+      m.set([
+        1 - 2 * (y * y + z * z),
+        2 * (x * y + z * r),
+        2 * (x * z - y * r),
+        2 * (x * y - z * r),
+        1 - 2 * (x * x + z * z),
+        2 * (y * z + x * r),
+        2 * (x * z + y * r),
+        2 * (y * z - x * r),
+        1 - 2 * (x * x + y * y),
+      ]);
+      for (let c = 0; c < 3; c++)
+        data.set(m.subarray(c * 3, c * 3 + 3), at + width * 2 + c * 4);
+    }
+    drawn.touch();
+  };
+}

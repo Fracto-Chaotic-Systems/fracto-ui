@@ -19,6 +19,7 @@ export const KEY_GAMES_SPLITTER_POS_PX = `${GAMES_FOLDER}/splitter_pos_px`;
 export const KEY_GAMES_WORDNET_SPLITTER_POS_PX = `${GAMES_FOLDER}/wordnet_splitter_pos_px`;
 export const KEY_GAMES_SECTION = `${GAMES_FOLDER}/games_section`;
 export const KEY_GAMES_LAYOUTS_SELECTION = `${GAMES_FOLDER}/layouts_selection`;
+export const KEY_GAMES_POPULATION_SELECTION = `${GAMES_FOLDER}/population_selection`;
 export const KEY_GAMES_LAYOUTS_TREE_STATE = `${GAMES_FOLDER}/layouts_tree_state`;
 export const KEY_GAMES_CATALOG_TREE_STATE = `${GAMES_FOLDER}/catalog_tree_state`;
 export const KEY_GAMES_PLAY_SETTINGS_POSITION = `${GAMES_FOLDER}/play_settings_position`;
@@ -42,6 +43,7 @@ export const GAMES_TEST = "games_test";
 export const GAMES_PLAY = "games_play";
 export const GAMES_INVENTORY = "games_inventory";
 export const GAMES_CHARACTERS = "games_characters";
+export const GAMES_POPULATION = "games_population";
 export const GAMES_EXPRESSIONS = "games_expressions";
 export const GAMES_COMPOSITES = "games_composites";
 export const GAMES_ENVIRONMENTS = "games_environments";
@@ -57,6 +59,12 @@ export const APP_GAMES_SETTINGS = {
     default_value: "torch:1",
     description:
       "selected entry of the plan layouts tree (torch:<t>, ring:<t>/<n> or emblem:<t>/<n>/<label>); torch 1 on a first visit",
+    persist: true,
+  },
+  [KEY_GAMES_POPULATION_SELECTION]: {
+    data_type: TYPE_STRING,
+    default_value: "",
+    description: "the docent last looked at on the docents page",
     persist: true,
   },
   [KEY_GAMES_LAYOUTS_TREE_STATE]: {

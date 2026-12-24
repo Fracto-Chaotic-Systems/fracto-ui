@@ -1,0 +1,65 @@
+import { open_movement } from "./KitMovement.js";
+
+// Character populations on the asset service, through the UI's catalog proxy.
+const ERRORS = new Set([
+  "file_conflict",
+  "invalid_population_edit",
+  "population_not_found",
+]);
+const root = (species, base = import.meta.env.BASE_URL) =>
+  `${base}api/asset/environment-catalog/populations/${encodeURIComponent(species)}`;
+
+async function send(request, url, init) {
+  const response = await request(url, {
+    credentials: "include",
+    signal: AbortSignal.timeout(30000),
+    ...init,
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw new Error(ERRORS.has(body.error) ? body.error : "population_failed");
+  return body;
+}
+
+export const kit_url = (species, base) => (file) =>
+  `${root(species, base)}/kit/${file}`;
+
+export const load_population = (species, request = fetch, base) =>
+  send(request, root(species, base), { cache: "no-store" });
+
+export const list_movements = async (species, request = fetch, base) =>
+  (await send(request, `${root(species, base)}/movements/index.json`))
+    .movements;
+
+/** One movement, fetched the first time it is asked for. */
+export function create_movement_library(species, request = fetch, base) {
+  const known = new Map();
+  return (name) => {
+    if (!known.has(name)) {
+      const loading = send(
+        request,
+        `${root(species, base)}/movements/${encodeURIComponent(name)}.json`,
+      ).then(open_movement);
+      loading.catch(() => known.delete(name)); // so that it can be tried again
+      known.set(name, loading);
+    }
+    return known.get(name);
+  };
+}
+
+export const save_review = (
+  species,
+  id,
+  { revision, genes, verdict, note },
+  request = fetch,
+  base,
+) =>
+  send(
+    request,
+    `${root(species, base)}/individuals/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision, genes, verdict, note }),
+    },
+  );

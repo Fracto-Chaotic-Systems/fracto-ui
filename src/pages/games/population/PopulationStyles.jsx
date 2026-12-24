@@ -1,0 +1,131 @@
+import styled from "styled-components";
+
+export const PopulationWorkspace = styled.div`
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(420px, 1fr);
+  grid-template-columns: 210px minmax(0, 1fr) 270px;
+  gap: 1rem;
+`;
+export const PopulationList = styled.nav`
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid #ccd4d6;
+  padding-right: 0.5rem;
+  summary {
+    cursor: pointer;
+    padding: 0.3rem 0;
+    font-weight: 600;
+  }
+  button {
+    display: flex;
+    width: 100%;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+  }
+  button:hover {
+    background: #eef3f4;
+  }
+  button[aria-current="true"] {
+    background: #d8e5e9;
+  }
+  small {
+    margin-left: auto;
+    color: #56666b;
+  }
+`;
+export const VerdictMark = styled.span`
+  flex: 0 0 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  border: 1px solid #7a8a8f;
+  background: ${({ $verdict }) =>
+    ({ approved: "#3f8f5a", revise: "#d08a2e" })[$verdict] ?? "transparent"};
+`;
+export const PopulationStage = styled.div`
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+`;
+export const PopulationToolbar = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+`;
+export const PopulationCanvas = styled.div`
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid #bdc9cc;
+  border-radius: 6px;
+  overflow: hidden;
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  > p {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 0.5rem;
+    margin: 0;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 80%);
+  }
+`;
+export const PopulationPanel = styled.aside`
+  min-height: 0;
+  overflow: auto;
+  line-height: 1.4;
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.2rem;
+  }
+  summary {
+    cursor: pointer;
+    padding: 0.35rem 0;
+    font-weight: 600;
+  }
+  label {
+    display: block;
+    margin: 0.4rem 0;
+  }
+  input[type="range"],
+  textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  details > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.35rem;
+    align-items: center;
+  }
+`;
+export const PopulationActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+  button {
+    padding: 0.35rem 0.6rem;
+    cursor: pointer;
+  }
+  button[aria-pressed="true"] {
+    outline: 2px solid #487f9a;
+  }
+`;

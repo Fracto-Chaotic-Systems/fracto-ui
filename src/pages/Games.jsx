@@ -15,6 +15,7 @@ import {
   GAMES_PLAY,
   GAMES_INVENTORY,
   GAMES_CHARACTERS,
+  GAMES_POPULATION,
   GAMES_EXPRESSIONS,
   GAMES_COMPOSITES,
   GAMES_ENVIRONMENTS,
@@ -40,6 +41,7 @@ import GamesTest from "./games/GamesTest.jsx";
 import GamesPlay from "./games/GamesPlay.jsx";
 import GamesIngredients from "./games/GamesIngredients.jsx";
 import GamesCharacters from "./games/GamesCharacters.jsx";
+import GamesPopulation from "./games/GamesPopulation.jsx";
 import GamesExpressions from "./games/GamesExpressions.jsx";
 import GamesComposites from "./games/GamesComposites.jsx";
 import GamesEnvironments from "./games/GamesEnvironments.jsx";
@@ -51,6 +53,7 @@ import {
   KEY_GAMES_PLAY,
   KEY_GAMES_INVENTORY,
   KEY_GAMES_CHARACTERS,
+  KEY_GAMES_POPULATION,
   KEY_GAMES_EXPRESSIONS,
   KEY_GAMES_MODELS,
   KEY_GAMES_COMPOSITES,
@@ -108,6 +111,11 @@ const SIDEBAR_LIST = [
     title_key: KEY_GAMES_CHARACTERS,
     section_code: GAMES_CHARACTERS,
     right_pane: <GamesCharacters />,
+  },
+  {
+    title_key: KEY_GAMES_POPULATION,
+    section_code: GAMES_POPULATION,
+    right_pane: <GamesPopulation />,
   },
   {
     title_key: KEY_GAMES_EXPRESSIONS,
@@ -209,6 +217,7 @@ export class Games extends Component {
             GAMES_PLAY,
             GAMES_INVENTORY,
             GAMES_CHARACTERS,
+            GAMES_POPULATION,
             GAMES_EXPRESSIONS,
             GAMES_COMPOSITES,
             GAMES_ENVIRONMENTS,

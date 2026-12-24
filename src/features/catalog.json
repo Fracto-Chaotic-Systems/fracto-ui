@@ -2719,6 +2719,54 @@
       ]
     },
     {
+      "id": "games-population",
+      "area": "games",
+      "section": "games_population",
+      "component": "src/pages/games/GamesPopulation.jsx",
+      "label": {
+        "key": "games/population",
+        "text": "docents",
+        "source": "src/text/GamesText.jsx"
+      },
+      "title": {
+        "key": "games/population_title",
+        "text": "all docents",
+        "source": "src/text/GamesText.jsx"
+      },
+      "settings": [
+        {
+          "key": "games/population_selection",
+          "source": "src/settings/GamesSettings.jsx"
+        }
+      ],
+      "availability": "implemented",
+      "purpose": "Review and refine every docent of the game, assembled in the browser from one shared kit and a genome: look, play movements, change characteristics, see a world's docents together, and record a verdict and a note.",
+      "inputs": [
+        "Docent selection by world, and a filter by verdict",
+        "Movement, head view and family view (view only, not saved)",
+        "Characteristics, verdict and note per docent (saved)"
+      ],
+      "access": "service-api",
+      "environment": [],
+      "limitations": [
+        "Requires WebGL and the asset service. A new characteristic that changes the body needs the kit to be rebuilt in Blender."
+      ],
+      "related_features": [
+        "games-characters",
+        "games-layouts"
+      ],
+      "sources": [
+        {
+          "repository": "ui",
+          "path": "src/pages/games/GamesPopulation.jsx"
+        },
+        {
+          "repository": "ui",
+          "path": "src/pages/games/population/PopulationScene.js"
+        }
+      ]
+    },
+    {
       "id": "games-expressions",
       "area": "games",
       "section": "games_expressions",

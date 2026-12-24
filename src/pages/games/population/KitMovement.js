@@ -1,0 +1,240 @@
+/**
+ * Movements belong to the species, not to an individual (fracto-movement/1): turns
+ * of joints away from rest, values of face shapes and hair states, 30 times a second.
+ * One file serves every docent; what depends on the individual is worked out here.
+ */
+export const MOVEMENT_SCHEMA = "fracto-movement/1";
+const { min, max, hypot, sqrt } = Math;
+
+const decode = (text, scale) => {
+  const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0)),
+    raw = new Int16Array(bytes.buffer);
+  return Float32Array.from(raw, (x) => x * scale);
+};
+
+export function open_movement(doc) {
+  if (doc?.schema !== MOVEMENT_SCHEMA) throw new Error("movement_schema");
+  const each = (object, change) =>
+    Object.entries(object ?? {}).map(([name, value]) => [name, change(value)]);
+  return {
+    ...doc,
+    turns: each(doc.turns, (text) => decode(text, 1 / 32767)),
+    places: each(doc.places, ({ data, scale }) => decode(data, scale)),
+    values: each(doc.values, (text) => decode(text, 1 / 10000)),
+  };
+}
+
+export const multiply = (a, b) => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+  a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+  a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+];
+export const inverse = (q) => [-q[0], -q[1], -q[2], q[3]];
+export function rotate(q, v) {
+  const [x, y, z, w] = q,
+    tx = 2 * (y * v[2] - z * v[1]),
+    ty = 2 * (z * v[0] - x * v[2]),
+    tz = 2 * (x * v[1] - y * v[0]);
+  return [
+    v[0] + w * tx + y * tz - z * ty,
+    v[1] + w * ty + z * tx - x * tz,
+    v[2] + w * tz + x * ty - y * tx,
+  ];
+}
+/** The smallest turn that brings direction a onto direction b. */
+export function swing(a, b) {
+  const la = hypot(...a),
+    lb = hypot(...b),
+    d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb),
+    c = [
+      (a[1] * b[2] - a[2] * b[1]) / (la * lb),
+      (a[2] * b[0] - a[0] * b[2]) / (la * lb),
+      (a[0] * b[1] - a[1] * b[0]) / (la * lb),
+    ],
+    w = 1 + d;
+  if (w < 1e-6) return [0, 0, 0, 1];
+  const l = sqrt(c[0] ** 2 + c[1] ** 2 + c[2] ** 2 + w * w);
+  return [c[0] / l, c[1] / l, c[2] / l, w / l];
+}
+const partly = (q, t) => {
+  const s = q[3] < 0 ? -1 : 1,
+    r = [q[0] * s * t, q[1] * s * t, q[2] * s * t, 1 - t + q[3] * s * t],
+    l = hypot(...r);
+  return r.map((x) => x / l);
+};
+
+/** Reads list (size numbers per frame, or one frame for all) at frame f. */
+function read(list, size, f) {
+  const last = list.length / size - 1,
+    i = min(last, Math.floor(f)),
+    j = min(last, i + 1),
+    t = f - i;
+  const out = new Array(size);
+  let flip = 1;
+  if (size === 4) {
+    let d = 0;
+    for (let k = 0; k < 4; k++) d += list[i * 4 + k] * list[j * 4 + k];
+    if (d < 0) flip = -1;
+  }
+  for (let k = 0; k < size; k++)
+    out[k] = list[i * size + k] * (1 - t) + flip * list[j * size + k] * t;
+  if (size !== 4) return out;
+  const l = hypot(...out);
+  return out.map((x) => x / l);
+}
+
+const ease = (t) => {
+  const x = min(1, max(0, t));
+  return x * x * (3 - 2 * x);
+};
+
+/**
+ * The pose of one individual at a moment of a movement:
+ * local rotation per joint, local position per joint, and named values.
+ */
+export function pose_at(body, movement, seconds) {
+  const f = max(0, min(movement.frames - 1, seconds * movement.fps));
+  const turns = body.rest_turn.map((q) => q),
+    places = body.rest_place.map((p) => p),
+    values = {};
+  for (const [name, list] of movement.turns) {
+    const j = body.joint[name];
+    if (j !== undefined)
+      turns[j] = multiply(body.rest_turn[j], read(list, 4, f));
+  }
+  for (const [name, list] of movement.places) {
+    const j = body.joint[name];
+    if (j === undefined) continue;
+    const move = rotate(body.rest_turn[j], read(list, 3, f));
+    places[j] = places[j].map((x, k) => x + move[k] * body.reach[j]);
+  }
+  for (const [name, list] of movement.values)
+    values[name] = read(list, 1, f)[0];
+  for (const rule of movement.rules ?? [])
+    RULES[rule.rule]?.(body, turns, rule, f, movement);
+  return { turns, places, values };
+}
+
+/** Joint positions and turns in the character's space, for some joints. */
+export function chain(body, turns, places, joint) {
+  const up = body.parent[joint];
+  if (up < 0) return { p: places[joint], q: turns[joint] };
+  const a = chain(body, turns, places, up),
+    move = rotate(a.q, places[joint]);
+  return {
+    p: a.p.map((x, k) => x + move[k]),
+    q: multiply(a.q, turns[joint]),
+  };
+}
+
+const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
+/** What a species' shared movement must leave to the individual's own measures. */
+const RULES = {
+  /** Hands carry on the line of the forearms. */
+  hands_follow_arms(body, turns) {
+    for (const s of "lr") {
+      const hand = body.joint[`hand_${s}`],
+        knuckle = body.joint[`middle_01_${s}`];
+      const now = rotate(turns[hand], body.rest_place[knuckle]);
+      turns[hand] = multiply(swing(now, body.rest_place[hand]), turns[hand]);
+    }
+  },
+  /** Fingertips meet in the middle, thumb to thumb. Solved once per individual. */
+  hands_meet(body, turns, rule, f, movement) {
+    const [a, b, c, d] = rule.frames,
+      by =
+        f < b ? ease((f - a) / (b - a)) : f <= c ? 1 : ease((d - f) / (d - c));
+    if (by <= 0) return;
+    body.fits ??= new Map();
+    let fit = body.fits.get(movement.name);
+    if (!fit) {
+      fit = [];
+      body.fits.set(movement.name, fit); // set first: the solving below asks for this pose
+      fit.push(...meet(body, movement, rule));
+    }
+    for (const [joint, q] of fit)
+      turns[joint] = multiply(partly(q, by), turns[joint]);
+  },
+};
+
+function meet(body, movement, rule) {
+  const plain = {
+    ...movement,
+    rules: movement.rules.filter((r) => r !== rule),
+  };
+  const { turns, places } = pose_at(
+    body,
+    plain,
+    (rule.frames[1] + rule.frames[2]) / 2 / movement.fps,
+  );
+  const out = [],
+    gap = rule.gap ?? 0.0014;
+  const tip = (finger, s) => {
+    const last = body.joint[`${finger}_03_${s}`],
+      at = chain(body, turns, places, last),
+      move = rotate(at.q, body.tail[last]);
+    return at.p.map((x, k) => x + move[k]);
+  };
+  const add = (joint, q) => {
+    turns[joint] = multiply(q, turns[joint]);
+    out.push([joint, q]);
+  };
+  for (const s of "lr") {
+    const x = s === "l" ? 1 : -1;
+    // the forearm swings about the upright until the long fingers reach the middle
+    const elbow = body.joint[`lowerarm_${s}`],
+      up = rotate(
+        inverse(chain(body, turns, places, body.parent[elbow]).q),
+        [0, 0, 1],
+      ),
+      was = turns[elbow];
+    const miss = (angle) => {
+      const q = [
+        ...up.map((c) => c * Math.sin(angle / 2)),
+        Math.cos(angle / 2),
+      ];
+      turns[elbow] = multiply(q, was);
+      // near enough for the long fingers, and for the little one to reach as well
+      const root = chain(body, turns, places, body.joint[`pinky_01_${s}`]).p,
+        end = tip("pinky", s),
+        long = hypot(...end.map((c, k) => c - root[k]));
+      const v = max(
+        ((tip("middle", s)[0] + tip("ring", s)[0]) / 2) * x - gap,
+        root[0] * x - gap - 0.985 * long,
+      );
+      turns[elbow] = was;
+      return [v, q];
+    };
+    let a0 = 0,
+      a1 = 0.05,
+      m0 = miss(a0)[0],
+      q = [0, 0, 0, 1];
+    for (let i = 0; i < 12; i++) {
+      const [m1, q1] = miss(a1);
+      q = q1;
+      if (Math.abs(m1) < 1e-5 || m1 === m0) break;
+      const next = max(-0.9, min(0.9, a1 - (m1 * (a1 - a0)) / (m1 - m0)));
+      a0 = a1;
+      m0 = m1;
+      a1 = next;
+    }
+    add(elbow, q);
+    for (const finger of FINGERS) {
+      const j = body.joint[`${finger}_01_${s}`],
+        root = chain(body, turns, places, j).p,
+        end = tip(finger, s),
+        reach = end.map((c, k) => c - root[k]),
+        across =
+          gap * (finger === "thumb" ? 3 : finger === "index" ? 2 : 1) * x -
+          root[0],
+        long = hypot(...reach),
+        flat = hypot(reach[1], reach[2]) || 1e-9,
+        rest = sqrt(max(0, long ** 2 - across ** 2));
+      const want = [across, (reach[1] / flat) * rest, (reach[2] / flat) * rest];
+      const back = inverse(chain(body, turns, places, body.parent[j]).q);
+      add(j, swing(rotate(back, reach), rotate(back, want)));
+    }
+  }
+  return out;
+}
