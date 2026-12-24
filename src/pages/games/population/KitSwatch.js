@@ -1,16 +1,19 @@
 /**
- * The swatch: one lock of vibrant colour in a docent's hair, the colour of its torch.
- * An element of its own (game/characters/docents/swatches.json): any placement goes
- * with any hairstyle. It grows by the same rules and to the same length as the hair
- * round it, but it can also point, wipe the brow, glow and sparkle. Those movements
- * are worked out here, moment by moment, for whatever head and hair it sits on.
+ * The swatch: a ribbon of vibrant hair in the colour of a docent's torch, won by
+ * serving a torch room (game/characters/docents/swatches.json, ADR-0029). It grows
+ * from one thin row, set front to back, among the ordinary hair, is as long as that
+ * hair, and lives a life of its own: always a little in motion, first to act, able to
+ * point, wipe the brow, lie over an ear, glow and sparkle. All of it is worked out
+ * here, moment by moment, for whatever head and hair it sits on.
  *
  * Axes as in the kit: x the docent's left, -y front, z up, metres.
  */
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 
 const SEGS = HAIR_POINTS - 1;
-const { hypot, sin, cos, min, max, PI } = Math;
+/** Guide curves side by side across the ribbon. */
+export const RIBBON_ROWS = 5;
+const { hypot, sin, cos, min, max, sqrt, PI } = Math;
 const WAYS = {
   swatchAhead: [0, -1, 0],
   swatchBack: [0, 1, 0],
@@ -23,6 +26,7 @@ const WAYS = {
 export const SWATCH_VALUES = [
   ...Object.keys(WAYS),
   "swatchWipe",
+  "swatchDrape",
   "swatchGlow",
   "swatchSparkle",
 ];
@@ -35,51 +39,43 @@ const unit = (v) => {
   const l = hypot(...v) || 1e-9;
   return v.map((x) => x / l);
 };
-const across_of = (a, b) => [
+const cross = (a, b) => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ];
+/** What is left of a when b is taken out of it. */
+const beside = (a, b) => unit(plus(a, b, -dot(a, b)));
 
 /**
- * Which part of the scalp a placement covers: an oval, longer from front to back.
- * `roots`: points where hair grows. Returns a test for points on this head.
+ * Where the row stands: the middle of it, the skin's normal and the line of the row,
+ * front to back. `roots`: points where hair grows, `skin`: the nearest skin to a point.
  */
-export function swatch_patch(place, { turn = 0, width = 1 }, centre, roots) {
+export function swatch_row(place, turn, centre, roots, skin) {
   const a = ((place.turn + turn) * PI) / 180,
     e = (place.rise * PI) / 180;
   const aim = [sin(a) * cos(e), -cos(a) * cos(e), sin(e)];
-  const way = (p) => unit(minus(p, centre));
   // the nearest place where hair does grow, whatever the shape of the hairline
   let at = aim,
     near = -Infinity;
   for (const p of roots) {
-    const d = way(p),
+    const d = unit(minus(p, centre)),
       x = dot(d, aim);
     if (x > near) {
       near = x;
       at = d;
     }
   }
-  const back = [0, 1, 0.25],
-    axis = () => unit(plus(back, at, -dot(back, at)));
-  if (near < 0.995) at = unit(plus(at, axis(), 0.7 * place.long)); // off the edge, into the hair
-  const long = axis(),
-    wide = across_of(at, long);
-  return (p) => {
-    const d = way(p);
-    if (dot(d, at) < 0.3) return false;
-    return (
-      (dot(d, long) / place.long) ** 2 +
-        (dot(d, wide) / (place.wide * width)) ** 2 <
-      1
-    );
-  };
+  const back = [0, 1, 0.25];
+  if (near < 0.995) at = unit(plus(at, beside(back, at), 0.09)); // off the edge, into the hair
+  const reach = hypot(...minus(roots[0], centre)),
+    { p, n } = skin(plus(centre, at, reach));
+  return { root: p, normal: n, line: beside(back, n) };
 }
 
 /** Points along the forehead, from the docent's right to its left. */
 function brow_line({ surface, centre, radius: R, brow_z }) {
-  const z = brow_z - 0.42 * R; // just above the eyebrows
+  const z = brow_z - 0.32 * R; // just above the eyebrows
   return Array.from({ length: 9 }, (_, i) => {
     const x = centre[0] + (i / 4 - 1) * 0.6 * R;
     let best = null;
@@ -99,49 +95,36 @@ const on_line = (line, t) => {
   return mix(line[i], line[i + 1], at - i);
 };
 
-/** Is anything asked of the swatch that hair in general does not do? */
-export const swatch_moves = (values) =>
-  values.swatchWipe > 0.001 ||
-  Object.keys(WAYS).some((name) => values[name] > 0.001);
-
 /**
- * Bends the swatch's guides (rows `first` to `first + count`) in place.
- * It keeps its length whatever it does.
+ * Bends the swatch's guides (rows `first` to `first + count`) in place. The first of
+ * them holds where the hair's own rules would lay it. `seconds` runs on without
+ * end; it keeps the ribbon alive between movements.
  */
-export function pose_swatch(swatch, points, normals, clump, values) {
-  const { first, count, body } = swatch,
+export function pose_swatch(swatch, points, normals, values, seconds = 0) {
+  const { first, count, body, line, wide, layer, seed = 0 } = swatch,
     { centre, radius: R } = body;
-  const at = (list, row, s) => {
-    const i = ((first + row) * HAIR_POINTS + s) * 3;
-    return [list[i], list[i + 1], list[i + 2]];
-  };
-  const rows = Array.from({ length: count }, (_, i) => i),
-    line = Array.from({ length: HAIR_POINTS }, (_, s) => s);
-  const own = rows.map((row) => line.map((s) => at(points, row, s))),
-    own_n = rows.map((row) => line.map((s) => at(normals, row, s)));
-  const mean = (list) =>
-    list
-      .reduce((sum, v) => plus(sum, v), [0, 0, 0])
-      .map((x) => x / list.length);
-  const middle = line.map((s) => mean(rows.map((row) => own[row][s])));
-  const step =
-    mean(
-      rows.map((row) => [
-        line
-          .slice(1)
-          .reduce(
-            (sum, s) => sum + hypot(...minus(own[row][s], own[row][s - 1])),
-            0,
-          ),
-        0,
-        0,
-      ]),
-    )[0] / SEGS;
+  const middle = Array.from({ length: HAIR_POINTS }, (_, s) => {
+    const i = (first * HAIR_POINTS + s) * 3;
+    return [points[i], points[i + 1], points[i + 2]];
+  });
   const root = middle[0],
-    n0 = unit(minus(root, centre));
+    n0 = swatch.normal;
+  let dirs = middle.slice(1).map((p, i) => minus(p, middle[i]));
+  const step = dirs.reduce((sum, d) => sum + hypot(...d), 0) / SEGS;
+  dirs = dirs.map(unit);
+  const bend = (to, by) => {
+    dirs = dirs.map((d, i) => unit(mix(d, to[i], by)));
+  };
+  const each = (get) => dirs.map((_, i) => get((i + 1) / SEGS));
+
+  // it never lies buried: up through the other hair first, then along it
+  dirs = dirs.map((d, i) =>
+    unit(plus(d, n0, 1.1 * (1 - smooth(0.1, 0.75, (i + 1) / SEGS)))),
+  );
 
   const wipe = min(1, max(0, values.swatchWipe ?? 0)),
-    side = root[0] < -0.004 ? -1 : 1; // it begins on its own side of the brow
+    drape = min(1, max(0, values.swatchDrape ?? 0)),
+    side = root[0] < centre[0] - 0.004 ? -1 : 1; // its own side of the head
   let way = [0, 0, 0];
   for (const [name, v] of Object.entries(WAYS))
     if (values[name]) way = plus(way, v, values[name]);
@@ -149,89 +132,160 @@ export function pose_swatch(swatch, points, normals, clump, values) {
   const flick = smooth(0.74, 0.84, wipe) * (1 - smooth(0.86, 1, wipe));
   way = plus(way, unit([-side * 0.7, -0.8, 0.35]), flick);
   const pull = min(1, hypot(...way)),
-    held = smooth(0.02, 0.2, wipe) * (1 - smooth(0.76, 0.9, wipe));
+    held = smooth(0.02, 0.2, wipe) * (1 - smooth(0.76, 0.9, wipe)),
+    near_skin = max(held, drape);
 
-  let dirs = line.slice(1).map((s) => unit(minus(middle[s], middle[s - 1])));
-  const start = dirs[0];
-  const bend = (to, by) => {
-    dirs = dirs.map((d, i) => unit(mix(d, to[i], by)));
-  };
   if (pull > 0.001) {
     const goal = unit(way),
       over = Math.abs(goal[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1],
-      bow = unit(plus(over, goal, -dot(over, goal)));
+      bow = beside(over, goal);
+    // up off the head, then on its way in one long S: a plume, never a horn
     bend(
-      line.slice(1).map((s) => {
-        const t = s / SEGS;
-        // up off the head, then on its way in one long S: a plume, never a horn
-        return unit(
+      each((t) =>
+        unit(
           plus(
             mix(n0, goal, smooth(0, 0.5, t)),
             bow,
             0.6 * sin(2 * PI * (t - 0.12)) * smooth(0.1, 0.5, t),
           ),
-        );
-      }),
+        ),
+      ),
       pull,
     );
   }
+  /** Walks from the root by `aim(p, s)`, over the skin. */
+  const walk = (aim, off, over_ears) => {
+    const to = [];
+    let p = root;
+    for (let s = 1; s < HAIR_POINTS; s++) {
+      const next = plus(p, aim(p, s), step);
+      body.settle(next, off, true, over_ears);
+      const dir = unit(minus(next, p));
+      to.push(dir);
+      p = plus(p, dir, step);
+    }
+    return to;
+  };
   if (held > 0.001) {
     swatch.brow ??= brow_line(body);
     const spot = on_line(
       swatch.brow,
       0.5 + side * (0.5 - smooth(0.16, 0.76, wipe)),
     );
-    const to = [];
-    let p = root;
-    for (let s = 1; s < HAIR_POINTS; s++) {
-      // the tip is on the brow; what is left of the length arches over it
-      const gap = minus(spot, p),
-        far = hypot(...gap),
-        left = step * (HAIR_POINTS - s),
-        slack = Math.sqrt(max(0, left * left - far * far));
-      const next = plus(
-        p,
-        unit(plus(gap, unit([side * 0.35, -0.45, 0.8]), 0.8 * slack)),
-        step,
-      );
-      body.settle(next, 0.005, true);
-      const dir = unit(minus(next, p));
-      to.push(dir);
-      p = plus(p, dir, step);
-    }
-    bend(to, held);
+    bend(
+      walk((p, s) => {
+        // the tip is on the brow; what is left of the length arches over it
+        const gap = minus(spot, p),
+          left = step * (HAIR_POINTS - s),
+          slack = sqrt(max(0, left * left - dot(gap, gap)));
+        return unit(plus(gap, unit([side * 0.35, -0.45, 0.8]), 0.8 * slack));
+      }, 0.005),
+      held,
+    );
   }
-  const by = max(pull, held);
-  // walk it out again, clear of the head
+  if (drape > 0.001) {
+    // over the top of the ear on its own side, and down in front of it
+    const ear = body.ears.find(({ c }) => c[0] * side > 0) ?? body.ears[0],
+      { c, r } = ear;
+    const stops = [
+      [c[0] + side * r[0] * 0.2, c[1] - r[1] * 0.25, c[2] + r[2] * 1.35],
+      [c[0] + side * r[0] * 1.5, c[1] - r[1] * 0.45, c[2] + r[2] * 0.4],
+      [c[0] + side * r[0] * 1.3, c[1] - r[1] * 0.5, c[2] - r[2] * 2.5],
+    ];
+    let next = 0;
+    bend(
+      walk(
+        (p) => {
+          while (
+            next < stops.length - 1 &&
+            hypot(...minus(stops[next], p)) < step * 0.8
+          )
+            next += 1;
+          return unit(minus(stops[next], p));
+        },
+        0.006,
+        true,
+      ),
+      drape,
+    );
+  }
+
+  // -- alive: a slow wave runs out along it, and more of it the freer it is
+  const calm = 1 - 0.75 * near_skin,
+    beat = seconds * 1.9 + seed;
+  dirs = dirs.map((d, i) => {
+    const t = (i + 1) / SEGS,
+      e1 = beside(Math.abs(d[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1], d),
+      e2 = cross(e1, d),
+      far = calm * t ** 1.1;
+    return unit(
+      plus(
+        plus(d, e2, 0.34 * far * sin(beat - 3.1 * t)),
+        e1,
+        0.24 * far * sin(0.73 * beat - 2.3 * t + 1.3) + 0.14 * far,
+      ),
+    );
+  });
+
+  // hair bends, it does not fold
+  for (let pass = 0; pass < 2; pass++)
+    dirs = dirs.map((d, i) =>
+      unit(
+        plus(
+          plus(d, dirs[max(0, i - 1)], 0.5),
+          dirs[min(SEGS - 1, i + 1)],
+          0.5,
+        ),
+      ),
+    );
+
+  // -- walk it out, clear of the head and on top of the other hair
   const path = [root],
-    out = [n0];
-  let across = unit(
-    across_of(n0, plus(dirs[SEGS - 1], [0.02, 0.01, 0.03])).map(
-      (v, k) => v + start[k] * 1e-3,
-    ),
-  );
+    out = [n0],
+    span = [line];
   dirs.forEach((d, i) => {
-    const p = plus(path[i], d, step),
-      n = body.settle(p, 0.004, true),
+    const t = (i + 1) / SEGS,
+      p = plus(path[i], d, step),
+      // over other hair it stays on top; on bare skin, below the root, it lies close
+      bare = near_skin * smooth(0, 0.022, root[2] - p[2]),
+      off =
+        layer * (1 - 0.75 * held) * smooth(0, 0.22, t) * (1 - bare) +
+        0.005 * bare,
+      n = body.settle(p, off, true, drape > 0.5),
       went = unit(minus(p, path[i]));
     path.push(plus(path[i], went, step));
-    across = unit(plus(across, went, -dot(across, went)));
-    let free = across_of(across, went);
-    if (dot(free, n0) < 0) free = free.map((v) => -v);
-    out.push(unit(mix(free, n, held)));
-  });
-  for (const row of rows) {
-    const off = minus(own[row][0], root);
-    for (const s of line) {
-      const t = s / SEGS,
-        together = plus(path[s], off, 1 - 0.5 * smooth(0, 0.6, t)),
-        p = mix(own[row][s], together, by),
-        n = unit(mix(own_n[row][s], out[s], by)),
-        i = ((first + row) * HAIR_POINTS + s) * 3;
-      if (s) body.settle(p, 0.0025, true);
-      points.set(p, i);
-      normals.set(n, i);
+    // the ribbon keeps its face as it goes, with a slow turn of its own
+    let face = beside(span[i], went);
+    const twist = (0.16 + 0.12 * sin(0.61 * beat - 2 * t)) * calm;
+    face = unit(
+      plus(
+        face.map((x) => x * cos(twist)),
+        cross(went, face),
+        sin(twist),
+      ),
+    );
+    if (near_skin > 0.01) {
+      // lying on skin it lies flat
+      const flat = cross(n, went);
+      face = unit(
+        mix(
+          face,
+          dot(flat, face) < 0 ? flat.map((x) => -x) : flat,
+          near_skin * 0.8,
+        ),
+      );
     }
-    clump[first + row] += (0.62 - clump[first + row]) * by;
+    span.push(face);
+    out.push(unit(cross(went, face)));
+  });
+  for (let row = 0; row < count; row++) {
+    const off = (row / (count - 1) - 0.5) * wide;
+    for (let s = 0; s < HAIR_POINTS; s++) {
+      const i = ((first + row) * HAIR_POINTS + s) * 3,
+        // it narrows a little toward the tip
+        by = off * (1 - 0.45 * smooth(0.5, 1, s / SEGS));
+      points.set(plus(path[s], span[s], by), i);
+      normals.set(out[s], i);
+    }
   }
 }

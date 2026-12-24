@@ -10,7 +10,7 @@
  * -y front, z up, metres.
  */
 import { HAIR_POINTS, smooth } from "./KitMath.js";
-import { swatch_patch } from "./KitSwatch.js";
+import { RIBBON_ROWS, swatch_row } from "./KitSwatch.js";
 
 const SEGS = HAIR_POINTS - 1;
 const { abs, min, max, hypot, sin, cos, tanh, sign, sqrt, PI, floor } = Math;
@@ -107,8 +107,9 @@ class Body {
   constructor(surface, ears, face_y, brow_z, centre, radius) {
     Object.assign(this, { surface, ears, face_y, brow_z, centre, radius });
   }
-  settle(p, layer, under_chin) {
-    for (const { c, r } of this.ears) {
+  /** `over_ears`: may lie on an ear, where hair otherwise goes round it. */
+  settle(p, layer, under_chin, over_ears) {
+    for (const { c, r } of over_ears ? [] : this.ears) {
       if ((p[0] - c[0]) * sign(c[0]) <= -r[0]) continue;
       let y = (p[1] - c[1]) / r[1],
         z = (p[2] - c[2]) / r[2];
@@ -482,28 +483,8 @@ export function grow_hair(kit, genome, head, seed) {
       const up = min(1, max(0, rise(p)[2]));
       return l * (1 - 0.42 * up * (1 - 0.5 * min(1, own.curl / 3)));
     };
-  let scalp = roots_in(grows, 1500 + 700 * old, long(hairline));
+  const scalp = roots_in(grows, 1500 + 700 * old, long(hairline));
   const place = kit.hair.swatches?.placements[g["hair.swatch"]];
-  let swatch = [];
-  if (place) {
-    const inside = swatch_patch(
-      place,
-      { turn: g["hair.swatch_turn"], width: g["hair.swatch_width"] },
-      centre,
-      scalp.map((r) => r.p),
-    );
-    const middle = triangles.map((f) =>
-      [0, 1, 2].map((k) => (V(f[0])[k] + V(f[1])[k] + V(f[2])[k]) / 3),
-    );
-    const here = new Map(triangles.map((f, i) => [f, inside(middle[i])]));
-    // full length up to the hairline: as long as the rest of the hair
-    swatch = roots_in(
-      (t, f) => (here.get(f) ? grows(t, f) : 0),
-      170,
-      long(() => 1),
-    );
-    if (swatch.length > 3) scalp = scalp.filter((r) => !inside(r.p));
-  }
   growths.push([
     make_growth(rng, body, scalp, {
       locks: own.locks * g["hair.locks"],
@@ -607,23 +588,70 @@ export function grow_hair(kit, genome, head, seed) {
         0.5,
       ]);
   }
-  // -- the swatch: the same hair, livelier
-  if (swatch.length > 3)
+  // -- the swatch: a ribbon from one thin row, as long as the rest of the hair
+  let ribbon = null;
+  if (place) {
+    const row = swatch_row(
+      place,
+      g["hair.swatch_turn"],
+      centre,
+      scalp.map((r) => r.p),
+      (p) => {
+        const i = body.surface.nearest(p);
+        return { p: body.surface.p[i], n: body.surface.n[i] };
+      },
+    );
+    let vertex = 0,
+      far = Infinity;
+    for (let i = 0; i < count; i++) {
+      const d = hypot(...V(i).map((x, k) => x - row.root[k]));
+      if (d < far) {
+        far = d;
+        vertex = i;
+      }
+    }
+    const wide = g["hair.swatch_row"] / 100, // the gene is in centimetres
+      lock = {
+        root: row.root,
+        normal: row.normal,
+        vertex,
+        length: long(() => 1)(row.root),
+        layer: volume * 1.35 + 0.012 * size,
+        phase: rng.uniform(0, 6.28),
+        turn: 1,
+        bias: [0, 0, 0],
+      };
+    const strands = Array.from({ length: 64 }, () => {
+      const u = rng.uniform(-0.5, 0.5),
+        at = Math.round((u + 0.5) * (RIBBON_ROWS - 1)),
+        off = (u + 0.5 - at / (RIBBON_ROWS - 1)) * wide;
+      return {
+        lock: at,
+        away: row.line.map((x) => x * off + rng.normal(0, 0.0003)),
+        short: 0.02 + 0.5 * u * u + rng.uniform(0, 0.05),
+        fan: [0, 0, 0],
+        high: 0,
+        twist: rng.normals(0.25),
+        width: 0.0015 * rng.uniform(0.7, 1.3),
+        tone: rng.uniform(0.86, 1.1),
+        stem: 1,
+      };
+    });
+    ribbon = { ...row, wide, layer: lock.layer, seed: rng.uniform(0, 6.28) };
     growths.push([
-      make_growth(rng, body, swatch, {
-        locks: 7,
-        layer: volume,
+      {
+        locks: Array(RIBBON_ROWS).fill(lock),
+        strands,
         segs: 9,
-        lift: 0.5,
-        width: 0.0088 * size,
-        stem: 0.55,
+        lift: 0.55,
         swatch: true,
         vivid: 1.7,
-      }),
-      own,
+      },
+      { ...own, clump: 0 },
       1.25,
     ]);
-  return pack(growths, states, body, part, own, rng, g);
+  }
+  return pack(growths, states, body, part, own, rng, g, ribbon);
 }
 
 const resample = (list, segs) =>
@@ -635,7 +663,7 @@ const resample = (list, segs) =>
   });
 
 /** Everything as flat numbers: guides per state, then one row per strand. */
-function pack(growths, states, body, part, own, rng, genome) {
+function pack(growths, states, body, part, own, rng, genome, ribbon) {
   const locks = growths.flatMap(([growth, style]) =>
     growth.locks.map((lock) => ({ vertex: lock.vertex, sleek: calm(style) })),
   );
@@ -680,7 +708,7 @@ function pack(growths, states, body, part, own, rng, genome) {
     swatch = null;
   for (const [growth, style] of growths) {
     const n = growth.locks.length;
-    if (growth.swatch) swatch = { first, count: n, body };
+    if (growth.swatch) swatch = { ...ribbon, first, count: n, body };
     for (const s of growth.strands)
       strands.push({
         ...s,

@@ -12,7 +12,7 @@ import {
 import { Surface, grow_hair } from "./KitHair.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
-import { SWATCH_VALUES, pose_swatch, swatch_moves } from "./KitSwatch.js";
+import { SWATCH_VALUES, pose_swatch } from "./KitSwatch.js";
 import { inverse, multiply, pose_at, rotate } from "./KitMovement.js";
 
 const minus = (a, b) => a.map((x, k) => x - b[k]);
@@ -434,7 +434,7 @@ export function create_character(
       ]),
     ],
     /** Shows a pose: joints from a movement, plus values of face and hair. */
-    show(pose, extra = {}, seconds = 0) {
+    show(pose, extra = {}, alive = 0) {
       const values = { ...pose.values };
       for (const [name, value] of Object.entries(extra))
         values[name] = Math.min(1, Math.max(0, (values[name] ?? 0) + value));
@@ -446,16 +446,17 @@ export function create_character(
         mesh.userData.names.forEach((name, i) => {
           mesh.morphTargetInfluences[i] = values[name] ?? 0;
         });
-      hair_pose(drawn, place_joints(body, pose), values);
-      drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, seconds);
+      hair_pose(drawn, place_joints(body, pose), values, alive);
+      drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, alive);
     },
-    play(movement, seconds, extra) {
+    /** `alive`: seconds that run on past the end of a movement, for the swatch. */
+    play(movement, seconds, extra, alive = seconds) {
       this.show(
         movement
           ? pose_at(body, movement, seconds)
           : { turns: body.rest_turn, places: body.rest_place, values: {} },
         extra,
-        seconds,
+        alive,
       );
     },
     dispose() {
@@ -490,7 +491,7 @@ function hair_on_body(kit, body, hair, genome) {
     now = Object.fromEntries(
       Object.entries(rest).map(([key, list]) => [key, list.slice()]),
     );
-  return (drawn, { p, q }, values) => {
+  return (drawn, { p, q }, values, alive) => {
     const active = Object.entries(moves).filter(
       ([name]) => values[name] > 0.0005,
     );
@@ -511,13 +512,12 @@ function hair_on_body(kit, body, hair, genome) {
       for (const key of Object.keys(now))
         for (let i = 0; i < now[key].length; i++)
           now[key][i] += state[key][i] * values[name];
-    const free = swatch && swatch_moves(values);
-    if (free) pose_swatch(swatch, now.points, now.normals, now.clump, values);
+    if (swatch) pose_swatch(swatch, now.points, now.normals, values, alive);
     for (let row = 0; row < rows; row++) {
-      const clump = now.clump[row],
-        lie = Math.min(1, Math.max(0, now.lie[row])),
-        loose =
-          free && row >= swatch.first && row < swatch.first + swatch.count;
+      const loose =
+          swatch && row >= swatch.first && row < swatch.first + swatch.count,
+        clump = loose ? 0 : now.clump[row],
+        lie = loose ? 0 : Math.min(1, Math.max(0, now.lie[row]));
       const at = row * 3 * width,
         w = hold[row];
       for (let s = 0; s < HAIR_POINTS; s++) {

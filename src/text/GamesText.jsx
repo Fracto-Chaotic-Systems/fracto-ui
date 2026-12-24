@@ -1637,20 +1637,23 @@ export const APP_GAMES_TEXT = {
   [KEY_GAMES_POPULATION_TITLE]: "all docents",
   [POPULATION_TEXT.view]: "Docents",
   [POPULATION_TEXT.loading]: "Loading docents…",
-  [POPULATION_TEXT.load_failed]: "The docents could not be loaded. Check that the asset service is running, then reload the page.",
+  [POPULATION_TEXT.load_failed]:
+    "The docents could not be loaded. Check that the asset service is running, then reload the page.",
   [POPULATION_TEXT.webgl_failed]: "This browser could not start 3D drawing.",
-  [POPULATION_TEXT.failed]: "This docent could not be drawn. Choose another, or reload the page.",
-  [POPULATION_TEXT.texture_failed]: "A picture used on the docents could not be loaded.",
+  [POPULATION_TEXT.failed]:
+    "This docent could not be drawn. Choose another, or reload the page.",
+  [POPULATION_TEXT.texture_failed]:
+    "A picture used on the docents could not be loaded.",
   [POPULATION_TEXT.movement_failed]: "This movement could not be loaded.",
   [POPULATION_TEXT.assembling]: "Assembling…",
   [POPULATION_TEXT.ready]: "Ready",
-  [POPULATION_TEXT.list]: "Docents by world",
+  [POPULATION_TEXT.list]: "Docents by torch room",
   [POPULATION_TEXT.show]: "Show",
   [POPULATION_TEXT.show_all]: "all ({count})",
   [POPULATION_TEXT.show_open]: "not reviewed ({count})",
   [POPULATION_TEXT.show_approved]: "approved ({count})",
   [POPULATION_TEXT.show_revise]: "needs work ({count})",
-  [POPULATION_TEXT.world]: "World {world} ({count})",
+  [POPULATION_TEXT.world]: "Torch {world} ({count})",
   [POPULATION_TEXT.presides]: "presides",
   [POPULATION_TEXT.movement]: "Movement",
   [POPULATION_TEXT.rest]: "none (at rest)",
@@ -1658,10 +1661,10 @@ export const APP_GAMES_TEXT = {
   [POPULATION_TEXT.look]: "View",
   [POPULATION_TEXT.look_whole]: "whole figure",
   [POPULATION_TEXT.look_head]: "head",
-  [POPULATION_TEXT.family]: "All of world {world}",
+  [POPULATION_TEXT.family]: "All of torch {world}",
   [POPULATION_TEXT.family_help]: "Select a docent to look closer.",
   [POPULATION_TEXT.review]: "Review",
-  [POPULATION_TEXT.place]: "World {world}, ring {number}: {kind} {bailiwick}",
+  [POPULATION_TEXT.place]: "Torch {world}, World {number}: {kind} {bailiwick}",
   [POPULATION_TEXT.verdict]: "Verdict",
   [POPULATION_TEXT.verdict_open]: "Not reviewed",
   [POPULATION_TEXT.verdict_approved]: "Approved",
@@ -1672,8 +1675,10 @@ export const APP_GAMES_TEXT = {
   [POPULATION_TEXT.own_genes]: "Back to original looks",
   [POPULATION_TEXT.saving]: "Saving…",
   [POPULATION_TEXT.saved]: "Saved.",
-  [POPULATION_TEXT.save_failed]: "The review could not be saved. Your changes are still here; try again.",
-  [POPULATION_TEXT.save_conflict]: "This docent was changed elsewhere since the page was opened. Reload the page to see it.",
+  [POPULATION_TEXT.save_failed]:
+    "The review could not be saved. Your changes are still here; try again.",
+  [POPULATION_TEXT.save_conflict]:
+    "This docent was changed elsewhere since the page was opened. Reload the page to see it.",
   [POPULATION_TEXT.gene_reset]: "Back to original",
   [POPULATION_TEXT.changed_count]: "({count} changed)",
   [KEY_GAMES_EXPRESSIONS]: "expressions",
@@ -1761,64 +1766,44 @@ export const APP_GAMES_TEXT = {
   [INVENTORY_TEXT.midi_findings_playback]:
     "(playback, with the current instruments)",
   [INVENTORY_TEXT.midi_text_heading]: "Text in the file",
-  [INVENTORY_TEXT.expression_view]:
-    "Expression preview on {character}",
-  [INVENTORY_TEXT.expression_character]:
-    "Character",
+  [INVENTORY_TEXT.expression_view]: "Expression preview on {character}",
+  [INVENTORY_TEXT.expression_character]: "Character",
   [INVENTORY_TEXT.expression_no_character]:
     "Import a character with ARKit face shapes on the characters page to preview expressions.",
-  [INVENTORY_TEXT.expression_loading]:
-    "Loading character…",
+  [INVENTORY_TEXT.expression_loading]: "Loading character…",
   [INVENTORY_TEXT.expression_error]:
     "The character could not be loaded. Retry, or choose another character.",
   [INVENTORY_TEXT.expression_no_morphs]:
     "This character has no ARKit face shapes, so expressions cannot change it.",
-  [INVENTORY_TEXT.expression_intensity]:
-    "Intensity",
-  [INVENTORY_TEXT.expression_family]:
-    "Family",
-  [INVENTORY_TEXT.expression_weights]:
-    "Face controls",
-  [INVENTORY_TEXT.expression_parent]:
-    "Variant of {name}",
-  [INVENTORY_TEXT.expression_remove]:
-    "Remove {name}",
-  [INVENTORY_TEXT.expression_save]:
-    "save changes",
-  [INVENTORY_TEXT.expression_saving]:
-    "Saving…",
-  [INVENTORY_TEXT.expression_saved]:
-    "Saved.",
-  [INVENTORY_TEXT.expression_variant_name]:
-    "Variant name",
-  [INVENTORY_TEXT.expression_save_variant]:
-    "save as variant",
-  [INVENTORY_TEXT.expression_variant_saved]:
-    "Saved as {id}.",
+  [INVENTORY_TEXT.expression_intensity]: "Intensity",
+  [INVENTORY_TEXT.expression_family]: "Family",
+  [INVENTORY_TEXT.expression_weights]: "Face controls",
+  [INVENTORY_TEXT.expression_parent]: "Variant of {name}",
+  [INVENTORY_TEXT.expression_remove]: "Remove {name}",
+  [INVENTORY_TEXT.expression_save]: "save changes",
+  [INVENTORY_TEXT.expression_saving]: "Saving…",
+  [INVENTORY_TEXT.expression_saved]: "Saved.",
+  [INVENTORY_TEXT.expression_variant_name]: "Variant name",
+  [INVENTORY_TEXT.expression_save_variant]: "save as variant",
+  [INVENTORY_TEXT.expression_variant_saved]: "Saved as {id}.",
   [INVENTORY_TEXT.expression_variant_duplicate]:
     "These settings are already catalogued as {id}.",
-  [INVENTORY_TEXT.expression_thumbnail]:
-    "use this view as thumbnail",
-  [INVENTORY_TEXT.expression_thumbnail_saved]:
-    "Thumbnail saved.",
+  [INVENTORY_TEXT.expression_thumbnail]: "use this view as thumbnail",
+  [INVENTORY_TEXT.expression_thumbnail_saved]: "Thumbnail saved.",
   [INVENTORY_TEXT.expression_conflict]:
     "The expression changed elsewhere; it has been reloaded. Try again.",
   [INVENTORY_TEXT.expression_failed]:
     "The change could not be saved. Retry the operation.",
   [INVENTORY_TEXT.expression_invalid]:
     "Check the name and the face controls (each between 0 and 1).",
-  [INVENTORY_TEXT.expression_new]:
-    "new expression",
-  [INVENTORY_TEXT.expression_new_name]:
-    "New expression name",
-  [INVENTORY_TEXT.expression_create]:
-    "create",
+  [INVENTORY_TEXT.expression_new]: "new expression",
+  [INVENTORY_TEXT.expression_new_name]: "New expression name",
+  [INVENTORY_TEXT.expression_create]: "create",
   [INVENTORY_TEXT.expression_help]:
     "Expressions are recipes for a character's face: weights for its ARKit face shapes. Choose one to see it on a character; the family decides which face controls are offered. Adjust them, then save changes or save as a variant.",
   [INVENTORY_TEXT.expression_note]:
     "Expression records share the catalog's folders, provenance and history with the other asset types. They hold no model: the same recipe works on every character with ARKit face shapes.",
-  [INVENTORY_TEXT.expression_neutral]:
-    "Neutral: no face controls are moved.",
+  [INVENTORY_TEXT.expression_neutral]: "Neutral: no face controls are moved.",
   [INVENTORY_TEXT.expression_also_used]:
     "Also used by this expression, outside its family:",
   [INVENTORY_TEXT.rig_clip]: "Animation clip",
@@ -2344,7 +2329,7 @@ export const APP_GAMES_TEXT = {
     "This world has no ring of its own: the central disk of the torch room stands for it.",
   [LAYOUTS_TEXT.ring_diagram]: "Plan of one ring of emblems",
   [LAYOUTS_TEXT.access_order]: "Emblems in their intended order of access",
-  [LAYOUTS_TEXT.label]: "label",
+  [LAYOUTS_TEXT.label]: "code",
   [LAYOUTS_TEXT.name]: "name",
   [LAYOUTS_TEXT.kind]: "kind",
   [LAYOUTS_TEXT.reflected]: "reflection",

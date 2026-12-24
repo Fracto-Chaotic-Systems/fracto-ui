@@ -3,6 +3,8 @@
 Modules behind the Games "layouts" page (`../GamesLayouts.jsx`, title "plan layouts"): plan
 layouts of the torch rooms, for drilling down from a room to a ring to an emblem.
 
+Emblems, and their destinations, are called by their room codes, `W5-N2b`: world, kind and count, above or below the axis (`@fracto/sdk/game/RoomCodes.js`, root ADR-0030). Inside a drawing the world is left out.
+
 The tree is **Torch / World (ring) / Emblem**, and the main area shows the selected level:
 
 | Selected | Main area                                                                                                                                                                                                                                                             |

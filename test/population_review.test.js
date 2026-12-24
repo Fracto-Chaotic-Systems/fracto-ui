@@ -16,18 +16,18 @@ import {
 } from "../src/pages/games/population/PopulationApi.js";
 
 const person = {
-  id: "docent-w05-01",
+  id: "W5-N1a",
   world: 5,
   genes: { age: 0.7, "hair.style": "fern" },
 };
 const population = {
   individuals: [
     person,
-    { ...person, id: "docent-w05-02" },
-    { ...person, id: "docent-w09-01", world: 9 },
+    { ...person, id: "W5-N2b" },
+    { ...person, id: "W9-N1a", world: 9 },
   ],
   edits: {
-    "docent-w05-02": {
+    "W5-N2b": {
       genes: {},
       verdict: "approved",
       note: "",
@@ -64,7 +64,7 @@ test("docents are listed by world and by verdict", () => {
   );
   assert.deepEqual(
     worlds_of(population, "approved").map((w) => w.people[0].id),
-    ["docent-w05-02"],
+    ["W5-N2b"],
   );
   assert.deepEqual(review_counts(population), {
     approved: 1,
@@ -111,7 +111,7 @@ test("a conflict on saving is told apart from other failures", async () => {
   const answer = (error) => async (url, init) => {
     assert.equal(
       url,
-      "/api/asset/environment-catalog/populations/docent/individuals/docent-w05-01",
+      "/api/asset/environment-catalog/populations/docent/individuals/W5-N1a",
     );
     assert.equal(init.method, "PATCH");
     return { ok: false, json: async () => ({ error }) };

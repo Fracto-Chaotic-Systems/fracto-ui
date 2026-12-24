@@ -44,7 +44,7 @@ test("the tree is Torch / World (ring) / Emblem", () => {
   );
   const ring = find_layout(WORLD_LAYOUTS, 5).rings[0];
   assert.equal(five.children[0].children.length, ring.emblems.length);
-  assert.equal(five.children[0].children[0].key, emblem_key(5, 5, "N1"));
+  assert.equal(five.children[0].children[0].key, emblem_key(5, 5, "N1a"));
   const one = tree[0].children[0];
   assert.equal(one.title, "World 1");
   assert.deepEqual(
@@ -87,10 +87,12 @@ test("a selection key resolves to a torch, a ring or an emblem", () => {
     [ring.kind, ring.number, ring.ring.number],
     ["ring", 10, 10],
   );
-  const emblem = resolve("emblem:5/10/N1'");
+  const emblem = resolve("emblem:5/10/N1b");
   assert.equal(emblem.kind, "emblem");
-  assert.equal(emblem.emblem.label, "N1'");
-  assert.equal(emblem.key, "emblem:5/10/N1'");
+  assert.equal(emblem.emblem.code, "W10-N1b");
+  assert.equal(emblem.key, "emblem:5/10/N1b");
+  assert.equal(resolve("emblem:5/10/N1'").key, emblem.key, "remembered label");
+  assert.equal(resolve("emblem:5/10/N1").key, "emblem:5/10/N1a");
   assert.deepEqual(selection_ancestors(emblem), ["torch:5", "ring:5/10"]);
   assert.deepEqual(selection_ancestors(ring), ["torch:5"]);
   assert.deepEqual(selection_ancestors(resolve("torch:5")), []);
@@ -110,8 +112,8 @@ test("an unusable selection resolves as far as it can, torch 1 at the least", ()
 test("an emblem's destination carries its core point and window; a reflection is mirrored", () => {
   const layout = find_layout(WORLD_LAYOUTS, 5);
   const ring = layout.rings[0];
-  const first = ring.emblems.find((emblem) => emblem.label === "N1");
-  const mirror = ring.emblems.find((emblem) => emblem.label === "N1'");
+  const first = ring.emblems.find((emblem) => emblem.label === "N1a");
+  const mirror = ring.emblems.find((emblem) => emblem.label === "N1b");
   const a = emblem_destination(layout, 5, first);
   const b = emblem_destination(layout, 5, mirror);
   assert.equal(a.pattern, 5);
@@ -122,7 +124,7 @@ test("an emblem's destination carries its core point and window; a reflection is
     b.display_settings.focal_point.y,
     -a.display_settings.focal_point.y,
   );
-  assert.notEqual(a.id, b.id);
+  assert.deepEqual([a.id, b.id], ["W5-N1a", "W5-N1b"]);
   for (const world of WORLD_LAYOUTS)
     for (const each of world.rings)
       for (const emblem of each.emblems) {

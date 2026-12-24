@@ -172,7 +172,6 @@ const text = (key) => AppText.get(LAYOUTS_TEXT[key]);
 // A length of the plan as a diameter, in metres at the working scale.
 const diameter_text = (layout, radius) =>
   `${plan_metres(layout, 2 * radius).toFixed(1)} m (${Math.round(2 * radius)} ${text("units")})`;
-const label_text = (emblem) => emblem.label.replace("'", "′");
 const kind_text = (emblem) =>
   is_reflection(emblem) ? `${emblem.kind}, ${text("reflected")}` : emblem.kind;
 
@@ -266,7 +265,7 @@ function RingView({ selection, on_select }) {
                 onKeyDown={(event) => event.key === "Enter" && pick(emblem)}
               >
                 <td>{emblem.order}</td>
-                <td>{label_text(emblem)}</td>
+                <td>{emblem.code}</td>
                 <td>{emblem.name}</td>
                 <td>{kind_text(emblem)}</td>
                 <td>{Number(emblem.magnitude).toPrecision(3)}</td>
@@ -285,7 +284,7 @@ function EmblemView({ selection }) {
   return (
     <LayoutsDetail>
       <h2>
-        {label_text(emblem)} · {emblem.name}
+        {emblem.code} · {emblem.name}
       </h2>
       <dl>
         <dt>{text("torch")}</dt>

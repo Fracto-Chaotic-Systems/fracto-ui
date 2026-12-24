@@ -1,3 +1,5 @@
+import { label_of_old } from "@fracto/sdk/game/RoomCodes.js";
+
 // Tree of plan layouts: Torch / World (one ring of the torch room) / Emblem.
 //
 // A torch stands for a torch room; its worlds are the torch number and its octaves, one
@@ -15,7 +17,7 @@ const by_order = (emblems) =>
   [...emblems].sort((left, right) => left.order - right.order);
 
 export const emblem_title = (emblem) =>
-  `${emblem.order}. ${emblem.label.replace("'", "′")} ${emblem.name}`;
+  `${emblem.order}. ${emblem.code} ${emblem.name}`;
 
 // `labels` holds the display words: { torch, world }. `layouts` is WORLD_LAYOUTS.
 export function build_layouts_tree(layouts, labels) {
@@ -48,6 +50,7 @@ export const DEFAULT_LAYOUT_SELECTION = torch_key(1);
  * `kind` is "torch", "ring" or "emblem". A ring selection whose number has no ring (1,
  * the central disk) has `ring: null`. A key that names nothing in the layouts, or the
  * earlier `world:<n>` form, resolves as far as it can: to its torch, else to torch 1.
+ * Labels remembered from before the room codes ("N1'") are understood.
  */
 export function resolve_layout_selection(layouts, key) {
   const match = /^(torch|world|ring|emblem):(\d+)(?:\/(\d+))?(?:\/(.+))?$/.exec(
@@ -69,7 +72,10 @@ export function resolve_layout_selection(layouts, key) {
     ring,
   };
   if (match[1] === "ring") return whole_ring;
-  const emblem = ring?.emblems.find((entry) => entry.label === match[4]);
+  const emblem = ring?.emblems.find(
+    (entry) =>
+      entry.label === match[4] || entry.label === label_of_old(match[4]),
+  );
   if (!emblem) return whole_ring;
   return {
     ...whole_ring,

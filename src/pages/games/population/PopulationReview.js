@@ -71,6 +71,7 @@ export function gene_step([low, high]) {
   return Number(`1e${power}`);
 }
 
-export const place_name = ({ place }) => `${place.number} · ${place.label}`;
+/** A docent is called by the code of its torch room, "W5-N2b". */
+export const place_name = ({ id }) => id;
 export const pattern_hue = (kit, world) =>
   kit.pattern_hue[world_base(world)] ?? 30;

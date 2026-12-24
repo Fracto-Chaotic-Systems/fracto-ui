@@ -56,7 +56,7 @@ export function ring_window(layout, ring) {
 export const plan_metres = (layout, units) =>
   units * layout.plan.metres_per_unit;
 
-export const is_reflection = (emblem) => emblem.label.endsWith("'");
+export const is_reflection = (emblem) => emblem.label.endsWith("b");
 
 export const emblem_shape = (emblem) =>
   emblem.kind === "node"

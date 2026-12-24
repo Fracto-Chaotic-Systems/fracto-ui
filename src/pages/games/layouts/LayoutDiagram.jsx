@@ -40,7 +40,7 @@ function Emblem({ layout, ring, emblem, hue, on_emblem, selected }) {
       style={pick ? { cursor: "pointer" } : undefined}
     >
       <title>
-        {`${emblem.label} · ${emblem.name} · ${emblem.kind} · ${text("order")} ${emblem.order} · ${text("magnitude")} ${Number(emblem.magnitude).toPrecision(3)}`}
+        {`${emblem.code} · ${emblem.name} · ${emblem.kind} · ${text("order")} ${emblem.order} · ${text("magnitude")} ${Number(emblem.magnitude).toPrecision(3)}`}
       </title>
       {!stands_on_axis(emblem) && (
         <line
@@ -90,7 +90,7 @@ function Emblem({ layout, ring, emblem, hue, on_emblem, selected }) {
         fontSize={9 * k}
         fill="#111111"
       >
-        {emblem.label.replace("'", "′")}
+        {emblem.label}
       </text>
     </g>
   );

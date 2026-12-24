@@ -67,7 +67,7 @@ vec3 swatch_light() {
   float along = 1.0 - abs(fract(vSwatch.y * 14.0) - 0.5) * 2.0;
   float blink = pow(max(0.0, sin(swatchLight.z * (1.6 + 1.7 * dice) + dice * 40.0)), 16.0);
   float spark = step(0.55, dice) * blink * smoothstep(0.1, 0.8, along);
-  return swatchColour * (0.07 + 0.8 * swatchLight.x * (0.3 + 0.7 * vSwatch.y) * (0.5 + 0.7 * vSwatch.z))
+  return swatchColour * (0.26 + 0.8 * swatchLight.x * (0.3 + 0.7 * vSwatch.y) * (0.5 + 0.7 * vSwatch.z))
     + mix(swatchColour, vec3(1.0), 0.65) * spark * 2.6 * swatchLight.y;
 }
 `;

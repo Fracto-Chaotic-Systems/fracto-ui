@@ -99,9 +99,7 @@ export function create_population_scene(
     scene.add(character.root);
     present.set(person.id, { character, key: version, place });
     // in a family nobody moves in step
-    character.offset = family
-      ? ((parseInt(person.id.split("-").at(-1), 10) || 0) * 0.37) % 3
-      : 0;
+    character.offset = family ? ((person.individual ?? 0) * 0.37) % 3 : 0;
   };
 
   function tick(now) {
@@ -126,6 +124,7 @@ export function create_population_scene(
         movement,
         movement ? (clock + character.offset) % length : 0,
         extra,
+        clock + character.offset,
       );
     }
     controls.update();
