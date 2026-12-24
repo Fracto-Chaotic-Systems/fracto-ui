@@ -678,6 +678,8 @@ export const SERVER_TAB_TEXT = {
 
 export const MESH_LEVEL_TEXT = {
   title: "Mesh levels on this server",
+  operatorHelp: "Choose levels 3 to 34, separated by commas. Saving prepares new levels on both servers. Start clients in Mesh Production under Automation. Clear and save to release levels.",
+  preparing:"Preparing level",
   help: "Enter exact levels from 2 to 34, separated by commas. Leave blank and save to pause. Changes apply only to this server. A new level must be free on every configured peer.",
   current: "Saved levels", effective: "Active levels", idle: "Paused / no levels",
   pending: "A server-owned settings change is in progress. Reload to check its result.",
@@ -696,6 +698,8 @@ export const MESH_LEVEL_TEXT = {
   errors: {
     invalid_mesh_peer_configuration: "FRACTO_MESH_LEVEL_PEERS must list distinct, configured trusted peer URLs for this mesh group. Correct it and recreate the application container.",
     mesh_peer_origin_rejected: "The configured peer rejected a server request as a browser request. Check the admin endpoint and peer software version.",
+    mesh_operator_source:"A numerical tile is missing or invalid. Repair its source and retry.",
+    mesh_operator_mismatch:"Level data differs between the paired servers. Reload before retrying.",
     overlapping_mesh_levels: "A requested level belongs to, or is reserved by, another server. Release it on that server first.",
     mesh_membership_changed: "Mesh membership differs from the saved group. Production is held; restore the configured trusted peers before retrying.",
     mesh_duplicate_server_id: "Two endpoints report the same server identity. Resolve the duplicate before starting production.",

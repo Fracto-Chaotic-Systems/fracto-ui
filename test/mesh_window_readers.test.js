@@ -57,7 +57,7 @@ const close = (actual, expected) =>
   );
 
 test("v2 generator checks the whole profile and separates upload and storage receipts", async () => {
-  const payload = JSON.parse(window_source_json(window));
+  let payload = JSON.parse(window_source_json(window));
   const task = {
     token: "window-claim",
     profile: payload.profile,
@@ -85,7 +85,7 @@ test("v2 generator checks the whole profile and separates upload and storage rec
       }),
       request: async (path, method, signal, body, version) => {
         if (path === "claim") {
-          assert.equal(version, 2);
+          assert.equal(version, payload.work_version);
           return claim;
         }
         if (path.endsWith("/source")) return payload;
@@ -104,7 +104,7 @@ test("v2 generator checks the whole profile and separates upload and storage rec
         }
       },
     });
-    generator.start();
+    generator.start(false,payload.work_version);
     try {
       return { state: await done.promise, states };
     } finally {
@@ -127,6 +127,14 @@ test("v2 generator checks the whole profile and separates upload and storage rec
     payload.tiles["02"],
   );
   assert.equal((await run(task, true)).state.stage, "retry");
+  payload=JSON.parse(window_source_json(await create_window_reader_v3({
+    source_generation:"op",retain_json:true,has:c=>c==="000",read_tile:()=>source,
+  })("000")));
+  Object.assign(task,{profile:payload.profile,work_version:3,metadata:payload.metadata,source_sha256:payload.metadata.source_sha256,window_sha256:payload.metadata.window_sha256});
+  const result=await run(task);
+  assert.equal(result.state.stage,"savedTile");
+  assert.ok(result.states.find(s=>s.stage==="uploading").frame.geometry.positions.length);
+  assert.equal((await run({...task,work_version:2})).state.stage,"incompatible");
 });
 
 test("a partial selection keeps the stored texture key for GPU-only entries", () => {

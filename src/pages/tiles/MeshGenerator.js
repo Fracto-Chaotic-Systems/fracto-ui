@@ -1,6 +1,12 @@
-import { WINDOW_WORK_VERSION } from "@fracto/sdk/terrain/WindowWork.js";
+import {
+  WINDOW_WORK_VERSION,
+  WINDOW_WORK_VERSION_V3,
+} from "@fracto/sdk/terrain/WindowWork.js";
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
-import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
+import {
+  TERRAIN_MESH_PROFILE_V2,
+  TERRAIN_MESH_PROFILE_V3,
+} from "@fracto/sdk/terrain/Profile.js";
 
 // One opt-in loop per tab. Pausing finishes the current tile. Stopping
 // invalidates the run immediately, even during a claim or worker response.
@@ -23,11 +29,11 @@ export default class MeshGenerator {
       draining: !!this.run?.draining,
     });
   }
-  start(automate = false) {
+  start(automate = false, version = 2) {
     if (this.run) return;
     if (this.pausedMode !== automate) this.stats = emptyStats();
     this.pausedMode = undefined;
-    const run = (this.run = { automate, started: this.now() });
+    const run = (this.run = { automate, version, started: this.now() });
     this.next(run);
   }
   pause() {
@@ -66,7 +72,7 @@ export default class MeshGenerator {
         method,
         controller.signal,
         body,
-        WINDOW_WORK_VERSION,
+        r.version === 3 ? WINDOW_WORK_VERSION_V3 : WINDOW_WORK_VERSION,
       );
     } finally {
       clearTimeout(timer);
@@ -82,7 +88,9 @@ export default class MeshGenerator {
         if (
           data.error ||
           data.source_sha256 !== task.source_sha256 ||
-          (task.work_version === WINDOW_WORK_VERSION &&
+          ([WINDOW_WORK_VERSION, WINDOW_WORK_VERSION_V3].includes(
+            task.work_version,
+          ) &&
             (data.work_version !== task.work_version ||
               data.window_sha256 !== task.window_sha256 ||
               !/^[a-f0-9]{64}$/.test(data.submitted_sha256))) ||
@@ -132,15 +140,20 @@ export default class MeshGenerator {
         return;
       }
       r.token = task.token;
-      const windowed = task.profile?.version === 2;
+      const v3 = task.profile?.version === 3;
+      const windowed = v3 || task.profile?.version === 2;
       if (
         (task.profile?.version != null &&
-          ![1, 2].includes(task.profile.version)) ||
+          (![1, 2, 3].includes(task.profile.version) ||
+            v3 !== (r.version === 3))) ||
         !this.profile(task.profile) ||
         (windowed
-          ? task.work_version !== WINDOW_WORK_VERSION ||
+          ? task.work_version !==
+              (v3 ? WINDOW_WORK_VERSION_V3 : WINDOW_WORK_VERSION) ||
             stable_json(task.profile) !==
-              stable_json(TERRAIN_MESH_PROFILE_V2) ||
+              stable_json(
+                v3 ? TERRAIN_MESH_PROFILE_V3 : TERRAIN_MESH_PROFILE_V2,
+              ) ||
             !task.window_sha256 ||
             task.window_sha256 !== task.metadata?.window_sha256 ||
             task.source_sha256 !== task.metadata?.source_sha256

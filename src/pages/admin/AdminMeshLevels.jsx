@@ -66,10 +66,34 @@ export default class AdminMeshLevels extends Component {
   save = async () => {
     this.sequence = (this.sequence || 0) + 1;
     const { view, value } = this.state;
-    this.setState({ saving: true, error: null, saved: false });
+    this.setState({ saving: true, progress: null, error: null, saved: false });
     try {
+      const levels = parse(value);
+      if (view.local.operator_v3) {
+        const prepare = (level, offset = 0) =>
+          AdminBackend.mesh_levels("prepare", {
+            level,
+            offset,
+            expected_revision: view.local.revision,
+          });
+        await prepare(0);
+        for (const level of levels) {
+          if (view.local.levels.includes(level)) continue;
+          let offset = 0;
+          do {
+            if (!this.mounted) return;
+            const { scanned, count } = await prepare(level, offset);
+            if (!(scanned > offset && scanned <= count))
+              throw Error("Invalid mesh preparation response");
+            this.setState({ progress: { level, scanned, count } });
+            offset = scanned;
+            if (offset === count) break;
+          } while (true);
+        }
+      }
+      if (!this.mounted) return;
       const result = await AdminBackend.mesh_levels("save", {
-        levels: parse(value),
+        levels,
         expected_revision: view.local.revision,
         membership_revision: view.local.membership_revision,
         request_id:
@@ -106,7 +130,7 @@ export default class AdminMeshLevels extends Component {
       view?.members.find((member) => address(member.url) === address(url));
     let invalid = false;
     try {
-      parse(value);
+      if (parse(value).includes(2) && local?.operator_v3) invalid = true;
     } catch {
       invalid = true;
     }
@@ -127,7 +151,13 @@ export default class AdminMeshLevels extends Component {
         ) : (
           local && (
             <>
-              <p>{t.help}</p>
+              <p>{local.operator_v3 ? t.operatorHelp : t.help}</p>
+              {saving && this.state.progress && (
+                <p role="status">
+                  {t.preparing} {this.state.progress.level} ·{" "}
+                  {this.state.progress.scanned} / {this.state.progress.count}
+                </p>
+              )}
               <p>
                 {localName} · {t.current}: {levels(local.levels)}
               </p>

@@ -8,6 +8,7 @@ import { mesh_browser_supported } from "./MeshBrowserSupport.js";
 import {
   TERRAIN_MESH_PROFILE,
   TERRAIN_MESH_PROFILE_V2,
+  TERRAIN_MESH_PROFILE_V3,
 } from "@fracto/sdk/terrain/Profile.js";
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
 import TilesBackend from "../../backend/TilesBackend.jsx";
@@ -239,7 +240,7 @@ export default class MeshProductionPanel extends Component {
     profile: (profile) =>
       stable_json(profile) ===
       stable_json(
-        profile?.version === 2 ? TERRAIN_MESH_PROFILE_V2 : TERRAIN_MESH_PROFILE,
+        profile?.version === 3 ? TERRAIN_MESH_PROFILE_V3 : profile?.version === 2 ? TERRAIN_MESH_PROFILE_V2 : TERRAIN_MESH_PROFILE,
       ),
     notify: (client) => {
       if (!this.alive) return;
@@ -385,7 +386,7 @@ export default class MeshProductionPanel extends Component {
                     disabled={
                       offline || (!j && auto && (!first || queue?.paused))
                     }
-                    onClick={() => this.generator.start(auto)}
+                    onClick={() => this.generator.start(auto, s.fresh?.profile?.version)}
                   >
                     {label(
                       c.stage === "paused"
