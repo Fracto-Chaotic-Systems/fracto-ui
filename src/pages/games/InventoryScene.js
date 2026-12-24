@@ -117,6 +117,7 @@ export function create_inventory_scene(
     model = null,
     animation = null,
     rig = null,
+    clock = 0,
     effects = null,
     frame = null,
     last_frame = null,
@@ -131,11 +132,13 @@ export function create_inventory_scene(
     if (!disposed) renderer.render(scene, camera);
   };
   // Manual rig values sit on top of the clip, so they come off before it moves.
+  const waving = () => !!rig?.waving(options.shapes);
   const pose = (delta) => {
+    clock += delta;
     rig?.release();
     animation?.select(options.clip);
     animation?.update(delta);
-    rig?.apply(options.shapes, options.joints);
+    rig?.apply(options.shapes, options.joints, clock);
   };
   const stop_animation = () => {
     if (frame !== null) cancelAnimationFrame(frame);
@@ -146,7 +149,7 @@ export function create_inventory_scene(
     if (
       disposed ||
       context_failed ||
-      !(animation?.count || effects?.count) ||
+      !(animation?.count || effects?.count || waving()) ||
       !options.animation ||
       document.hidden ||
       frame !== null
@@ -157,11 +160,15 @@ export function create_inventory_scene(
       if (disposed || !options.animation || document.hidden) return;
       if (last_frame !== null) {
         const delta = Math.min((time - last_frame) / 1000, 0.1);
-        if (animation?.count) pose(delta);
+        if (animation?.count || waving()) pose(delta);
         effects?.update(delta, camera, canvas.height);
       }
       last_frame = time;
       render();
+      if (!(animation?.count || effects?.count || waving())) {
+        last_frame = null;
+        return;
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);

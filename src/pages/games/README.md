@@ -343,7 +343,9 @@ face shapes, such as a docent's hair), face shapes by region, and joint angles b
 part. Only what the loaded model has is offered; joints with nothing attached are left
 out. The values are view state, added on top of the playing clip by `InventoryRig.js`
 and never saved. Joint angles are about the character's own axes, not the joint's.
-`RigGroups.js` holds the grouping of face shapes and joint names.
+A movement stored as one wave in three phases (`hairRoll1`, `2`, `3`) is offered as one
+slider and runs while it is above zero. `RigGroups.js` holds the grouping of face shapes
+and joint names.
 **expressions** (`GamesExpressions.jsx`, category `expression`, SDK kind
 `expression`) holds facial-expression recipes: weights for ARKit face shapes
 (`@fracto/sdk/FractoExpressionCatalog.js`), with variants linked to their parent.

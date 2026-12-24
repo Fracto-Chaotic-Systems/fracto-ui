@@ -174,6 +174,30 @@ test("clips are chosen by name; null stands at rest with manual values kept", ()
   assert.deepEqual(mesh.morphTargetInfluences, [0.25, 0]);
 });
 
+test("a wave in three phases is one movement that travels and comes off cleanly", () => {
+  const root = new Group();
+  const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+  mesh.morphTargetDictionary = { hairRoll1: 0, hairRoll2: 1, hairRoll3: 2, hairLean1: 3 };
+  mesh.morphTargetInfluences = [0, 0, 0, 0];
+  root.add(mesh);
+  const rig = create_inventory_rig(root);
+  assert.deepEqual(rig.info.movements, ["hairLean1", "hairRoll"]);
+  assert.equal(rig.waving({ hairRoll: 0 }), false);
+  assert.equal(rig.waving({ hairRoll: 0.5 }), true);
+  const at = (seconds) => {
+    rig.apply({ hairRoll: 1 }, {}, seconds);
+    const weights = [...mesh.morphTargetInfluences];
+    rig.release();
+    return weights;
+  };
+  near(at(0), [1, 0.25, 0.25, 0]);
+  near(at(0.8 / 3), [0.25, 1, 0.25, 0]);
+  // Together the weights stay level, so the hair moves without swelling.
+  for (const seconds of [0, 0.1, 0.37])
+    near([at(seconds).reduce((sum, weight) => sum + weight, 0)], [1.5]);
+  assert.deepEqual(mesh.morphTargetInfluences, [0, 0, 0, 0]);
+});
+
 test("a model without a rig offers nothing and ignores manual values", () => {
   const rig = create_inventory_rig(new Group());
   assert.deepEqual(rig.info, { face: [], movements: [], joints: [], head: false });
