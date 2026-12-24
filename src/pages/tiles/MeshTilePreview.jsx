@@ -132,6 +132,12 @@ export default class MeshTilePreview extends Component {
   showFrame = () => {
     const { tile, metadata, geometry } = this.props.frame;
     const code = metadata.short_code;
+    // Windowed tiles get their colors from the worker. Keep the last pair
+    // visible until the next geometry and its tones arrive together.
+    if (metadata.window_sha256 && !geometry) {
+      this.setState({ status: "preview_loading" });
+      return;
+    }
     try {
       if (this.lastTile !== tile) {
         this.data = null;
@@ -139,12 +145,13 @@ export default class MeshTilePreview extends Component {
         this.scene?.draw();
         this.texture = document.createElement("canvas");
         this.texture.width = this.texture.height = 256;
-        if (!metadata.window_sha256)
+        if (!metadata.window_sha256) {
           FractoCanvasBuffer.buffer_to_canvas(
             tile,
             this.texture.getContext("2d"),
           );
-        this.drawSource();
+          this.drawSource();
+        }
         this.lastTile = tile;
       }
       if (geometry) {
@@ -162,10 +169,7 @@ export default class MeshTilePreview extends Component {
         this.data = geometry;
         this.install();
       }
-      this.setState({
-        displayed: code,
-        status: metadata.window_sha256 && !geometry ? "preview_loading" : null,
-      });
+      this.setState({ displayed: code, status: null });
     } catch {
       this.setState({ status: "preview_failed" });
     }
