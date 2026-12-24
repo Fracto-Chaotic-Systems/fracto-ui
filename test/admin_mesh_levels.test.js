@@ -107,6 +107,43 @@ test("local editor reads server state and saves only local levels and revisions"
   assert.equal(ui.state.saved, true);
 });
 
+test("operator adds level 8 after all preparation pages and sees the saved assignment", async () => {
+  const initial = view(),
+    calls = [];
+  initial.local.levels = [3, 4, 5, 6, 7];
+  initial.local.operator_v3 = { enabled: true };
+  const ui = harness({
+    mesh_levels: async (action, body) => {
+      if (action === "status") return initial;
+      assert.equal(body.expected_revision, "r1");
+      if (action === "prepare") {
+        calls.push([body.level, body.offset]);
+        return body.level
+          ? { count: 129, scanned: body.offset ? 129 : 128 }
+          : { enabled: true };
+      }
+      assert.equal(action, "save");
+      calls.push(Array.from(body.levels));
+      return {
+        local: { ...initial.local, levels: body.levels },
+        members: [],
+        operation: { phase: "committed" },
+      };
+    },
+  });
+  await ui.request();
+  ui.setState({ value: "3, 4, 5, 6, 7, 8", dirty: true });
+  await ui.save();
+  assert.deepEqual(calls, [
+    [0, 0],
+    [8, 0],
+    [8, 128],
+    [3, 4, 5, 6, 7, 8],
+  ]);
+  assert.equal(ui.state.saved, true);
+  assert.equal(ui.state.value, "3, 4, 5, 6, 7, 8");
+});
+
 test("remote server view has no edit controls and links to that server", async () => {
   const ui = harness(
     { mesh_levels: async () => view() },
