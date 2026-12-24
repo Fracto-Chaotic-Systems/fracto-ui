@@ -3,12 +3,16 @@ import {
   colour_of,
   fill_name,
   full_genome,
+  hsv,
   normals_of,
   paint,
   shape_of,
+  world_base,
 } from "./KitGenes.js";
-import { HAIR_POINTS, Surface, grow_hair, smooth } from "./KitHair.js";
+import { Surface, grow_hair } from "./KitHair.js";
+import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
+import { SWATCH_VALUES, pose_swatch, swatch_moves } from "./KitSwatch.js";
 import { inverse, multiply, pose_at, rotate } from "./KitMovement.js";
 
 const minus = (a, b) => a.map((x, k) => x - b[k]);
@@ -394,7 +398,13 @@ export function create_character(
     },
     id,
   );
+  const bright = kit.hair.swatches?.colour ?? { s: 1, v: 1 };
   const drawn = create_hair_mesh(hair, {
+    swatch_colour: hsv(
+      kit.pattern_hue[world_base(world)] ?? 30,
+      bright.s,
+      bright.v,
+    ),
     hair_colour: colour_of(
       { hsv: ["hair.h", "hair.s", "hair.v"] },
       genome,
@@ -420,10 +430,11 @@ export function create_character(
       ...new Set([
         ...meshes.flatMap((mesh) => mesh.userData.names),
         ...Object.keys(hair.moves),
+        ...(hair.swatch ? SWATCH_VALUES : []),
       ]),
     ],
     /** Shows a pose: joints from a movement, plus values of face and hair. */
-    show(pose, extra = {}) {
+    show(pose, extra = {}, seconds = 0) {
       const values = { ...pose.values };
       for (const [name, value] of Object.entries(extra))
         values[name] = Math.min(1, Math.max(0, (values[name] ?? 0) + value));
@@ -436,6 +447,7 @@ export function create_character(
           mesh.morphTargetInfluences[i] = values[name] ?? 0;
         });
       hair_pose(drawn, place_joints(body, pose), values);
+      drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, seconds);
     },
     play(movement, seconds, extra) {
       this.show(
@@ -443,6 +455,7 @@ export function create_character(
           ? pose_at(body, movement, seconds)
           : { turns: body.rest_turn, places: body.rest_place, values: {} },
         extra,
+        seconds,
       );
     },
     dispose() {
@@ -458,7 +471,7 @@ export function create_character(
 
 /** Long hair is held by the head above the collar and rests on the body below it. */
 function hair_on_body(kit, body, hair, genome) {
-  const { locks, rest, moves } = hair,
+  const { locks, rest, moves, swatch } = hair,
     part = kit.parts.body,
     rows = locks.length;
   const size = genome.stature / 1.3,
@@ -473,39 +486,45 @@ function hair_on_body(kit, body, hair, genome) {
       ])
       .filter(([, w]) => w > 0.01),
   );
-  const m = new Float32Array(9);
+  const m = new Float32Array(9),
+    now = Object.fromEntries(
+      Object.entries(rest).map(([key, list]) => [key, list.slice()]),
+    );
   return (drawn, { p, q }, values) => {
     const active = Object.entries(moves).filter(
       ([name]) => values[name] > 0.0005,
     );
     // how each joint has turned and moved since rest
-    const turn = q.map((now, i) => multiply(now, inverse(body.rest[i])));
+    const turn = q.map((is, i) => multiply(is, inverse(body.rest[i])));
     const moved = (i, v) => {
       const r = rotate(turn[i], minus(v, body.head[i]));
       return r.map((x, k) => x + p[i][k]);
     };
     const { data } = drawn,
       width = HAIR_POINTS * 4;
+    // the hair as it moves by itself, on a head at rest
+    now.points.set(rest.points);
+    now.normals.set(rest.normals);
+    now.clump.set(rest.clump);
+    now.lie.set(rest.lie);
+    for (const [name, state] of active)
+      for (const key of Object.keys(now))
+        for (let i = 0; i < now[key].length; i++)
+          now[key][i] += state[key][i] * values[name];
+    const free = swatch && swatch_moves(values);
+    if (free) pose_swatch(swatch, now.points, now.normals, now.clump, values);
     for (let row = 0; row < rows; row++) {
-      let clump = rest.clump[row],
-        lie = rest.lie[row];
-      for (const [name, state] of active) {
-        clump += state.clump[row] * values[name];
-        lie += state.lie[row] * values[name];
-      }
-      lie = Math.min(1, Math.max(0, lie));
+      const clump = now.clump[row],
+        lie = Math.min(1, Math.max(0, now.lie[row])),
+        loose =
+          free && row >= swatch.first && row < swatch.first + swatch.count;
       const at = row * 3 * width,
         w = hold[row];
       for (let s = 0; s < HAIR_POINTS; s++) {
         const k = (row * HAIR_POINTS + s) * 3,
-          v = [0, 1, 2].map((c) => rest.points[k + c]),
-          n = [0, 1, 2].map((c) => rest.normals[k + c]);
-        const low = 1 - smooth(collar, chin, v[2]);
-        for (const [name, state] of active)
-          for (let c = 0; c < 3; c++) {
-            v[c] += state.points[k + c] * values[name];
-            n[c] += state.normals[k + c] * values[name];
-          }
+          v = [0, 1, 2].map((c) => now.points[k + c]),
+          n = [0, 1, 2].map((c) => now.normals[k + c]);
+        const low = 1 - smooth(collar, chin, loose ? v[2] : rest.points[k + 2]);
         const out = [0, 0, 0],
           nor = [0, 0, 0];
         const add = (j, share) => {

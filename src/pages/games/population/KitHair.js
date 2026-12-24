@@ -5,17 +5,16 @@
  * strands between them are drawn by the graphics card (KitHairMaterial.js).
  *
  * A port of skills/character-archetype/scripts/hairdo.py and the hairstyle part
- * of build_character.py; keep the two in step. Axes as in the kit: x left,
+ * of build_character.py; keep the two in step. The coloured swatch is the game's own
+ * (KitSwatch.js). Axes as in the kit: x left,
  * -y front, z up, metres.
  */
-export const HAIR_POINTS = 10;
+import { HAIR_POINTS, smooth } from "./KitMath.js";
+import { swatch_patch } from "./KitSwatch.js";
+
 const SEGS = HAIR_POINTS - 1;
 const { abs, min, max, hypot, sin, cos, tanh, sign, sqrt, PI, floor } = Math;
 
-export const smooth = (a, b, x) => {
-  const t = min(1, max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 const unit = (v) => {
   const l = hypot(v[0], v[1], v[2]) || 1e-9;
   return [v[0] / l, v[1] / l, v[2] / l];
@@ -226,7 +225,10 @@ function walk(growth, style, body, part) {
       for (let s = 1; s <= segs; s++) {
         const t = s / segs,
           size =
-            (0.011 + 0.125 * length) * (1 - 0.5 * lie) * smooth(0.08, 0.7, t),
+            (growth.vivid ?? 1) *
+            (0.011 + 0.125 * length) *
+            (1 - 0.5 * lie) *
+            smooth(0.08, 0.7, t),
           q = (pts[s][1] - body.centre[1]) / body.radius,
           wave = cos(2 * PI * (0.62 * q + 0.55 * t) - style.roll);
         for (let k = 0; k < 3; k++) pts[s][k] += nors[s][k] * size * wave;
@@ -461,18 +463,14 @@ export function grow_hair(kit, genome, head, seed) {
   const growths = [],
     part = g["hair.part"] * 0.5;
   const rise = flow(own, body, part);
-  const scalp = roots_in(
-    (_, f) => min(...f.map((i) => head.masks.roots[i])),
-    1500 + 700 * old,
-    (p, t) => {
+  const hairline = (t) =>
+    (1 - 0.15 * (1 - smooth(-0.09, -0.02, t[1]))) *
+    (1 -
+      0.7 * (1 - smooth(1.575, 1.6, t[2])) * (1 - smooth(-0.03, -0.005, t[1])));
+  const grows = (_, f) => min(...f.map((i) => head.masks.roots[i])),
+    long = (edge) => (p, t) => {
       const q = p.map((x, k) => (x - centre[k]) / R);
-      let l =
-        L *
-        (1 - 0.15 * (1 - smooth(-0.09, -0.02, t[1]))) *
-        (1 -
-          0.7 *
-            (1 - smooth(1.575, 1.6, t[2])) *
-            (1 - smooth(-0.03, -0.005, t[1])));
+      let l = L * edge(t);
       l *=
         1 +
         own.crest * Math.exp(-((q[0] / 0.28) ** 2)) * smooth(0.1, 0.7, q[2]);
@@ -483,8 +481,29 @@ export function grow_hair(kit, genome, head, seed) {
           smooth(-0.5, 0, q[1]);
       const up = min(1, max(0, rise(p)[2]));
       return l * (1 - 0.42 * up * (1 - 0.5 * min(1, own.curl / 3)));
-    },
-  );
+    };
+  let scalp = roots_in(grows, 1500 + 700 * old, long(hairline));
+  const place = kit.hair.swatches?.placements[g["hair.swatch"]];
+  let swatch = [];
+  if (place) {
+    const inside = swatch_patch(
+      place,
+      { turn: g["hair.swatch_turn"], width: g["hair.swatch_width"] },
+      centre,
+      scalp.map((r) => r.p),
+    );
+    const middle = triangles.map((f) =>
+      [0, 1, 2].map((k) => (V(f[0])[k] + V(f[1])[k] + V(f[2])[k]) / 3),
+    );
+    const here = new Map(triangles.map((f, i) => [f, inside(middle[i])]));
+    // full length up to the hairline: as long as the rest of the hair
+    swatch = roots_in(
+      (t, f) => (here.get(f) ? grows(t, f) : 0),
+      170,
+      long(() => 1),
+    );
+    if (swatch.length > 3) scalp = scalp.filter((r) => !inside(r.p));
+  }
   growths.push([
     make_growth(rng, body, scalp, {
       locks: own.locks * g["hair.locks"],
@@ -588,6 +607,22 @@ export function grow_hair(kit, genome, head, seed) {
         0.5,
       ]);
   }
+  // -- the swatch: the same hair, livelier
+  if (swatch.length > 3)
+    growths.push([
+      make_growth(rng, body, swatch, {
+        locks: 7,
+        layer: volume,
+        segs: 9,
+        lift: 0.5,
+        width: 0.0088 * size,
+        stem: 0.55,
+        swatch: true,
+        vivid: 1.7,
+      }),
+      own,
+      1.25,
+    ]);
   return pack(growths, states, body, part, own, rng, g);
 }
 
@@ -612,7 +647,12 @@ function pack(growths, states, body, part, own, rng, genome) {
     let row = 0;
     for (const [growth, style, answer] of growths) {
       const now = change
-        ? in_state(style, change, answer / 0.7, !!growth.scalp)
+        ? in_state(
+            style,
+            change,
+            answer / 0.7,
+            !!(growth.scalp || growth.swatch),
+          )
         : style;
       for (const { pts, nors } of walk(growth, now, body, part)) {
         points.set(resample(pts, growth.segs).flat(), row * HAIR_POINTS * 3);
@@ -636,9 +676,11 @@ function pack(growths, states, body, part, own, rng, genome) {
   );
   const strands = [],
     pale = floor(rng.next() * 1e6);
-  let first = 0;
+  let first = 0,
+    swatch = null;
   for (const [growth, style] of growths) {
     const n = growth.locks.length;
+    if (growth.swatch) swatch = { first, count: n, body };
     for (const s of growth.strands)
       strands.push({
         ...s,
@@ -650,8 +692,9 @@ function pack(growths, states, body, part, own, rng, genome) {
           (s.lock === pale % n || s.lock === (pale + 1) % n)
             ? 1
             : 0,
+        swatch: growth.swatch ? 1 : 0,
       });
     first += n;
   }
-  return { locks, rest, moves, strands };
+  return { locks, rest, moves, strands, swatch };
 }
