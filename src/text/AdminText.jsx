@@ -678,7 +678,7 @@ export const SERVER_TAB_TEXT = {
 
 export const MESH_LEVEL_TEXT = {
   title: "Mesh levels on this server",
-  operatorHelp: "Choose levels 3 to 34, separated by commas. Saving prepares new levels on both servers. Start clients in Mesh Production under Automation. Clear and save to release levels.",
+  operatorHelp: "Choose levels 3 to 34, separated by commas. New levels require both servers. If a peer goes offline, add one of its previously shared levels here to take over. The peer drops that level when it reconnects. Start clients in Mesh Production under Automation.",
   preparing:"Preparing level",
   help: "Enter exact levels from 2 to 34, separated by commas. Leave blank and save to pause. Changes apply only to this server. A new level must be free on every configured peer.",
   current: "Saved levels", effective: "Active levels", idle: "Paused / no levels",
@@ -707,7 +707,10 @@ export const MESH_LEVEL_TEXT = {
     mesh_policy_starting: "Production is waiting for peer ownership verification.",
     mesh_assignment_changed: "Settings changed in another session. Reload before saving.",
     mesh_jobs_active: "Wait for local production and mesh synchronization to finish.",
-    mesh_peer_unavailable: "A configured mesh server is unreachable. New levels cannot be acquired until all members respond.",
+    mesh_peer_unavailable: "A mesh server is offline. Only previously shared levels with a confirmed peer claim can be taken over.",
+    mesh_takeover_pending: "Wait for the other server to acknowledge the takeover before releasing this level.",
+    mesh_connection_failed: "The other mesh server is unreachable.",
+    mesh_request_timeout: "The other mesh server did not respond in time.",
   },
 };
 
