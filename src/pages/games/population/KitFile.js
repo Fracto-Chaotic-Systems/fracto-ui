@@ -45,6 +45,18 @@ export function add_change(target, { i, d }, weight, size = 3) {
         target[i[n] * size + c] += d[n * size + c] * weight;
 }
 
+const dense_cache = new WeakMap();
+/** A change as one full list, whether the kit holds it sparse or not. */
+export function dense_change(change, count) {
+  if (!change.i) return change.d;
+  if (!dense_cache.has(change)) {
+    const out = new Float32Array(count * 3);
+    add_change(out, change, 1);
+    dense_cache.set(change, out);
+  }
+  return dense_cache.get(change);
+}
+
 const map_values = (object, change) =>
   Object.fromEntries(
     Object.entries(object ?? {}).map(([key, value]) => [key, change(value)]),

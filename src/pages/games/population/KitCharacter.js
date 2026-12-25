@@ -10,7 +10,9 @@ import {
   world_base,
 } from "./KitGenes.js";
 import { brow_shapes } from "./KitBrows.js";
+import { dense_change } from "./KitFile.js";
 import { Surface, grow_hair } from "./KitHair.js";
+import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
 import { SWATCH_VALUES, pose_swatch } from "./KitSwatch.js";
@@ -232,13 +234,13 @@ function geometry_of(kit, surfaces, shape, faces) {
       }
       if (part.morphs[morph])
         add(
-          dense_of(part.morphs[morph], part.count),
+          dense_change(part.morphs[morph], part.count),
           (s) => s,
           name === "body" ? shape.gain : null,
         );
       if (part.root && kit.parts.body.morphs[morph])
         add(
-          dense_of(kit.parts.body.morphs[morph], kit.parts.body.count),
+          dense_change(kit.parts.body.morphs[morph], kit.parts.body.count),
           (s) => part.root[s],
           shape.gain,
         );
@@ -255,17 +257,31 @@ function geometry_of(kit, surfaces, shape, faces) {
   return { geometry, names };
 }
 
-const dense_cache = new WeakMap();
-function dense_of(change, count) {
-  if (!change.i) return change.d;
-  if (!dense_cache.has(change)) {
-    const out = new Float32Array(count * 3);
-    change.i.forEach((v, n) => {
-      for (let c = 0; c < 3; c++) out[v * 3 + c] = change.d[n * 3 + c];
+function lash_geometry({ index, moves, ...lists }) {
+  const geometry = new THREE.BufferGeometry(),
+    names = Object.keys(moves);
+  for (const [name, key, size, normalized = false] of [
+    ["position", "position", 3],
+    ["normal", "normal", 3],
+    ["color", "color", 3],
+    ["uv", "uv", 2],
+    ["skinIndex", "joints", 4],
+    ["skinWeight", "weights", 4, true],
+  ])
+    geometry.setAttribute(
+      name,
+      new THREE.BufferAttribute(lists[key], size, normalized),
+    );
+  geometry.setIndex(index);
+  if (names.length) {
+    geometry.morphAttributes.position = names.map((name) => {
+      const target = new THREE.BufferAttribute(moves[name], 3);
+      target.name = name;
+      return target;
     });
-    dense_cache.set(change, out);
+    geometry.morphTargetsRelative = true;
   }
-  return dense_cache.get(change);
+  return { geometry, names };
 }
 
 /** Textures and materials, shared by every individual made from the kit. */
@@ -396,25 +412,34 @@ export function create_character(
         Math.min(1, genome[count] / all),
     );
   let cloth_normal;
-  for (const { name, parts } of MESHES) {
-    const surfaces = parts
-      .filter((part) => limits[part] !== 0)
-      .map((part) => surface(kit, part, shape, genome, world, limits[part]));
-    if (name === "cloth") cloth_normal = surfaces[0].shared_normal;
-    const { geometry, names } = geometry_of(
-      kit,
-      surfaces,
-      shape,
-      faces && name !== "cloth" && name !== "eyes",
-    );
-    const mesh = new THREE.SkinnedMesh(geometry, materials.get(name, genome));
+  const add_mesh = (name, material, { geometry, names }) => {
+    const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = name;
     mesh.frustumCulled = false;
     mesh.userData.names = names;
     root.add(mesh);
     mesh.bind(skeleton, new THREE.Matrix4());
     meshes.push(mesh);
+  };
+  for (const { name, parts } of MESHES) {
+    const surfaces = parts
+      .filter((part) => kit.parts[part] && limits[part] !== 0)
+      .map((part) => surface(kit, part, shape, genome, world, limits[part]));
+    if (name === "cloth") cloth_normal = surfaces[0].shared_normal;
+    add_mesh(
+      name,
+      materials.get(name, genome),
+      geometry_of(
+        kit,
+        surfaces,
+        shape,
+        faces && name !== "cloth" && name !== "eyes",
+      ),
+    );
   }
+  const lashes = lash_surface(kit, genome, shape, id, faces);
+  if (lashes)
+    add_mesh("lashes", materials.get("strands", genome), lash_geometry(lashes));
   // -- head hair
   const part = kit.parts.body,
     hue = 0;
