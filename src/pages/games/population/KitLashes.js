@@ -8,30 +8,12 @@
 import { dense_change } from "./KitFile.js";
 import { hsv } from "./KitGenes.js";
 import { random_of } from "./KitHair.js";
+import { add, cross, dot, turned, unit } from "./KitMath.js";
 
 const SEGS = 4,
   SIDES = 3, // a lash has body: it is seen from every side
   PER = SEGS * SIDES + 1;
 const { cos, sin, min, max, hypot, acos } = Math;
-
-const add = (a, b, by = 1) => a.map((x, k) => x + b[k] * by);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const unit = (v) => {
-  const l = hypot(...v) || 1e-9;
-  return v.map((x) => x / l);
-};
-const turned = (v, axis, angle) => {
-  const c = cos(angle),
-    s = sin(angle),
-    w = cross(axis, v),
-    d = dot(axis, v) * (1 - c);
-  return v.map((x, k) => x * c + w[k] * s + axis[k] * d);
-};
 
 /** A smooth place on a line of vertices, as four of them with their shares. */
 export function place_on(count, at) {

@@ -139,9 +139,13 @@ export function colour_of(rule, genome, hue) {
   return rule.rgb.map((c) => c * by);
 }
 
-/** Paints a part: its colour layers in order, one linear RGB per vertex. */
-export function paint(kit, name, genome, world) {
-  const { count, colours, masks } = kit.parts[name];
+/**
+ * Paints a part: its colour layers in order, one linear RGB per vertex. `own_masks`: this
+ * individual's, in place of the species'.
+ */
+export function paint(kit, name, genome, world, own_masks = {}) {
+  const { count, colours } = kit.parts[name],
+    masks = { ...kit.parts[name].masks, ...own_masks };
   const out = new Float32Array(count * 3).fill(1);
   if (!colours) return out;
   const hue = kit.pattern_hue[world_base(world)] ?? 30;

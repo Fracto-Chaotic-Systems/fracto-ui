@@ -11,7 +11,8 @@ import {
 } from "./KitGenes.js";
 import { brow_shapes } from "./KitBrows.js";
 import { dense_change } from "./KitFile.js";
-import { Surface, grow_hair } from "./KitHair.js";
+import { eyebrow_surface } from "./KitEyebrows.js";
+import { grow_hair } from "./KitHair.js";
 import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
@@ -83,38 +84,6 @@ export function place_joints(body, { turns, places }) {
   return { p, q };
 }
 
-/** Brow strands lie on the brow, never in it, whatever shape the brow has. */
-function lift_strands(kit, shape, name, gap = 0.0009) {
-  const part = kit.parts[name],
-    list = shape.parts[name],
-    rooted = new Set(part.root),
-    { body } = shape.parts;
-  const low = Math.min(...[...rooted].map((i) => body[i * 3 + 2])) - 0.05;
-  const surface = new Surface(
-    [
-      {
-        position: body,
-        normal: shape.body_normal,
-        pick: (i) => body[i * 3 + 2] > low && body[i * 3 + 1] < 0,
-      },
-    ],
-    0.01,
-  );
-  for (let i = 0; i < part.count; i++) {
-    if (i % part.strand < 2) continue; // the root pair stays planted
-    const at = i * 3,
-      p = [list[at], list[at + 1], list[at + 2]],
-      j = surface.nearest(p);
-    if (j < 0) continue;
-    const q = surface.p[j],
-      n = surface.n[j],
-      height = p.reduce((sum, x, k) => sum + (x - q[k]) * n[k], 0),
-      need = gap + 0.0014 * ((Math.floor(i / part.strand) % 5) / 4);
-    if (height < need)
-      for (let k = 0; k < 3; k++) list[at + k] += n[k] * (need - height);
-  }
-}
-
 /** Render attributes of one part, seams split, ready to be joined with others. */
 function surface(kit, name, shape, genome, world, limit) {
   const part = kit.parts[name],
@@ -131,7 +100,7 @@ function surface(kit, name, shape, genome, world, limit) {
     if (cut >= 0) index = index.subarray(0, cut);
   }
   const normal = part.root ? null : normals_of(position, index, source),
-    colour = paint(kit, name, genome, world),
+    colour = paint(kit, name, genome, world, shape.masks?.[name]),
     n = source.length;
   const out = {
     name,
@@ -257,7 +226,8 @@ function geometry_of(kit, surfaces, shape, faces) {
   return { geometry, names };
 }
 
-function lash_geometry({ index, moves, ...lists }) {
+/** A mesh of short hairs from the lists of KitLashes.js or KitEyebrows.js. */
+function hairs_geometry({ index, moves, ...lists }) {
   const geometry = new THREE.BufferGeometry(),
     names = Object.keys(moves);
   for (const [name, key, size, normalized = false] of [
@@ -349,8 +319,14 @@ const MESHES = [
   { name: "eyes", parts: ["eyes"] },
   { name: "teeth", parts: ["teeth"] },
   { name: "tongue", parts: ["tongue"] },
-  { name: "strands", parts: ["brows", "lashes", "bodyhair"] },
+  { name: "strands", parts: ["bodyhair"] },
 ];
+
+/** Skin vertices on which the species has its brows. */
+const brow_skin = ({ masks }) =>
+  Array.from(masks.brow ?? [], (x, i) => (x > 0.02 ? i : -1)).filter(
+    (i) => i >= 0,
+  );
 
 const RETREAT = 0.0045; // metres, with the eyes shut
 const smoothly = (t) => t * t * (3 - 2 * t);
@@ -374,14 +350,15 @@ export function create_character(
     kit.parts.body.index,
     kit.parts.body.source,
   );
-  if (faces && kit.parts.brows)
+  if (faces)
     shape.brows = brow_shapes(
       shape.parts.body,
       shape.body_normal,
-      new Set(kit.parts.brows.root),
+      brow_skin(kit.parts.body),
       genome[kit.height.gene] / 1.3,
     );
-  lift_strands(kit, shape, "brows");
+  const eyebrows = eyebrow_surface(kit, genome, shape, id, faces);
+  if (eyebrows) shape.masks = { body: { brow: eyebrows.shade } };
   const root = new THREE.Group();
   root.name = id;
   root.rotation.x = -Math.PI / 2; // the kit is in Blender's axes, z up
@@ -439,7 +416,17 @@ export function create_character(
   }
   const lashes = lash_surface(kit, genome, shape, id, faces);
   if (lashes)
-    add_mesh("lashes", materials.get("strands", genome), lash_geometry(lashes));
+    add_mesh(
+      "lashes",
+      materials.get("strands", genome),
+      hairs_geometry(lashes),
+    );
+  if (eyebrows)
+    add_mesh(
+      "eyebrows",
+      materials.get("strands", genome),
+      hairs_geometry(eyebrows),
+    );
   // -- head hair
   const part = kit.parts.body,
     hue = 0;
