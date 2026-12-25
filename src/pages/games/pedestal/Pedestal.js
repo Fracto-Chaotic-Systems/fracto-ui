@@ -2,7 +2,7 @@
  * The torch room pedestal: one model for every torch room and world (material
  * "torch-room-pedestal"; its parts are described in the asset service's
  * scripts/generate_pedestal.py). What differs is added here: the room code etched into
- * the brass band, and the light of the torch while a docent arrives.
+ * the brass nameplate, and the light of the torch while a docent arrives.
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -12,51 +12,114 @@ import { hsv } from "../population/KitGenes.js";
 export const PEDESTAL_ASSET = "torch-room-pedestal";
 export const PEDESTAL_HEIGHT = 0.1; // metres
 /** Height of the etched letters, metres: enough to tell whether they can be read. */
-export const PEDESTAL_LETTERS = 0.034;
+export const PEDESTAL_LETTERS = 0.03;
+const PLATE = { width: 0.2, height: 0.048, margin: 0.013 }; // the blank nameplate, metres
+const PIXELS = 3200; // per metre of plate
+const FONT = '"Trebuchet MS", "Segoe UI", Arial, sans-serif';
 const BEAM = { height: 2.3, radius: 0.19 };
 
 export const pedestal_url = (base = import.meta.env.BASE_URL) =>
   `${base}api/asset/environment-catalog/${PEDESTAL_ASSET}/files/runtime/pedestal.glb`;
 
+/** Letter size and place for a text on a plate, so that its ink sits exactly in the middle. */
+export function lettering(context, width, height, text) {
+  let size = (PEDESTAL_LETTERS / PLATE.height) * height * 1.39; // capitals are 0.72 of the size
+  const measure = () => {
+    context.font = `800 ${size}px ${FONT}`;
+    return context.measureText(text);
+  };
+  const room = width - (2 * PLATE.margin * height) / PLATE.height,
+    wide = measure().width;
+  if (wide > room) size *= room / wide;
+  const ink = measure();
+  return {
+    x: (width - ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft) / 2,
+    y:
+      (height + ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2,
+    width: ink.width,
+  };
+}
+
 /** Etches a text into a copy of the brass: dark in the cut, bright along its lower edge. */
 export function etch(context, width, height, text) {
-  const middle = height * 0.52;
-  let size = height * 0.86;
-  const font = () =>
-    (context.font = `800 ${size}px "Trebuchet MS", "Segoe UI", Arial, sans-serif`);
-  font();
-  const wide = context.measureText(text).width;
-  if (wide > width * 0.8) size *= (width * 0.8) / wide;
-  font();
-  context.textAlign = "center";
-  context.textBaseline = "middle";
+  context.textAlign = "left";
+  context.textBaseline = "alphabetic";
+  const { x, y } = lettering(context, width, height, text);
   for (const [colour, shift] of [
     ["rgba(255, 238, 190, 0.5)", height * 0.018],
     ["rgba(40, 20, 4, 0.55)", -height * 0.018],
     ["#170b04", 0],
   ]) {
     context.fillStyle = colour;
-    context.fillText(text, width / 2 + shift * 0.6, middle + shift);
+    context.fillText(text, x + shift * 0.6, y + shift);
   }
   // a little heavier, so that it still reads from across the room
   context.lineWidth = height * 0.03;
   context.lineJoin = "round";
   context.strokeStyle = context.fillStyle;
-  context.strokeText?.(text, width / 2, middle);
+  context.strokeText(text, x, y);
 }
 
-function etched(brass, text) {
-  const image = brass.image,
-    canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 128;
-  const context = canvas.getContext("2d");
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  etch(context, canvas.width, canvas.height, text);
+/** How wide the plate must be, in metres, to carry a code comfortably. */
+function plate_width(text) {
+  const context = document.createElement("canvas").getContext("2d");
+  context.font = `800 100px ${FONT}`;
+  const wide =
+    (context.measureText(text).width / 100) * PEDESTAL_LETTERS * 1.39;
+  return Math.min(PLATE.width, wide + 2 * PLATE.margin);
+}
+
+/** The model's plate with its ends drawn in; corners and edges keep their shape. */
+function fitted(plate, width) {
+  const geometry = plate.clone(),
+    { position, normal, uv } = geometry.attributes,
+    keep = PLATE.width / 2 - 0.01, // beyond this the plate has its corners
+    half = width / 2;
+  const angle = []; // of every point round the pedestal, as metres along the plate
+  let most = 0;
+  for (let i = 0; i < position.count; i++) {
+    angle[i] = Math.atan2(position.getX(i), position.getZ(i));
+    most = Math.max(most, Math.abs(angle[i]));
+  }
+  const metre = PLATE.width / 2 / most;
+  for (let i = 0; i < position.count; i++) {
+    const x = angle[i] * metre,
+      far = Math.abs(x),
+      to =
+        Math.sign(x) *
+        (far > keep
+          ? far - PLATE.width / 2 + half
+          : (far * (half - 0.01)) / keep),
+      by = (to - x) / metre,
+      [c, s] = [Math.cos(by), Math.sin(by)];
+    for (const list of [position, normal]) {
+      const [px, pz] = [list.getX(i), list.getZ(i)];
+      list.setX(i, px * c + pz * s);
+      list.setZ(i, pz * c - px * s);
+    }
+    uv.setX(i, 0.5 + to / width);
+  }
+  return geometry;
+}
+
+function etched(brass, text, width) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * PIXELS);
+  canvas.height = Math.round(PLATE.height * PIXELS);
+  const context = canvas.getContext("2d"),
+    { width: w, height: h } = canvas;
+  context.drawImage(brass.image, 0, 0, w, h);
+  // a fine line just inside the edge
+  const inset = 0.0035 * PIXELS;
+  context.lineWidth = 0.0007 * PIXELS;
+  context.strokeStyle = "rgba(45, 24, 6, 0.75)";
+  context.beginPath();
+  context.roundRect(inset, inset, w - 2 * inset, h - 2 * inset, 0.004 * PIXELS);
+  context.stroke();
+  etch(context, w, h, text);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = brass.flipY;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = 8;
   return texture;
 }
@@ -98,7 +161,8 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
     if (!part.isMesh) return;
     // metal needs something to reflect; only the pedestal gets it, so nothing else changes
     part.material.envMap = around.texture;
-    part.material.envMapIntensity = part.name === "platform" ? 0.75 : 0.9;
+    part.material.envMapIntensity =
+      part.name === "platform" ? 0.75 : part.name === "metal" ? 1.35 : 0.9;
     for (const item of [
       part.geometry,
       part.material,
@@ -123,8 +187,11 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
         return part.material;
       };
       copy("designation", (brass) => {
-        brass.map = etched(brass.map, code);
-        own.push(brass.map);
+        const width = plate_width(code);
+        brass.map = etched(brass.map, code, width);
+        const plate = root.getObjectByName("designation");
+        plate.geometry = fitted(plate.geometry, width);
+        own.push(brass.map, plate.geometry);
       });
       const ring = copy("light", (glass) => glass.emissive.copy(colour)),
         deck = copy("platform", (metal) => metal.emissive.copy(colour)),

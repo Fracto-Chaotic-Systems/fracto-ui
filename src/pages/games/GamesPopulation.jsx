@@ -12,6 +12,7 @@ import {
 } from "../../text/GamesText.jsx";
 import CoolTree from "../../utils/ui/CoolTree.jsx";
 import { InventoryLayout } from "./InventoryStyles.jsx";
+import { ARRIVAL_MOVEMENT } from "./pedestal/Arrival.js";
 import { load_kit } from "./population/KitFile.js";
 import {
   create_movement_library,
@@ -85,7 +86,7 @@ export default function GamesPopulation() {
       load_kit(kit_url(SPECIES)),
       load_population(SPECIES),
       list_movements(SPECIES),
-      library("hop").catch(() => null), // its end is how a docent lands
+      library(ARRIVAL_MOVEMENT).catch(() => null), // how a docent lands
     ]).then(
       ([kit, population, movements, landing]) => {
         if (!current) return;
@@ -327,15 +328,13 @@ export default function GamesPopulation() {
                   <option value="head">{text("look_head")}</option>
                 </select>
               </label>
-              {family && (
-                <button
-                  type="button"
-                  disabled={status === "assembling"}
-                  onClick={() => scene.current?.arrive()}
-                >
-                  {text("arrive")}
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={status === "assembling"}
+                onClick={() => scene.current?.arrive()}
+              >
+                {text("arrive")}
+              </button>
             </PopulationToolbar>
             <PopulationCanvas ref={host}>
               {status !== "ready" && <p role="status">{text(status)}</p>}

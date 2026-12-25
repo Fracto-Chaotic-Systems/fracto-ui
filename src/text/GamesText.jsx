@@ -1668,7 +1668,7 @@ export const APP_GAMES_TEXT = {
   [POPULATION_TEXT.look_head]: "head",
   [POPULATION_TEXT.team]: "The team of {name}",
   [POPULATION_TEXT.arrive]: "Arrive again",
-  [POPULATION_TEXT.pedestal_failed]: "The pedestals could not be loaded, so the team stands on the floor.",
+  [POPULATION_TEXT.pedestal_failed]: "The pedestals could not be loaded, so the docents stand on the floor.",
   [POPULATION_TEXT.team_help]: "Select a docent to look closer.",
   [POPULATION_TEXT.team_counts]:
     "{count} docents: {approved} approved, {revise} need work, {open} not reviewed.",

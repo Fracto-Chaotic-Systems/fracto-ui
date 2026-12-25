@@ -2,12 +2,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { create_character, create_kit_materials } from "./KitCharacter.js";
 import { pattern_hue } from "./PopulationReview.js";
-import { chain, pose_at } from "./KitMovement.js";
 import {
+  ARRIVAL_MOVEMENT,
   ARRIVAL_SECONDS,
+  REPEAT_SECONDS,
   TOUCH_SECONDS,
   arrival_at,
-  quiet_arrival_at,
+  quiet_light_at,
 } from "../pedestal/Arrival.js";
 import {
   PEDESTAL_HEIGHT,
@@ -19,7 +20,7 @@ const SPACING = 0.85; // metres between neighbours in a family line-up
 const TIER = { rise: 0.45, deep: 0.9 }; // the steps on which the rows stand
 const FEET = 0.09; // metres by which a docent's feet are ahead of its middle
 const STAGGER = 0.13; // seconds between one arrival and the next
-const READABLE = 10; // pixels: smaller letters on the pedestals get a sign
+const READABLE = 8; // pixels: smaller letters on the pedestals get a sign
 
 /** How a team stands: one to four rows, about equally long. */
 export function family_rows(count) {
@@ -45,8 +46,9 @@ export function family_places(count) {
 /**
  * Shows one individual, or a whole team, assembled live from the kit.
  * `show(people, { family })` replaces who is there; `play(movement)` moves them all.
- * A team stands on the pedestals of its torch rooms, onto which it drops row by row
- * (`landing`: the movement "hop", which ends in one; `arrive()` does it again).
+ * Everyone stands on the pedestal of their torch room. A team drops onto its pedestals row
+ * by row (`landing`: the movement "drop"); `arrive()` does it again, for one as well, and
+ * playing "drop" does it over and over.
  */
 export function create_population_scene(
   host,
@@ -83,7 +85,7 @@ export function create_population_scene(
   ground.position.y = -0.002;
   scene.add(ground);
 
-  // -- what a team stands on
+  // -- what they stand on
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
     steps = new THREE.Group(),
     stone = new THREE.MeshStandardMaterial({ color: 0xaeb7b6, roughness: 1 }),
@@ -97,6 +99,8 @@ export function create_population_scene(
       if (disposed) return made.dispose();
       make = made;
       set_stage();
+      for (const { character, place } of present.values())
+        stand(character.root, place);
       wake();
     },
     (error) => {
@@ -116,8 +120,10 @@ export function create_population_scene(
     wanted = [],
     family = false,
     extra = {},
+    rested = 0, // seconds since everyone landed
     failed = false;
   const report = (name) => !disposed && on_status?.(name);
+  const dropping = () => landing && movement?.name === ARRIVAL_MOVEMENT;
   const wake = () => {
     if (!disposed && frame === null) frame = requestAnimationFrame(tick);
   };
@@ -155,7 +161,7 @@ export function create_population_scene(
   };
   /** Pedestals for everyone who is to come, and the steps they stand on. */
   const set_stage = () => {
-    const ids = new Set(family ? wanted.map(({ person }) => person.id) : []);
+    const ids = new Set(wanted.map(({ person }) => person.id));
     for (const [id, pedestal] of pedestals)
       if (!ids.has(id)) {
         pedestal.dispose();
@@ -165,7 +171,6 @@ export function create_population_scene(
       step.geometry.dispose();
       step.removeFromParent();
     }
-    if (!family) return;
     const { rows, per_row } = family_rows(wanted.length);
     for (let row = 1; row < rows; row++) {
       const step = new THREE.Mesh(
@@ -193,11 +198,11 @@ export function create_population_scene(
     }
   };
   /** Where a docent stands: with its feet in the middle of the deck. */
-  const stand = (root, place, above = 0, ahead = 0) =>
+  const stand = (root, place) =>
     root.position.set(
       place.x,
-      place.y + (family ? PEDESTAL_HEIGHT : 0) + above,
-      place.z - (family ? FEET : 0) - ahead,
+      place.y + (make ? PEDESTAL_HEIGHT : 0),
+      place.z - FEET,
     );
 
   const build = ({ person, place, key: version }) => {
@@ -235,32 +240,19 @@ export function create_population_scene(
         Number.isFinite(arriving ?? NaN) && arriving < TOUCH_SECONDS + 0.2,
     );
 
+  /** One moment of an arrival. Whoever chose to play the drop sees it, others may ask for calm. */
+  const quiet = () => calm && !dropping();
   function arrive(item, delta) {
-    const { character, place } = item,
-      pedestal = pedestals.get(character.id);
+    const { character } = item;
     item.arriving += delta;
-    const at = (calm ? quiet_arrival_at : arrival_at)(item.arriving);
-    character.root.visible = at.visible;
-    pedestal?.light(at.light);
-    if (at.hop !== null && landing) {
-      // the hop also goes forward; here it goes straight down
-      const pose = pose_at(character.body, landing, at.hop),
-        foot = chain(
-          character.body,
-          pose.turns,
-          pose.places,
-          character.body.joint.foot_l,
-        ).p;
-      stand(
-        character.root,
-        place,
-        Math.max(0, at.above - Math.max(0, foot[2] - 0.067)),
-        -(foot[1] + 0.014),
-      );
-    } else stand(character.root, place, at.above);
+    const at = quiet()
+      ? { drop: Infinity, light: quiet_light_at(item.arriving) }
+      : arrival_at(item.arriving);
+    character.root.visible = at.drop !== null;
+    pedestals.get(character.id)?.light(at.light);
     if (item.arriving >= ARRIVAL_SECONDS) {
       item.arriving = null;
-      pedestal?.light(0);
+      pedestals.get(character.id)?.light(0);
     }
     return at;
   }
@@ -275,7 +267,12 @@ export function create_population_scene(
     lamps.forEach((lamp, i) => {
       const item = lit[i],
         pedestal = item && pedestals.get(item.character.id);
-      lamp.intensity = pedestal ? 1.1 * arrival_at(item.arriving).light : 0;
+      lamp.intensity = pedestal
+        ? 1.1 *
+          (quiet()
+            ? quiet_light_at(item.arriving)
+            : arrival_at(item.arriving).light)
+        : 0;
       if (!pedestal) return;
       lamp.color.copy(pedestal.colour);
       lamp.position.set(
@@ -284,6 +281,11 @@ export function create_population_scene(
         item.place.z + 0.3,
       );
     });
+  };
+
+  const again = () => {
+    for (const item of present.values()) item.character.root.visible = false;
+    release([...present.values()]);
   };
 
   function tick(now) {
@@ -305,39 +307,42 @@ export function create_population_scene(
     const delta = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     if (playing) clock += delta;
+    // "drop" is played by dropping, again and again, not by running its frames in a circle
+    if (dropping() && playing && !queue.length && present.size) {
+      const landed = [...present.values()].every(
+        (item) => item.arriving === null,
+      );
+      rested = landed ? rested + delta : 0;
+      if (rested >= REPEAT_SECONDS) {
+        rested = 0;
+        again();
+      }
+    }
     let arrivals = false;
     for (const item of present.values()) {
       const { character } = item,
         alive = clock + character.offset;
       if (item.arriving !== null && item.arriving !== -Infinity) {
         arrivals = true;
-        const at = arrive(item, delta);
-        if (!at.visible) continue;
-        const more = {
-          ...extra,
-          hairAlert: (extra.hairAlert ?? 0) + at.hair,
-          swatchGlow: (extra.swatchGlow ?? 0) + at.light,
-        };
-        if (at.hop !== null && landing) {
-          character.play(landing, at.hop, more, alive);
+        const { drop } = arrive(item, dropping() && !playing ? 0 : delta);
+        if (drop === null) continue;
+        if (landing && drop < (landing.frames - 1) / landing.fps) {
+          character.play(landing, drop, extra, alive);
           continue;
         }
+      }
+      if (dropping())
+        character.play(landing, Infinity, extra, alive); // stands as it landed
+      else
         character.play(
           movement,
           movement ? alive % (movement.frames / movement.fps) : 0,
-          more,
+          extra,
           alive,
         );
-        continue;
-      }
-      character.play(
-        movement,
-        movement ? alive % (movement.frames / movement.fps) : 0,
-        extra,
-        alive,
-      );
     }
-    if (arrivals || lamps[0].intensity) shine();
+    if (dropping() && !playing) arrivals = false; // held where it is
+    shine();
     controls.update();
     renderer.render(scene, camera);
     if (family) place_signs();
@@ -359,11 +364,11 @@ export function create_population_scene(
       controls.target.set(0, middle, -(rows - 1) * 0.45);
       camera.position.set(0, middle + 0.45, need * 1.95 + 0.35);
     } else if (view === "head") {
-      controls.target.set(0, tall * 0.86, 0);
-      camera.position.set(0.45, tall * 0.9, 1.35);
+      controls.target.set(0, tall * 0.86 + PEDESTAL_HEIGHT, 0);
+      camera.position.set(0.45, tall * 0.9 + PEDESTAL_HEIGHT, 1.35);
     } else {
-      controls.target.set(0, tall * 0.53, 0);
-      camera.position.set(0.9, tall * 0.7, 3.1);
+      controls.target.set(0, tall * 0.53 + PEDESTAL_HEIGHT / 2, 0);
+      camera.position.set(0.9, tall * 0.7 + PEDESTAL_HEIGHT, 3.3);
     }
     controls.update();
     wake();
@@ -450,17 +455,25 @@ export function create_population_scene(
       report(queue.length ? "assembling" : "ready");
       wake();
     },
-    /** The team drops onto its pedestals once more. */
+    /** Whoever is there drops onto the pedestals once more. */
     arrive() {
-      if (!family || queue.length) return;
-      for (const item of present.values()) item.character.root.visible = false;
-      release([...present.values()]);
+      if (queue.length) return;
+      again();
       last = null;
       wake();
     },
     play(next) {
+      const was = dropping();
       movement = next;
       clock = 0;
+      rested = REPEAT_SECONDS; // a drop that is chosen starts at once
+      if (was && !dropping())
+        for (const item of present.values())
+          if (item.arriving !== null && item.arriving !== -Infinity) {
+            item.arriving = null;
+            item.character.root.visible = true;
+            pedestals.get(item.character.id)?.light(0);
+          }
       wake();
     },
     set_playing(value) {
@@ -502,10 +515,9 @@ export function create_population_scene(
       controls.dispose();
       [...present.keys()].forEach(remove);
       materials.dispose();
-      for (const pedestal of pedestals.values()) pedestal.dispose();
-      make?.dispose();
-      family = false;
+      wanted = [];
       set_stage();
+      make?.dispose();
       stone.dispose();
       signs.remove();
       ground.geometry.dispose();
