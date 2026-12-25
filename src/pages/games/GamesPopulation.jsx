@@ -85,14 +85,15 @@ export default function GamesPopulation() {
       load_kit(kit_url(SPECIES)),
       load_population(SPECIES),
       list_movements(SPECIES),
+      library("hop").catch(() => null), // its end is how a docent lands
     ]).then(
-      ([kit, population, movements]) => {
+      ([kit, population, movements, landing]) => {
         if (!current) return;
         const before = resolve_population_selection(
           population,
           AppSettings.get(KEY_GAMES_POPULATION_SELECTION),
         );
-        set_data({ kit, population, movements });
+        set_data({ kit, population, movements, landing });
         set_selected(before.key);
         set_expanded_keys((open) => [
           ...new Set([...open, ...population_ancestors(before)]),
@@ -103,7 +104,7 @@ export default function GamesPopulation() {
     return () => {
       current = false;
     };
-  }, []);
+  }, [library]);
 
   const select = useCallback((id) => {
     AppSettings.on_settings_changed({ [KEY_GAMES_POPULATION_SELECTION]: id });
@@ -117,7 +118,7 @@ export default function GamesPopulation() {
     });
   };
 
-  const { kit, population } = data ?? {};
+  const { kit, population, landing } = data ?? {};
   useEffect(() => {
     if (!kit || !host.current) return undefined;
     try {
@@ -125,6 +126,7 @@ export default function GamesPopulation() {
         kit,
         file_url: kit_url(SPECIES),
         label: text("view"),
+        landing,
         on_status: set_status,
         on_pick: select,
       });
@@ -136,7 +138,7 @@ export default function GamesPopulation() {
       scene.current.dispose();
       scene.current = null;
     };
-  }, [kit, select]);
+  }, [kit, landing, select]);
 
   const selection = useMemo(
       () =>
@@ -325,6 +327,15 @@ export default function GamesPopulation() {
                   <option value="head">{text("look_head")}</option>
                 </select>
               </label>
+              {family && (
+                <button
+                  type="button"
+                  disabled={status === "assembling"}
+                  onClick={() => scene.current?.arrive()}
+                >
+                  {text("arrive")}
+                </button>
+              )}
             </PopulationToolbar>
             <PopulationCanvas ref={host}>
               {status !== "ready" && <p role="status">{text(status)}</p>}

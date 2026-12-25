@@ -1,8 +1,25 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { create_character, create_kit_materials } from "./KitCharacter.js";
+import { pattern_hue } from "./PopulationReview.js";
+import { chain, pose_at } from "./KitMovement.js";
+import {
+  ARRIVAL_SECONDS,
+  TOUCH_SECONDS,
+  arrival_at,
+  quiet_arrival_at,
+} from "../pedestal/Arrival.js";
+import {
+  PEDESTAL_HEIGHT,
+  PEDESTAL_LETTERS,
+  load_pedestals,
+} from "../pedestal/Pedestal.js";
 
 const SPACING = 0.85; // metres between neighbours in a family line-up
+const TIER = { rise: 0.45, deep: 0.9 }; // the steps on which the rows stand
+const FEET = 0.09; // metres by which a docent's feet are ahead of its middle
+const STAGGER = 0.13; // seconds between one arrival and the next
+const READABLE = 10; // pixels: smaller letters on the pedestals get a sign
 
 /** How a team stands: one to four rows, about equally long. */
 export function family_rows(count) {
@@ -19,19 +36,21 @@ export function family_places(count) {
       shift = row % 2 && wide === per_row ? 0.5 : 0; // to look between the shoulders
     return {
       x: ((i % per_row) - (wide - 1) / 2 + shift) * SPACING,
-      y: row * 0.45,
-      z: -row * 0.9,
+      y: row * TIER.rise,
+      z: -row * TIER.deep,
     };
   });
 }
 
 /**
- * Shows one individual, or a whole family, assembled live from the kit.
+ * Shows one individual, or a whole team, assembled live from the kit.
  * `show(people, { family })` replaces who is there; `play(movement)` moves them all.
+ * A team stands on the pedestals of its torch rooms, onto which it drops row by row
+ * (`landing`: the movement "hop", which ends in one; `arrive()` does it again).
  */
 export function create_population_scene(
   host,
-  { kit, file_url, label, on_status, on_pick },
+  { kit, file_url, label, landing, on_status, on_pick },
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -64,7 +83,29 @@ export function create_population_scene(
   ground.position.y = -0.002;
   scene.add(ground);
 
-  const present = new Map(); // id → { character, key, place }
+  // -- what a team stands on
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+    steps = new THREE.Group(),
+    stone = new THREE.MeshStandardMaterial({ color: 0xaeb7b6, roughness: 1 }),
+    pedestals = new Map(), // id → pedestal
+    // a few lights of the torches' colour, lent to whoever is arriving
+    lamps = Array.from({ length: 3 }, () => new THREE.PointLight(0, 0, 3, 1.6));
+  let make = null; // makes pedestals, once the model is there
+  scene.add(steps, ...lamps);
+  load_pedestals(renderer).then(
+    (made) => {
+      if (disposed) return made.dispose();
+      make = made;
+      set_stage();
+      wake();
+    },
+    (error) => {
+      console.error(error);
+      report("pedestal_failed");
+    },
+  );
+
+  const present = new Map(); // id → { character, key, place, arriving }
   let movement = null,
     playing = true,
     clock = 0,
@@ -93,10 +134,15 @@ export function create_population_scene(
   const spot = new THREE.Vector3();
   const place_signs = () => {
     const { clientWidth: w, clientHeight: h } = host;
-    for (const { character, sign } of present.values()) {
+    // the pedestals name everyone; signs help only where that is too small to read
+    const far = camera.position.distanceTo(controls.target),
+      metre =
+        h / (2 * far * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    signs.hidden = make && PEDESTAL_LETTERS * metre >= READABLE;
+    if (signs.hidden) return;
+    for (const { place, sign } of present.values()) {
       if (!sign) continue;
-      spot.copy(character.root.position);
-      spot.y += character.height * 0.6;
+      spot.set(place.x, place.y - 0.075, place.z + 0.27); // just below the brass
       spot.project(camera);
       sign.style.transform = `translate(-50%, -50%) translate(${((spot.x + 1) / 2) * w}px, ${((1 - spot.y) / 2) * h}px)`;
     }
@@ -107,12 +153,60 @@ export function create_population_scene(
     present.get(id)?.sign?.remove();
     present.delete(id);
   };
+  /** Pedestals for everyone who is to come, and the steps they stand on. */
+  const set_stage = () => {
+    const ids = new Set(family ? wanted.map(({ person }) => person.id) : []);
+    for (const [id, pedestal] of pedestals)
+      if (!ids.has(id)) {
+        pedestal.dispose();
+        pedestals.delete(id);
+      }
+    for (const step of [...steps.children]) {
+      step.geometry.dispose();
+      step.removeFromParent();
+    }
+    if (!family) return;
+    const { rows, per_row } = family_rows(wanted.length);
+    for (let row = 1; row < rows; row++) {
+      const step = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          (per_row + 1.2) * SPACING,
+          row * TIER.rise,
+          TIER.deep,
+        ),
+        stone,
+      );
+      step.position.set(0, (row * TIER.rise) / 2 - 0.002, -row * TIER.deep);
+      steps.add(step);
+    }
+    if (!make) return;
+    for (const { person, place } of wanted) {
+      if (!pedestals.has(person.id)) {
+        const pedestal = make.create({
+          code: person.id,
+          hue: pattern_hue(kit, person.world),
+        });
+        pedestals.set(person.id, pedestal);
+        scene.add(pedestal.root);
+      }
+      pedestals.get(person.id).root.position.set(place.x, place.y, place.z);
+    }
+  };
+  /** Where a docent stands: with its feet in the middle of the deck. */
+  const stand = (root, place, above = 0, ahead = 0) =>
+    root.position.set(
+      place.x,
+      place.y + (family ? PEDESTAL_HEIGHT : 0) + above,
+      place.z - (family ? FEET : 0) - ahead,
+    );
+
   const build = ({ person, place, key: version }) => {
     const character = create_character(kit, materials, person, {
       faces: !family,
     });
+    const known = present.has(person.id); // only changed: already standing there
     remove(person.id);
-    character.root.position.set(place.x, place.y, place.z);
+    stand(character.root, place);
     character.root.userData.id = person.id;
     scene.add(character.root);
     let sign = null;
@@ -121,15 +215,82 @@ export function create_population_scene(
       sign.textContent = person.id;
       signs.append(sign);
     }
-    present.set(person.id, { character, key: version, place, sign });
+    const arriving = family && !known ? -Infinity : null; // waiting for its row
+    character.root.visible = arriving === null;
+    present.set(person.id, { character, key: version, place, sign, arriving });
     // in a family nobody moves in step
     character.offset = family ? ((person.individual ?? 0) * 0.37) % 3 : 0;
+  };
+
+  const waiting = () =>
+    [...present.values()].filter(({ arriving }) => arriving === -Infinity);
+  /** Sends the waiting ones down, one just after the other. */
+  const release = (list = waiting()) =>
+    list.forEach((item, i) => {
+      item.arriving = -i * STAGGER;
+    });
+  const falling = () =>
+    [...present.values()].some(
+      ({ arriving }) =>
+        Number.isFinite(arriving ?? NaN) && arriving < TOUCH_SECONDS + 0.2,
+    );
+
+  function arrive(item, delta) {
+    const { character, place } = item,
+      pedestal = pedestals.get(character.id);
+    item.arriving += delta;
+    const at = (calm ? quiet_arrival_at : arrival_at)(item.arriving);
+    character.root.visible = at.visible;
+    pedestal?.light(at.light);
+    if (at.hop !== null && landing) {
+      // the hop also goes forward; here it goes straight down
+      const pose = pose_at(character.body, landing, at.hop),
+        foot = chain(
+          character.body,
+          pose.turns,
+          pose.places,
+          character.body.joint.foot_l,
+        ).p;
+      stand(
+        character.root,
+        place,
+        Math.max(0, at.above - Math.max(0, foot[2] - 0.067)),
+        -(foot[1] + 0.014),
+      );
+    } else stand(character.root, place, at.above);
+    if (item.arriving >= ARRIVAL_SECONDS) {
+      item.arriving = null;
+      pedestal?.light(0);
+    }
+    return at;
+  }
+  const shine = () => {
+    const lit = [...present.values()]
+      .filter(({ arriving }) => arriving > 0)
+      .sort(
+        (a, b) =>
+          Math.abs(a.arriving - TOUCH_SECONDS) -
+          Math.abs(b.arriving - TOUCH_SECONDS),
+      );
+    lamps.forEach((lamp, i) => {
+      const item = lit[i],
+        pedestal = item && pedestals.get(item.character.id);
+      lamp.intensity = pedestal ? 1.1 * arrival_at(item.arriving).light : 0;
+      if (!pedestal) return;
+      lamp.color.copy(pedestal.colour);
+      lamp.position.set(
+        item.place.x,
+        item.place.y + PEDESTAL_HEIGHT + 0.25,
+        item.place.z + 0.3,
+      );
+    });
   };
 
   function tick(now) {
     frame = null;
     if (disposed) return;
-    if (queue.length) {
+    // building takes a moment, which would show in a fall: one after the other
+    if (queue.length && !falling()) {
       try {
         build(queue.shift());
       } catch (error) {
@@ -138,23 +299,50 @@ export function create_population_scene(
         queue = [];
       }
       report(failed ? "failed" : queue.length ? "assembling" : "ready");
+      const row = family_rows(wanted.length).per_row;
+      if (family && (!queue.length || waiting().length >= row)) release();
     }
     const delta = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     if (playing) clock += delta;
-    for (const { character } of present.values()) {
-      const length = movement ? movement.frames / movement.fps : 1;
+    let arrivals = false;
+    for (const item of present.values()) {
+      const { character } = item,
+        alive = clock + character.offset;
+      if (item.arriving !== null && item.arriving !== -Infinity) {
+        arrivals = true;
+        const at = arrive(item, delta);
+        if (!at.visible) continue;
+        const more = {
+          ...extra,
+          hairAlert: (extra.hairAlert ?? 0) + at.hair,
+          swatchGlow: (extra.swatchGlow ?? 0) + at.light,
+        };
+        if (at.hop !== null && landing) {
+          character.play(landing, at.hop, more, alive);
+          continue;
+        }
+        character.play(
+          movement,
+          movement ? alive % (movement.frames / movement.fps) : 0,
+          more,
+          alive,
+        );
+        continue;
+      }
       character.play(
         movement,
-        movement ? (clock + character.offset) % length : 0,
+        movement ? alive % (movement.frames / movement.fps) : 0,
         extra,
-        clock + character.offset,
+        alive,
       );
     }
+    if (arrivals || lamps[0].intensity) shine();
     controls.update();
     renderer.render(scene, camera);
     if (family) place_signs();
-    if (queue.length || (movement && playing && !document.hidden)) wake();
+    if (queue.length || arrivals || (movement && playing && !document.hidden))
+      wake();
     else last = null;
   }
 
@@ -165,7 +353,7 @@ export function create_population_scene(
       const { rows, per_row } = family_rows(wanted.length),
         wide = (per_row + 0.1) * SPACING;
       const middle = 0.72 + (rows - 1) * 0.24,
-        tall = 1.75 + rows * 0.5,
+        tall = 1.6 + (rows - 1) * 0.6,
         // far enough for the front row, which looks widest, to fit from side to side
         need = Math.max(wide / Math.max(0.6, camera.aspect), tall);
       controls.target.set(0, middle, -(rows - 1) * 0.45);
@@ -258,7 +446,16 @@ export function create_population_scene(
           [stale] = [...present.keys()].filter((id) => id !== next.person.id);
         if (stale) remove(stale);
       }
+      set_stage();
       report(queue.length ? "assembling" : "ready");
+      wake();
+    },
+    /** The team drops onto its pedestals once more. */
+    arrive() {
+      if (!family || queue.length) return;
+      for (const item of present.values()) item.character.root.visible = false;
+      release([...present.values()]);
+      last = null;
       wake();
     },
     play(next) {
@@ -287,6 +484,12 @@ export function create_population_scene(
       playing = false;
       clock = seconds;
       while (queue.length) build(queue.shift());
+      for (const item of present.values()) {
+        item.arriving = null;
+        item.character.root.visible = true;
+        stand(item.character.root, item.place);
+        pedestals.get(item.character.id)?.light(0);
+      }
       tick(performance.now());
     },
     present,
@@ -299,6 +502,11 @@ export function create_population_scene(
       controls.dispose();
       [...present.keys()].forEach(remove);
       materials.dispose();
+      for (const pedestal of pedestals.values()) pedestal.dispose();
+      make?.dispose();
+      family = false;
+      set_stage();
+      stone.dispose();
       signs.remove();
       ground.geometry.dispose();
       ground.material.dispose();

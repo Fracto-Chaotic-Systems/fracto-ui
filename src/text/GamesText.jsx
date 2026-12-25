@@ -384,6 +384,8 @@ export const POPULATION_TEXT = Object.fromEntries(
     "look_whole",
     "look_head",
     "team",
+    "arrive",
+    "pedestal_failed",
     "team_help",
     "team_counts",
     "review",
@@ -1665,6 +1667,8 @@ export const APP_GAMES_TEXT = {
   [POPULATION_TEXT.look_whole]: "whole figure",
   [POPULATION_TEXT.look_head]: "head",
   [POPULATION_TEXT.team]: "The team of {name}",
+  [POPULATION_TEXT.arrive]: "Arrive again",
+  [POPULATION_TEXT.pedestal_failed]: "The pedestals could not be loaded, so the team stands on the floor.",
   [POPULATION_TEXT.team_help]: "Select a docent to look closer.",
   [POPULATION_TEXT.team_counts]:
     "{count} docents: {approved} approved, {revise} need work, {open} not reviewed.",

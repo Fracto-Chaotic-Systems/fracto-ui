@@ -313,7 +313,13 @@ test("inline emblems close the order at the west: one on the axis, two as a clos
           Math.abs(places[1].y - places[0].y - layout.plan.inline_gap) < 0.1,
           "the pair straddles the axis, with the aisle between",
         );
-        assert.ok(layout.plan.inline_gap <= 2 * PERSONAL + 0.1);
+        const metres = (units) => plan_metres(layout, units);
+        assert.ok(
+          Math.abs(
+            metres(layout.plan.inline_gap - layout.plan.west_aisle_width) - 0.5,
+          ) < 0.01,
+          "the aisle passes between two pedestals of half a metre",
+        );
       }
       const last = Math.max(...ring.emblems.map((emblem) => emblem.order));
       assert.equal(inline.at(-1).order, last);

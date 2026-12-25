@@ -19,6 +19,9 @@ model. The browser assembles each one from a shared kit and its own list of gene
 
 A docent is called by the code of its torch room, `W5-N2b` (`@fracto/sdk/game/RoomCodes.js`, ADR-0030).
 
+A team stands on the torch rooms' pedestals (`../pedestal/`) and drops onto them row by row: light of the torch's colour, the fall, the landing half of the movement
+"hop", hair settling last. With "reduced motion" set in the system there is only the light.
+
 Data comes from the asset service, `environment-catalog/populations/docent`. The generated
 population is never changed here: a review is saved beside it, per docent.
 
