@@ -198,7 +198,7 @@ function geometry_of(kit, surfaces, shape, faces) {
         ...(kit.parts[name].root ? Object.keys(kit.parts.body.morphs) : []),
       ]),
     ),
-  ];
+  ].filter((name) => faces === true || faces.includes(name));
   const targets = [];
   for (const morph of names) {
     const list = new Float32Array(base * 3);
@@ -322,7 +322,8 @@ const MESHES = [
 
 /**
  * One individual, assembled from the kit and a genome.
- * `faces: false` leaves out face shapes (cheaper, for a character in a crowd).
+ * `faces`: which face shapes it carries; all, none (false), or a list of names. Each takes
+ * memory, so a character in a crowd gets only those it needs.
  */
 export function create_character(
   kit,

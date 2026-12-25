@@ -17,10 +17,6 @@ import {
   rotate,
 } from "../src/pages/games/population/KitMovement.js";
 import { body_of } from "../src/pages/games/population/KitCharacter.js";
-import {
-  family_places,
-  family_rows,
-} from "../src/pages/games/population/PopulationScene.js";
 
 const TYPES = {
   f32: Float32Array,
@@ -232,13 +228,4 @@ test("turning by a quaternion follows the right-hand rule", () => {
   rotate([0, 0, h, h], [1, 0, 0]).forEach((x, i) =>
     assert.ok(Math.abs(x - [0, 1, 0][i]) < 1e-9),
   );
-});
-
-test("a family of any size stands without sharing places", () => {
-  for (const count of [1, 2, 11, 16, 23, 33]) {
-    const places = family_places(count);
-    assert.equal(places.length, count);
-    assert.equal(new Set(places.map((p) => `${p.x}|${p.z}`)).size, count);
-    assert.ok(family_rows(count).per_row <= 10);
-  }
 });

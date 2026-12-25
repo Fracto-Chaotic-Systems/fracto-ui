@@ -14,13 +14,16 @@ model. The browser assembles each one from a shared kit and its own list of gene
 | `KitMovement.js`                                                                            | Plays the species' shared movements; rules fit them to the individual (straight wrists, fingertips that meet).                                                                                                                                                                                                                              |
 | `KitCharacter.js`                                                                           | Puts one individual together as three.js objects.                                                                                                                                                                                                                                                                                           |
 | `PopulationScene.js`                                                                        | The 3D view: one docent, or all of a world.                                                                                                                                                                                                                                                                                                 |
+| `TeamStage.js`, `StageFloor.js`                                                             | Where a team stands, from the plans in `@fracto/sdk/game/WorldLayouts.js`; the tiers and carpets under it.                                                                                                                                                                                                                                  |
 | `PopulationTree.js`                                                                         | The tree Torch / World / docent and its selection keys. A folder stands for a team, shown together.                                                                                                                                                                                                                                         |
 | `PopulationReview.js`, `PopulationControls.jsx`, `PopulationApi.js`, `PopulationStyles.jsx` | Changes and verdicts, the characteristics panel, the service, the looks.                                                                                                                                                                                                                                                                    |
 
 A docent is called by the code of its torch room, `W5-N2b` (`@fracto/sdk/game/RoomCodes.js`, ADR-0030).
 
-Everyone stands on the pedestal of their torch room (`../pedestal/`). A team drops onto its pedestals row by row, in the light of the torch's colour, with the species'
-movement "drop"; "Arrive again" repeats it, and choosing "drop" as the movement plays it over and over. With "reduced motion" set in the system, arrivals are only the light.
+Everyone stands on the pedestal of their torch room (`../pedestal/`), with a strip of carpet in front. A team stands in straight lines whose heights and distances from
+front to back are those of the torch room's plan (`TeamStage.js`); the worlds of one torch have a line each, as their rings. A team arrives line by line, in the
+light of the torch's colour, with the species' movement "drop"; "Arrive again" repeats it, and choosing "drop" plays it over and over. "hop" ends in the middle of
+the carpet and rests there before it begins again. With "reduced motion" set in the system, arrivals are only the light.
 
 Data comes from the asset service, `environment-catalog/populations/docent`. The generated
 population is never changed here: a review is saved beside it, per docent.
@@ -30,6 +33,6 @@ movement in the kit appears by itself, with its slider. Only a new kind of hair 
 colour operation or movement rule needs code.
 
 Coordinates in the kit are Blender's: x left, -y front, z up. `KitCharacter` turns the finished figure.
-A face carries 52 face shapes; in a family view they are left out, which saves most of its memory.
+A face carries 52 face shapes; in a team only those that "drop" uses are kept, which saves most of its memory.
 
-Tests: `node --test test/population_kit.test.js test/population_review.test.js test/population_swatch.test.js`.
+Tests: `node --test test/population_kit.test.js test/population_review.test.js test/population_swatch.test.js test/population_stage.test.js`.

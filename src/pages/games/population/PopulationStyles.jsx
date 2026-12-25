@@ -63,22 +63,6 @@ export const PopulationCanvas = styled.div`
     height: 100%;
     touch-action: none;
   }
-  .signs {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
-  .signs span {
-    position: absolute;
-    left: 0;
-    top: 0;
-    padding: 0 0.35rem;
-    border-radius: 3px;
-    background: rgb(255 255 255 / 78%);
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
   > p {
     position: absolute;
     left: 0.75rem;

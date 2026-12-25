@@ -4,6 +4,7 @@
  * One file serves every docent; what depends on the individual is worked out here.
  */
 export const MOVEMENT_SCHEMA = "fracto-movement/1";
+const ROOT = "Root"; // moves through the room, in metres, the same for everyone
 const { min, max, hypot, sqrt } = Math;
 
 const decode = (text, scale) => {
@@ -16,10 +17,18 @@ export function open_movement(doc) {
   if (doc?.schema !== MOVEMENT_SCHEMA) throw new Error("movement_schema");
   const each = (object, change) =>
     Object.entries(object ?? {}).map(([name, value]) => [name, change(value)]);
+  const places = each(doc.places, ({ data, scale }) => decode(data, scale)),
+    root = places.find(([name]) => name === ROOT)?.[1];
   return {
     ...doc,
     turns: each(doc.turns, (text) => decode(text, 1 / 32767)),
-    places: each(doc.places, ({ data, scale }) => decode(data, scale)),
+    places,
+    // such as the hop: it does not end where it began
+    travels:
+      !!root &&
+      root.length > 3 &&
+      hypot(...root.slice(-3)) > 0.05 &&
+      hypot(...root.slice(0, 3)) < 0.05,
     values: each(doc.values, (text) => decode(text, 1 / 10000)),
   };
 }
@@ -107,7 +116,9 @@ export function pose_at(body, movement, seconds) {
     const j = body.joint[name];
     if (j === undefined) continue;
     const move = rotate(body.rest_turn[j], read(list, 3, f));
-    places[j] = places[j].map((x, k) => x + move[k] * body.reach[j]);
+    places[j] = places[j].map(
+      (x, k) => x + move[k] * (name === ROOT ? 1 : body.reach[j]),
+    );
   }
   for (const [name, list] of movement.values)
     values[name] = read(list, 1, f)[0];

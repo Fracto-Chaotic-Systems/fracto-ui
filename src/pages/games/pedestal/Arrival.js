@@ -1,11 +1,11 @@
 /**
- * How a docent drops onto its pedestal: the torch's light comes on, the docent falls and
- * lands (the species' movement "drop"), and the light fades. Pure: seconds in, what to show out.
+ * How a docent drops onto its pedestal: the torch's light comes on, the docent comes
+ * down and lands (the species' movement "drop"), and the light fades. Pure: seconds in, what to show out.
  */
 const { min, max } = Math;
 export const ARRIVAL_MOVEMENT = "drop";
 const WAIT = 0.3; // seconds of light before anyone is seen
-const FALL = 19 / 30; // seconds in "drop" until the feet are down (controls.py, DROP_TOUCH)
+const FALL = 2; // seconds in "drop" until the feet are down (controls.py, DROP_TOUCH)
 const FADE = 1.2;
 
 export const TOUCH_SECONDS = WAIT + FALL;

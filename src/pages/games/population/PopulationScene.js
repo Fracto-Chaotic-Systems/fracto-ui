@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { create_character, create_kit_materials } from "./KitCharacter.js";
 import { pattern_hue } from "./PopulationReview.js";
+import { create_stage_floor } from "./StageFloor.js";
+import { SPACING, team_lines, team_places, team_width } from "./TeamStage.js";
 import {
   ARRIVAL_MOVEMENT,
   ARRIVAL_SECONDS,
@@ -10,37 +12,18 @@ import {
   arrival_at,
   quiet_light_at,
 } from "../pedestal/Arrival.js";
-import {
-  PEDESTAL_HEIGHT,
-  PEDESTAL_LETTERS,
-  load_pedestals,
-} from "../pedestal/Pedestal.js";
+import { PEDESTAL_HEIGHT, load_pedestals } from "../pedestal/Pedestal.js";
 
-const SPACING = 0.85; // metres between neighbours in a family line-up
-const TIER = { rise: 0.45, deep: 0.9 }; // the steps on which the rows stand
 const FEET = 0.09; // metres by which a docent's feet are ahead of its middle
 const STAGGER = 0.13; // seconds between one arrival and the next
-const READABLE = 8; // pixels: smaller letters on the pedestals get a sign
+const REST_SECONDS = 1.2; // on the carpet, before a hop begins again from the pedestal
 
-/** How a team stands: one to four rows, about equally long. */
-export function family_rows(count) {
-  const rows = count > 24 ? 4 : count > 14 ? 3 : count > 6 ? 2 : 1;
-  return { rows, per_row: Math.ceil(count / rows) };
-}
-
-/** Where its members stand; each row is higher than the one before it. */
-export function family_places(count) {
-  const { rows, per_row } = family_rows(count);
-  return Array.from({ length: count }, (_, i) => {
-    const row = Math.floor(i / per_row),
-      wide = row === rows - 1 ? count - row * per_row : per_row,
-      shift = row % 2 && wide === per_row ? 0.5 : 0; // to look between the shoulders
-    return {
-      x: ((i % per_row) - (wide - 1) / 2 + shift) * SPACING,
-      y: row * TIER.rise,
-      z: -row * TIER.deep,
-    };
-  });
+/** Seconds into a movement that is played over and over; one that ends elsewhere rests there. */
+export function moment_of(movement, alive) {
+  const long = movement.frames / movement.fps;
+  if (!movement.travels) return alive % long;
+  const t = alive % (long + 1.5 * REST_SECONDS);
+  return Math.max(0, t - REST_SECONDS / 2); // held at its first and last frames
 }
 
 /**
@@ -87,13 +70,12 @@ export function create_population_scene(
 
   // -- what they stand on
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-    steps = new THREE.Group(),
-    stone = new THREE.MeshStandardMaterial({ color: 0xaeb7b6, roughness: 1 }),
+    floor = create_stage_floor(),
     pedestals = new Map(), // id → pedestal
     // a few lights of the torches' colour, lent to whoever is arriving
     lamps = Array.from({ length: 3 }, () => new THREE.PointLight(0, 0, 3, 1.6));
   let make = null; // makes pedestals, once the model is there
-  scene.add(steps, ...lamps);
+  scene.add(floor.root, ...lamps);
   load_pedestals(renderer).then(
     (made) => {
       if (disposed) return made.dispose();
@@ -109,6 +91,8 @@ export function create_population_scene(
     },
   );
 
+  // what a team can show on its faces: the delight of coming home, and a blink
+  const team_faces = (landing?.values ?? []).map(([name]) => name);
   const present = new Map(); // id → { character, key, place, arriving }
   let movement = null,
     playing = true,
@@ -118,6 +102,7 @@ export function create_population_scene(
     disposed = false,
     queue = [],
     wanted = [],
+    lines = [], // of the team, front to back
     family = false,
     extra = {},
     rested = 0, // seconds since everyone landed
@@ -132,31 +117,8 @@ export function create_population_scene(
     wake();
   });
 
-  // -- who is who in a group: a small sign on each one's tunic
-  const signs = document.createElement("div");
-  signs.setAttribute("aria-hidden", "true"); // the tree names them already
-  signs.className = "signs";
-  host.append(signs);
-  const spot = new THREE.Vector3();
-  const place_signs = () => {
-    const { clientWidth: w, clientHeight: h } = host;
-    // the pedestals name everyone; signs help only where that is too small to read
-    const far = camera.position.distanceTo(controls.target),
-      metre =
-        h / (2 * far * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-    signs.hidden = make && PEDESTAL_LETTERS * metre >= READABLE;
-    if (signs.hidden) return;
-    for (const { place, sign } of present.values()) {
-      if (!sign) continue;
-      spot.set(place.x, place.y - 0.075, place.z + 0.27); // just below the brass
-      spot.project(camera);
-      sign.style.transform = `translate(-50%, -50%) translate(${((spot.x + 1) / 2) * w}px, ${((1 - spot.y) / 2) * h}px)`;
-    }
-  };
-
   const remove = (id) => {
     present.get(id)?.character.dispose();
-    present.get(id)?.sign?.remove();
     present.delete(id);
   };
   /** Pedestals for everyone who is to come, and the steps they stand on. */
@@ -167,23 +129,11 @@ export function create_population_scene(
         pedestal.dispose();
         pedestals.delete(id);
       }
-    for (const step of [...steps.children]) {
-      step.geometry.dispose();
-      step.removeFromParent();
-    }
-    const { rows, per_row } = family_rows(wanted.length);
-    for (let row = 1; row < rows; row++) {
-      const step = new THREE.Mesh(
-        new THREE.BoxGeometry(
-          (per_row + 1.2) * SPACING,
-          row * TIER.rise,
-          TIER.deep,
-        ),
-        stone,
-      );
-      step.position.set(0, (row * TIER.rise) / 2 - 0.002, -row * TIER.deep);
-      steps.add(step);
-    }
+    floor.lay(
+      lines,
+      family ? team_width(lines) : 1.3,
+      wanted.length ? pattern_hue(kit, wanted[0].person.world) : 0,
+    );
     if (!make) return;
     for (const { person, place } of wanted) {
       if (!pedestals.has(person.id)) {
@@ -207,22 +157,16 @@ export function create_population_scene(
 
   const build = ({ person, place, key: version }) => {
     const character = create_character(kit, materials, person, {
-      faces: !family,
+      faces: family ? team_faces : true,
     });
     const known = present.has(person.id); // only changed: already standing there
     remove(person.id);
     stand(character.root, place);
     character.root.userData.id = person.id;
     scene.add(character.root);
-    let sign = null;
-    if (family) {
-      sign = document.createElement("span");
-      sign.textContent = person.id;
-      signs.append(sign);
-    }
     const arriving = family && !known ? -Infinity : null; // waiting for its row
     character.root.visible = arriving === null;
-    present.set(person.id, { character, key: version, place, sign, arriving });
+    present.set(person.id, { character, key: version, place, arriving });
     // in a family nobody moves in step
     character.offset = family ? ((person.individual ?? 0) * 0.37) % 3 : 0;
   };
@@ -301,8 +245,12 @@ export function create_population_scene(
         queue = [];
       }
       report(failed ? "failed" : queue.length ? "assembling" : "ready");
-      const row = family_rows(wanted.length).per_row;
-      if (family && (!queue.length || waiting().length >= row)) release();
+      if (family) {
+        // a line comes down together, once all of it is there
+        const next = queue[0]?.place.row;
+        const ready = waiting().filter(({ place }) => place.row !== next);
+        if (ready.length) release(ready);
+      }
     }
     const delta = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -336,7 +284,7 @@ export function create_population_scene(
       else
         character.play(
           movement,
-          movement ? alive % (movement.frames / movement.fps) : 0,
+          movement ? moment_of(movement, alive) : 0,
           extra,
           alive,
         );
@@ -345,7 +293,6 @@ export function create_population_scene(
     shine();
     controls.update();
     renderer.render(scene, camera);
-    if (family) place_signs();
     if (queue.length || arrivals || (movement && playing && !document.hidden))
       wake();
     else last = null;
@@ -355,14 +302,19 @@ export function create_population_scene(
     const one = wanted[0]?.person,
       tall = one?.genes[kit.height.gene] ?? 1.3;
     if (family) {
-      const { rows, per_row } = family_rows(wanted.length),
-        wide = (per_row + 0.1) * SPACING;
-      const middle = 0.72 + (rows - 1) * 0.24,
-        tall = 1.6 + (rows - 1) * 0.6,
-        // far enough for the front row, which looks widest, to fit from side to side
-        need = Math.max(wide / Math.max(0.6, camera.aspect), tall);
-      controls.target.set(0, middle, -(rows - 1) * 0.45);
-      camera.position.set(0, middle + 0.45, need * 1.95 + 0.35);
+      const { y, z } = lines.at(-1),
+        wide = team_width(lines),
+        tall = 1.75 + y,
+        slope = 0.24 + 0.05 * Math.min(3, lines.length - 1); // to see over the front line
+      const flat = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)),
+        far = Math.max(
+          // the first line and its carpet, and the last, from side to side
+          (wide * 0.5) / (flat * camera.aspect) + 0.6,
+          (tall * 0.5 + slope * (1.2 - z) * 0.6) / flat,
+        );
+      const middle = tall * 0.45 - 0.05;
+      controls.target.set(0, middle, z * 0.35);
+      camera.position.set(0, middle + far * slope, z * 0.1 + far);
     } else if (view === "head") {
       controls.target.set(0, tall * 0.86 + PEDESTAL_HEIGHT, 0);
       camera.position.set(0.45, tall * 0.9 + PEDESTAL_HEIGHT, 1.35);
@@ -428,14 +380,15 @@ export function create_population_scene(
       family = many;
       failed = false;
       if (other) [...present.keys()].forEach(remove);
-      const places = many
-        ? family_places(people.length)
-        : [{ x: 0, y: 0, z: 0 }];
-      wanted = people.map((person, i) => ({
-        person,
-        place: places[i],
-        key: JSON.stringify(person.genes),
-      }));
+      lines = team_lines(people);
+      const places = many ? team_places(lines) : [{ x: 0, y: 0, z: 0, row: 0 }];
+      wanted = (many ? places.map(({ person }) => person) : people).map(
+        (person, i) => ({
+          person,
+          place: places[i],
+          key: JSON.stringify(person.genes),
+        }),
+      );
       const ids = new Set(people.map((person) => person.id));
       for (const id of [...present.keys()])
         if (!ids.has(id) && (many || !people.length)) remove(id);
@@ -515,11 +468,10 @@ export function create_population_scene(
       controls.dispose();
       [...present.keys()].forEach(remove);
       materials.dispose();
-      wanted = [];
+      wanted = lines = [];
       set_stage();
       make?.dispose();
-      stone.dispose();
-      signs.remove();
+      floor.dispose();
       ground.geometry.dispose();
       ground.material.dispose();
       renderer.dispose();
