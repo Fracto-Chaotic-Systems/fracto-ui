@@ -35,7 +35,7 @@ export function moment_of(movement, alive) {
  */
 export function create_population_scene(
   host,
-  { kit, file_url, label, landing, on_status, on_pick },
+  { kit, file_url, label, landing, resting = null, on_status, on_pick },
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -283,7 +283,7 @@ export function create_population_scene(
         character.play(landing, Infinity, extra, alive); // stands as it landed
       else
         character.play(
-          movement,
+          movement ?? resting, // without a movement: standing still, as idle begins
           movement ? moment_of(movement, alive) : 0,
           extra,
           alive,

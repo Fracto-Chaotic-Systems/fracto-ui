@@ -87,14 +87,15 @@ export default function GamesPopulation() {
       load_population(SPECIES),
       list_movements(SPECIES),
       library(ARRIVAL_MOVEMENT).catch(() => null), // how a docent lands
+      library("idle").catch(() => null), // and stands
     ]).then(
-      ([kit, population, movements, landing]) => {
+      ([kit, population, movements, landing, resting]) => {
         if (!current) return;
         const before = resolve_population_selection(
           population,
           AppSettings.get(KEY_GAMES_POPULATION_SELECTION),
         );
-        set_data({ kit, population, movements, landing });
+        set_data({ kit, population, movements, landing, resting });
         set_selected(before.key);
         set_expanded_keys((open) => [
           ...new Set([...open, ...population_ancestors(before)]),
@@ -119,7 +120,7 @@ export default function GamesPopulation() {
     });
   };
 
-  const { kit, population, landing } = data ?? {};
+  const { kit, population, landing, resting } = data ?? {};
   useEffect(() => {
     if (!kit || !host.current) return undefined;
     try {
@@ -128,6 +129,7 @@ export default function GamesPopulation() {
         file_url: kit_url(SPECIES),
         label: text("view"),
         landing,
+        resting,
         on_status: set_status,
         on_pick: select,
       });
@@ -139,7 +141,7 @@ export default function GamesPopulation() {
       scene.current.dispose();
       scene.current = null;
     };
-  }, [kit, landing, select]);
+  }, [kit, landing, resting, select]);
 
   const selection = useMemo(
       () =>
