@@ -408,19 +408,17 @@ export function grow_hair(kit, genome, head, seed) {
   const crown = mark(0, -0.02, 1.667),
     centre = mark(0, 0.02, 1.5).map((x, k) => (x + crown[k]) / 2),
     R = hypot(...crown.map((x, k) => x - centre[k]));
-  const skin = { ...head, pick: (i) => T(i)[2] > 1.05 && abs(T(i)[0]) < 0.3 },
-    rest_of = [
-      ears,
-      mark(0.07, -0.055, 1.56)[1],
-      mark(0.03, -0.13, 1.6)[2],
-      centre,
-      R,
-    ];
   const body = new Body(
-      new Surface([skin, ...(head.cloth ? [head.cloth] : [])]),
-      ...rest_of,
-    ),
-    bare = new Body(new Surface([skin]), ...rest_of); // what lies inside the clothes
+    new Surface([
+      { ...head, pick: (i) => T(i)[2] > 1.05 && abs(T(i)[0]) < 0.3 },
+      ...(head.cloth ? [head.cloth] : []),
+    ]),
+    ears,
+    mark(0.07, -0.055, 1.56)[1],
+    mark(0.03, -0.13, 1.6)[2],
+    centre,
+    R,
+  );
   // -- where hair grows, chosen on the template so it never moves with a gene
   const triangles = [];
   for (let t = 0; t < head.index.length; t += 3)
@@ -500,132 +498,8 @@ export function grow_hair(kit, genome, head, seed) {
     own,
     0.7,
   ]);
-  const quiet = {
-    out: 0,
-    lean: 0,
-    swirl: 0,
-    curl: 0,
-    flick: 0,
-    wave: own.wave * 0.3,
-    sleek: 1,
-  };
-  // -- the nape: short, close to the skin, and so down inside the collar (user, 2026-12-24)
-  const nape = roots_in(
-    (t) =>
-      abs(t[0]) < 0.1 && t[2] > 1.447
-        ? smooth(-0.012, 0.012, t[1]) * (1 - smooth(1.48, 1.51, t[2]))
-        : 0,
-    420 + 160 * min(1.3, old * g["hair.neck"]),
-    () => 0.026 * size,
-  );
-  if (nape.length > 3)
-    growths.push([
-      {
-        ...make_growth(rng, bare, nape, {
-          locks: 30,
-          layer: 0.003 * size,
-          segs: 6,
-          lift: 0.05,
-          width: 0.0045 * size,
-          stem: 0.12,
-        }),
-        body: bare,
-        tucked: true,
-        fur: true,
-      },
-      {
-        ...own,
-        ...quiet,
-        back: 0,
-        up: -1,
-        side: 0,
-        gravity: 1,
-        clump: 0.6,
-      },
-      0.2,
-    ]);
-  // -- the ruff: under the jaw and round the neck, front and sides; never on the face
-  const full =
-    0.6 +
-    0.4 * min(1.3, 0.35 + old * 1.1) * min(1.5, 0.4 + 0.6 * g["hair.chin"]);
-  const cloth = head.cloth && new Surface([head.cloth]);
-  /** Whether the garment lies over a piece of skin: no fur grows through it. */
-  const covered = (f) => {
-    if (!cloth) return false;
-    const [p, n] = [V, (i) => [0, 1, 2].map((c) => head.normal[i * 3 + c])].map(
-        (get) =>
-          f
-            .map(get)
-            .reduce((sum, v) => sum.map((x, k) => x + v[k] / 3), [0, 0, 0]),
-      ),
-      i = cloth.nearest(p);
-    if (i < 0) return false;
-    const to = cloth.p[i].map((x, k) => x - p[k]),
-      out = dot(to, n),
-      beside = Math.sqrt(max(0, dot(to, to) - out * out));
-    return out > -0.004 && beside < 0.007 * size && out < 0.05;
-  };
-  const ruff = roots_in(
-    (t, f) => {
-      if (abs(t[0]) >= 0.125 || t[2] <= 1.335 || t[2] > 1.465) return 0;
-      const down =
-          (head.normal[f[0] * 3 + 2] +
-            head.normal[f[1] * 3 + 2] +
-            head.normal[f[2] * 3 + 2]) /
-          3,
-        // from behind the chin back, so that it never becomes a beard
-        jaw =
-          (1 - smooth(1.448, 1.462, t[2])) *
-          (1 - smooth(-0.4, -0.1, down)) *
-          smooth(-0.098, -0.07, t[1]),
-        neck =
-          smooth(1.335, 1.385, t[2]) *
-          (1 - smooth(1.438, 1.448, t[2])) *
-          smooth(-0.1, -0.085, t[1]);
-      const amount =
-        max(0.8 * jaw, neck) *
-        (1 - smooth(-0.02, 0.002, t[1])) *
-        (1 - smooth(0.085, 0.11, abs(t[0])));
-      return amount > 0 && covered(f) ? 0 : amount;
-    },
-    3000 * full,
-    // longer toward the sides, where it runs back to the shoulders
-    (_, t) =>
-      (0.034 + 0.034 * full) *
-      size *
-      (0.8 + 0.4 * smooth(0.02, 0.07, abs(t[0]))) *
-      // short by the garment, so that no tip comes through moving shoulders
-      (1 -
-        (0.12 + 0.6 * smooth(0.055, 0.09, abs(t[0]))) *
-          (1 - smooth(1.39, 1.435, t[2]))),
-  );
-  if (ruff.length > 3)
-    growths.push([
-      make_growth(rng, body, ruff, {
-        locks: 150,
-        layer: 0.017 * size,
-        segs: 6,
-        lift: 0.4,
-        width: 0.0044 * size,
-        stem: 0.12,
-        under: true,
-        fur: true,
-      }),
-      {
-        ...own,
-        ...quiet,
-        back: 0.1,
-        up: -0.8,
-        side: 0.4,
-        gravity: 0.6,
-        clump: 0.66,
-        flick: 0.2,
-        wings: 0,
-        crest: 0,
-        sleek: 0.45,
-      },
-      0.5,
-    ]);
+  // The neck is bare for now (user, 2026-12-25), until its fur is described anew; the
+  // genes `hair.neck` and `hair.chin` wait for that, and so does a growth's `under`.
   // -- the swatch: a ribbon from one thin row, as long as the rest of the hair
   let ribbon = null;
   if (place) {
@@ -758,11 +632,7 @@ function follow_neighbours({ root, normal, lift }, growths, rest, moves) {
 /** Everything as flat numbers: guides per state, then one row per strand. */
 function pack(growths, states, body, part, own, rng, genome, ribbon) {
   const locks = growths.flatMap(([growth, style]) =>
-    growth.locks.map((lock) => ({
-      vertex: lock.vertex,
-      sleek: calm(style),
-      fur: !!growth.fur, // short: goes with the skin it grows from
-    })),
+    growth.locks.map((lock) => ({ vertex: lock.vertex, sleek: calm(style) })),
   );
   const one_state = (change) => {
     const points = new Float32Array(locks.length * HAIR_POINTS * 3),
@@ -771,22 +641,15 @@ function pack(growths, states, body, part, own, rng, genome, ribbon) {
       lie = new Float32Array(locks.length);
     let row = 0;
     for (const [growth, style, answer] of growths) {
-      // what is tucked into the garment stays there, whatever the hair does
-      const now =
-        change && !growth.tucked
-          ? in_state(
-              style,
-              change,
-              answer / 0.7,
-              !!(growth.scalp || growth.swatch),
-            )
-          : style;
-      for (const { pts, nors } of walk(
-        growth,
-        now,
-        growth.body ?? body,
-        part,
-      )) {
+      const now = change
+        ? in_state(
+            style,
+            change,
+            answer / 0.7,
+            !!(growth.scalp || growth.swatch),
+          )
+        : style;
+      for (const { pts, nors } of walk(growth, now, body, part)) {
         points.set(resample(pts, growth.segs).flat(), row * HAIR_POINTS * 3);
         normals.set(resample(nors, growth.segs).flat(), row * HAIR_POINTS * 3);
         clump[row] = now.clump;
