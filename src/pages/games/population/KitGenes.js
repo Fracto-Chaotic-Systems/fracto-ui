@@ -1,4 +1,5 @@
 import { add_change } from "./KitFile.js";
+import { round_eyes } from "./KitEyes.js";
 
 /** The torch world a number belongs to: factors of two removed (12 → 3). */
 export function world_base(number) {
@@ -74,6 +75,16 @@ export function shape_of(kit, genome) {
           const at = part.root[i] * 3 + c;
           parts[name][i * 3 + c] += body[at] - first[at];
         }
+  // Round eyeballs, before anything is scaled.
+  const shades = {};
+  if (parts.eyes) {
+    const centres = kit.skeleton.flatMap(({ name }, i) =>
+      name === "eye_l" || name === "eye_r"
+        ? [Array.from(joints.subarray(i * 3, i * 3 + 3))]
+        : [],
+    );
+    if (centres.length) shades.eyes = round_eyes(parts.eyes, centres);
+  }
   // Stand on the ground, at this individual's height.
   let low = Infinity,
     high = -Infinity;
@@ -89,7 +100,7 @@ export function shape_of(kit, genome) {
       list[i + 1] *= scale;
       list[i + 2] = (list[i + 2] - low) * scale;
     }
-  return { parts, uv, joints, gain, scale };
+  return { parts, uv, joints, gain, scale, shades };
 }
 
 /** HSV (hue in degrees) to linear RGB. */

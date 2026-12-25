@@ -91,8 +91,11 @@ export function create_population_scene(
     },
   );
 
-  // what a team can show on its faces: the delight of coming home, and a blink
-  const team_faces = (landing?.values ?? []).map(([name]) => name);
+  // what a team can show on its faces: the delight of coming home, a blink, and attention
+  const team_faces = [
+    ...(landing?.values ?? []).map(([name]) => name),
+    ...["browInnerUp", "eyeWideLeft", "eyeWideRight"],
+  ];
   const present = new Map(); // id → { character, key, place, arriving }
   let movement = null,
     playing = true,

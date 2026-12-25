@@ -9,6 +9,7 @@ import {
   shape_of,
   world_base,
 } from "./KitGenes.js";
+import { brow_shapes } from "./KitBrows.js";
 import { Surface, grow_hair } from "./KitHair.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
@@ -114,7 +115,8 @@ function lift_strands(kit, shape, name, gap = 0.0009) {
 /** Render attributes of one part, seams split, ready to be joined with others. */
 function surface(kit, name, shape, genome, world, limit) {
   const part = kit.parts[name],
-    { body } = kit.parts;
+    { body } = kit.parts,
+    shade = shape.shades[name];
   const position = shape.parts[name];
   let { source, index } = part;
   if (limit !== undefined) {
@@ -149,7 +151,10 @@ function surface(kit, name, shape, genome, world, limit) {
     for (let c = 0; c < 3; c++) {
       out.position[i * 3 + c] = position[s * 3 + c];
       out.normal[i * 3 + c] = nor[skin * 3 + c];
-      out.color[i * 3 + c] = Math.min(1, Math.max(0, colour[s * 3 + c]));
+      out.color[i * 3 + c] = Math.min(
+        1,
+        Math.max(0, colour[s * 3 + c] * (shade?.[s] ?? 1)),
+      );
     }
     for (let c = 0; c < 4; c++) {
       out.joints[i * 4 + c] = from.joints[skin * 4 + c];
@@ -214,6 +219,16 @@ function geometry_of(kit, surfaces, shape, faces) {
                 dense[s * 3 + c] * strength * shape.scale;
           }
         };
+      const lift = shape.brows?.[morph];
+      if (lift && (name === "body" || part.root)) {
+        // the docents' own way of raising a brow, in place of the model's
+        for (let i = 0; i < count; i++) {
+          const s = part.root ? part.root[source[i]] : source[i];
+          for (let c = 0; c < 3; c++) list[(at + i) * 3 + c] += lift[s * 3 + c];
+        }
+        at += count;
+        continue;
+      }
       if (part.morphs[morph])
         add(
           dense_of(part.morphs[morph], part.count),
@@ -320,6 +335,9 @@ const MESHES = [
   { name: "strands", parts: ["brows", "lashes", "bodyhair"] },
 ];
 
+const RETREAT = 0.0045; // metres, with the eyes shut
+const smoothly = (t) => t * t * (3 - 2 * t);
+
 /**
  * One individual, assembled from the kit and a genome.
  * `faces`: which face shapes it carries; all, none (false), or a list of names. Each takes
@@ -339,6 +357,13 @@ export function create_character(
     kit.parts.body.index,
     kit.parts.body.source,
   );
+  if (faces && kit.parts.brows)
+    shape.brows = brow_shapes(
+      shape.parts.body,
+      shape.body_normal,
+      new Set(kit.parts.brows.root),
+      genome[kit.height.gene] / 1.3,
+    );
   lift_strands(kit, shape, "brows");
   const root = new THREE.Group();
   root.name = id;
@@ -427,6 +452,15 @@ export function create_character(
   root.add(drawn.mesh);
   const hair_pose = hair_on_body(kit, body, hair, genome);
 
+  const lids = [
+    ["eye_l", "eyeBlinkLeft"],
+    ["eye_r", "eyeBlinkRight"],
+  ].flatMap(([name, shut]) => {
+    const joint = kit.joint[name];
+    if (joint === undefined) return [];
+    const back = rotate(inverse(body.rest[body.parent[joint]]), [0, 1, 0]);
+    return [{ joint, shut, back: new THREE.Vector3(...back) }];
+  });
   const character = {
     id,
     root,
@@ -459,6 +493,12 @@ export function create_character(
         bone.quaternion.set(...pose.turns[i]);
         bone.position.set(...pose.places[i]);
       });
+      // a ball draws back a little as its lid closes over it
+      for (const { joint, shut, back } of lids) {
+        const by = values[shut] ?? 0;
+        if (by > 0)
+          bones[joint].position.addScaledVector(back, smoothly(by) * RETREAT);
+      }
       for (const mesh of meshes)
         mesh.userData.names.forEach((name, i) => {
           mesh.morphTargetInfluences[i] = values[name] ?? 0;
