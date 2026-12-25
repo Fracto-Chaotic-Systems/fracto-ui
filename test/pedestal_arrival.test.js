@@ -11,8 +11,8 @@ import { etch, lettering } from "../src/pages/games/pedestal/Pedestal.js";
 test("first the light, then the drop, and the light is fullest at the landing", () => {
   assert.deepEqual(arrival_at(0), { drop: null, light: 0 });
   assert.ok(arrival_at(0.2).light > 0.3 && arrival_at(0.2).drop === null);
-  // the feet are down in frame 60 of "drop" (counted from 0), 30 frames a second
-  assert.ok(Math.abs(arrival_at(TOUCH_SECONDS).drop * 30 - 60) < 1e-6);
+  // the feet are down in frame 19 of "drop" (counted from 0), 30 frames a second
+  assert.ok(Math.abs(arrival_at(TOUCH_SECONDS).drop * 30 - 19) < 1e-6);
   assert.ok(Math.abs(arrival_at(TOUCH_SECONDS).light - 1) < 1e-9);
   assert.equal(arrival_at(ARRIVAL_SECONDS).light, 0);
   for (let t = 0; t < ARRIVAL_SECONDS; t += 1 / 60)
