@@ -602,7 +602,9 @@ function hair_on_body(kit, body, hair, genome) {
         const k = (row * HAIR_POINTS + s) * 3,
           v = [0, 1, 2].map((c) => now.points[k + c]),
           n = [0, 1, 2].map((c) => now.normals[k + c]);
-        const low = 1 - smooth(collar, chin, loose ? v[2] : rest.points[k + 2]);
+        const low = locks[row].fur
+          ? 0
+          : 1 - smooth(collar, chin, loose ? v[2] : rest.points[k + 2]);
         const out = [0, 0, 0],
           nor = [0, 0, 0];
         const add = (j, share) => {
