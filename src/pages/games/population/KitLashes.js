@@ -47,6 +47,23 @@ export function place_on(count, at) {
   ];
 }
 
+/** Even steps along a line of vertices, however close together these stand: 0..1 → 0..1. */
+function evenly(line, list) {
+  const at = line.map((v) => [0, 1, 2].map((c) => list[v * 3 + c])),
+    far = [0];
+  for (let i = 1; i < at.length; i++)
+    far.push(far[i - 1] + hypot(...add(at[i], at[i - 1], -1)));
+  return (s) => {
+    const goal = min(1, max(0, s)) * far.at(-1);
+    let i = 1;
+    while (i < far.length - 1 && far[i] < goal) i++;
+    return (
+      (i - 1 + (goal - far[i - 1]) / (far[i] - far[i - 1] || 1)) /
+      (line.length - 1)
+    );
+  };
+}
+
 /** Every lash of one individual: its root, its places along the way, its width. */
 export function grow_lashes(kit, genome, shape, id) {
   const lines = kit.lash_lines;
@@ -66,15 +83,17 @@ export function grow_lashes(kit, genome, shape, id) {
       thick = (genome["lash.thick"] / 1000) * size * (upper ? 1 : 0.8),
       curl = genome["lash.curl"],
       flare = genome["lash.flare"];
-    // none in the inner corner, where the tears are
-    const [from, to] = upper ? [0.2, 0.97] : [0.12, 1];
+    // none in the inner corner, where the tears are; the outer one is where the lids meet,
+    // and there they end
+    const [from, to] = upper ? [0.1, 0.98] : [0.16, 0.95],
+      even = evenly(line, body);
     // neighbours lean together a little, a few at a time
     let left = 0,
       lean = 0;
     for (let i = 0; i < count; i++) {
       const s = (i + 0.5 + random.normal(0, 0.3)) / count,
         along = min(1, max(0, s)),
-        shares = place_on(line.length, from + (to - from) * along);
+        shares = place_on(line.length, even(from + (to - from) * along));
       const on = (list) =>
         shares.reduce(
           (sum, [k, w]) =>
@@ -85,7 +104,10 @@ export function grow_lashes(kit, genome, shape, id) {
             ),
           [0, 0, 0],
         );
-      const ahead = place_on(line.length, from + (to - from) * along + 0.02);
+      const ahead = place_on(
+        line.length,
+        even(from + (to - from) * along) + 0.02,
+      );
       let root = on(body);
       const tangent = unit(
         add(
@@ -126,7 +148,7 @@ export function grow_lashes(kit, genome, shape, id) {
         full =
           (0.58 + 0.42 * sin(Math.PI * min(1, along / 1.3 + 0.08))) *
           (1 + 0.4 * flare * along * along) *
-          (along > 0.93 ? 1 - 3 * (along - 0.93) : 1);
+          (along > 0.85 ? 1 - 2.6 * (along - 0.85) : 1);
       const length = long * full * young * random.uniform(0.82, 1.1),
         points = [root];
       for (let j = 0; j < SEGS; j++) {
