@@ -64,14 +64,16 @@ export function create_population_scene(
   controls.minDistance = 0.3;
   controls.maxDistance = 25;
   controls.maxPolarAngle = Math.PI * 0.55;
-  // soft and even: hard shadows in the cheeks make a kind face look grim
-  const key = new THREE.DirectionalLight(0xfff1dd, 1.9),
+  // Soft and even: hard shadows in the cheeks make a kind face look grim. The lamps stand
+  // low and the ground gives light back, or the chest, which faces up, looks like another
+  // skin than the wide face, whose lower half faces down.
+  const key = new THREE.DirectionalLight(0xfff1dd, 1.2),
     fill = new THREE.DirectionalLight(0xfff6ec, 0.9),
-    rim = new THREE.DirectionalLight(0xeef2ff, 0.9);
-  key.position.set(1.4, 2.2, 3);
-  fill.position.set(-1.8, 0.9, 3);
+    rim = new THREE.DirectionalLight(0xeef2ff, 0.7);
+  key.position.set(1.2, 1, 3);
+  fill.position.set(-1.8, 0.2, 2.4);
   rim.position.set(-2.5, 2.2, -2);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xc4b8a8, 2.1), key, fill, rim);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xf3e8dc, 2.6), key, fill, rim);
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(14, 64),
     new THREE.MeshStandardMaterial({ color: 0xb9c2c1, roughness: 1 }),

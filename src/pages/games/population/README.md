@@ -27,6 +27,9 @@ front to back are those of the torch room's plan (`TeamStage.js`); the worlds of
 light of the torch's colour, with the species' movement "drop"; "Arrive again" repeats it, and choosing "drop" plays it over and over. "hop" ends in the middle of
 the carpet and rests there before it begins again. With "reduced motion" set in the system, arrivals are only the light.
 
+The light is low and even on purpose: the skin has one tone from brow to chest, but under a high lamp the chest looks much brighter than the wide,
+downward-facing jaw, as if it were another skin. Compare skin tones in even light before changing a colour.
+
 **Scripts** (root ADR-0031) are chosen in the same list as movements. The steps are shown in order; choosing one plays from just before it, to see how it is
 reached. In a team everyone follows a moment behind the one before. The whole-figure view takes in the script's whole way, the head view goes along.
 A script is a file in the asset service's `populations/docent/scripts/`; its format is described in that folder's README. A new kind of
