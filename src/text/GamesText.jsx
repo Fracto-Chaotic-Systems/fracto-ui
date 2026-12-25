@@ -369,6 +369,7 @@ export const POPULATION_TEXT = Object.fromEntries(
     "script_failed",
     "movements",
     "scripts",
+    "scripts_missing",
     "steps",
     "step_help",
     "assembling",
@@ -1657,6 +1658,8 @@ export const APP_GAMES_TEXT = {
   [POPULATION_TEXT.script_failed]: "This script could not be played.",
   [POPULATION_TEXT.movements]: "Movements",
   [POPULATION_TEXT.scripts]: "Scripts",
+  [POPULATION_TEXT.scripts_missing]:
+    "not available: restart the asset service",
   [POPULATION_TEXT.steps]: "Steps of the script {name}",
   [POPULATION_TEXT.step_help]: "Play from just before this step",
   [POPULATION_TEXT.assembling]: "Assembling…",

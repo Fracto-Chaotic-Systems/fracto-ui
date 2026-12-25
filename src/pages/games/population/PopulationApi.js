@@ -32,11 +32,11 @@ export const list_movements = async (species, request = fetch, base) =>
   (await send(request, `${root(species, base)}/movements/index.json`))
     .movements;
 
-/** Names of the species' scripts; none, where the service does not have them yet. */
+/** Names of the species' scripts; null, where the service does not serve them (yet). */
 export const list_scripts = (species, request = fetch, base) =>
   send(request, `${root(species, base)}/scripts/index.json`).then(
     ({ scripts }) => scripts,
-    () => [],
+    () => null,
   );
 
 /** A script ready to play, with the movements and scripts it names. */

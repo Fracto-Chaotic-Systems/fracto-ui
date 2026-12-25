@@ -333,9 +333,12 @@ export default function GamesPopulation() {
                       <option key={name}>{name}</option>
                     ))}
                   </optgroup>
-                  {data.scripts.length > 0 && (
+                  {data.scripts?.length !== 0 && (
                     <optgroup label={text("scripts")}>
-                      {data.scripts.map((name) => (
+                      {!data.scripts && (
+                        <option disabled>{text("scripts_missing")}</option>
+                      )}
+                      {data.scripts?.map((name) => (
                         <option key={name} value={SCRIPT + name}>
                           {name}
                         </option>
