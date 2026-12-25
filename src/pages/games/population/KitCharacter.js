@@ -21,6 +21,7 @@ import {
   rotate,
   values_at,
 } from "./KitMovement.js";
+import { perform_at, places_of } from "./KitScript.js";
 
 const minus = (a, b) => a.map((x, k) => x - b[k]);
 
@@ -526,6 +527,17 @@ export function create_character(
           extra,
           alive,
         );
+    },
+    /** How far ahead of the pedestal a script goes, in metres: [least, most]. */
+    reach(script) {
+      const ahead = places_of(body, script).map(({ move }) => -move[1]);
+      return [Math.min(...ahead), Math.max(...ahead)];
+    },
+    /** A moment of a script. Returns what `perform_at` says, such as the light. */
+    perform(script, seconds, extra, alive = seconds) {
+      const now = perform_at(body, script, seconds, LEAD);
+      if (now.pose) this.show(now.pose, extra, alive, now.soon);
+      return now;
     },
     dispose() {
       for (const mesh of meshes) mesh.geometry.dispose();

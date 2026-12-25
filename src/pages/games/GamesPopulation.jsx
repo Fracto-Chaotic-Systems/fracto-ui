@@ -18,7 +18,9 @@ import {
   create_movement_library,
   kit_url,
   list_movements,
+  list_scripts,
   load_population,
+  load_script,
   save_review,
 } from "./population/PopulationApi.js";
 import { GeneControls } from "./population/PopulationControls.jsx";
@@ -42,6 +44,7 @@ import {
   PopulationList,
   PopulationPanel,
   PopulationStage,
+  PopulationSteps,
   PopulationToolbar,
   PopulationTreePane,
   PopulationWorkspace,
@@ -56,6 +59,7 @@ const fill = (key, values) =>
     text(key),
   );
 const DRAFT_DELAY_MS = 60;
+const SCRIPT = "script:"; // what is chosen to play: "hop", or "script:intro"
 
 /**
  * Every docent of the game, assembled in the browser from one shared kit, for
@@ -74,6 +78,8 @@ export default function GamesPopulation() {
     [view, set_view] = useState("whole"),
     [movement, set_movement] = useState("idle"),
     [playing, set_playing] = useState(true),
+    [script, set_script] = useState(null), // the one that plays
+    [step, set_step] = useState(null),
     [status, set_status] = useState("loading"),
     [saving, set_saving] = useState(null);
   const host = useRef(null),
@@ -86,16 +92,17 @@ export default function GamesPopulation() {
       load_kit(kit_url(SPECIES)),
       load_population(SPECIES),
       list_movements(SPECIES),
+      list_scripts(SPECIES),
       library(ARRIVAL_MOVEMENT).catch(() => null), // how a docent lands
       library("idle").catch(() => null), // and stands
     ]).then(
-      ([kit, population, movements, landing, resting]) => {
+      ([kit, population, movements, scripts, landing, resting]) => {
         if (!current) return;
         const before = resolve_population_selection(
           population,
           AppSettings.get(KEY_GAMES_POPULATION_SELECTION),
         );
-        set_data({ kit, population, movements, landing, resting });
+        set_data({ kit, population, movements, scripts, landing, resting });
         set_selected(before.key);
         set_expanded_keys((open) => [
           ...new Set([...open, ...population_ancestors(before)]),
@@ -132,6 +139,7 @@ export default function GamesPopulation() {
         resting,
         on_status: set_status,
         on_pick: select,
+        on_step: set_step,
       });
     } catch {
       queueMicrotask(() => set_problem("webgl_failed"));
@@ -181,6 +189,18 @@ export default function GamesPopulation() {
     if (!kit) return undefined;
     let current = true;
     if (!movement) scene.current?.play(null);
+    else if (movement.startsWith(SCRIPT))
+      load_script(SPECIES, movement.slice(SCRIPT.length), library).then(
+        (item) => {
+          if (!current) return;
+          set_script(item);
+          scene.current?.perform(item);
+        },
+        (error) => {
+          console.error(error);
+          if (current) set_status("script_failed");
+        },
+      );
     else
       library(movement).then(
         (item) => current && scene.current?.play(item),
@@ -188,6 +208,8 @@ export default function GamesPopulation() {
       );
     return () => {
       current = false;
+      set_script(null);
+      set_step(null);
     };
   }, [kit, movement, library]);
   useEffect(() => {
@@ -306,9 +328,20 @@ export default function GamesPopulation() {
                   onChange={(event) => set_movement(event.target.value)}
                 >
                   <option value="">{text("rest")}</option>
-                  {data.movements.map((name) => (
-                    <option key={name}>{name}</option>
-                  ))}
+                  <optgroup label={text("movements")}>
+                    {data.movements.map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </optgroup>
+                  {data.scripts.length > 0 && (
+                    <optgroup label={text("scripts")}>
+                      {data.scripts.map((name) => (
+                        <option key={name} value={SCRIPT + name}>
+                          {name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </label>
               <label>
@@ -338,6 +371,25 @@ export default function GamesPopulation() {
                 {text("arrive")}
               </button>
             </PopulationToolbar>
+            {script && (
+              <PopulationSteps
+                aria-label={fill("steps", { name: script.name })}
+              >
+                {script.parts.map((part, i) => (
+                  <li key={part.start}>
+                    <button
+                      type="button"
+                      aria-current={i === step ? "step" : undefined}
+                      title={text("step_help")}
+                      onClick={() => scene.current?.go_to_step(i)}
+                    >
+                      {/* which script a step comes from, where one calls another */}
+                      {[...part.path.slice(1), part.name].join(" / ")}
+                    </button>
+                  </li>
+                ))}
+              </PopulationSteps>
+            )}
             <PopulationCanvas ref={host}>
               {status !== "ready" && <p role="status">{text(status)}</p>}
               {status === "ready" && family && <p>{text("team_help")}</p>}

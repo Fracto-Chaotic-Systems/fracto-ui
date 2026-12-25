@@ -16,6 +16,8 @@ import { PEDESTAL_HEIGHT, load_pedestals } from "../pedestal/Pedestal.js";
 
 const FEET = 0.09; // metres by which a docent's feet are ahead of its middle
 const STAGGER = 0.13; // seconds between one arrival and the next
+const STEP_BEFORE = 0.6; // seconds of the step before, when one is chosen
+const SCRIPT_REST = 2; // seconds after a script, before it begins again
 const REST_SECONDS = 1.2; // on the carpet, before a hop begins again from the pedestal
 
 /** Seconds into a movement that is played over and over; one that ends elsewhere rests there. */
@@ -31,11 +33,21 @@ export function moment_of(movement, alive) {
  * `show(people, { family })` replaces who is there; `play(movement)` moves them all.
  * Everyone stands on the pedestal of their torch room. A team drops onto its pedestals row
  * by row (`landing`: the movement "drop"); `arrive()` does it again, for one as well, and
- * playing "drop" does it over and over.
+ * playing "drop" does it over and over. `perform(script)` plays a script instead
+ * (KitScript.js); `on_step` hears which of its steps the first docent is at.
  */
 export function create_population_scene(
   host,
-  { kit, file_url, label, landing, resting = null, on_status, on_pick },
+  {
+    kit,
+    file_url,
+    label,
+    landing,
+    resting = null,
+    on_status,
+    on_pick,
+    on_step,
+  },
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -98,6 +110,11 @@ export function create_population_scene(
   ];
   const present = new Map(); // id → { character, key, place, arriving }
   let movement = null,
+    script = null, // plays instead of a movement
+    step = null,
+    seen = null, // the view last asked for
+    unframed = false, // it was asked for before anyone was there to follow
+    followed = new THREE.Vector3(), // how far the view has gone along with the docent
     playing = true,
     clock = 0,
     last = null,
@@ -111,7 +128,8 @@ export function create_population_scene(
     rested = 0, // seconds since everyone landed
     failed = false;
   const report = (name) => !disposed && on_status?.(name);
-  const dropping = () => landing && movement?.name === ARRIVAL_MOVEMENT;
+  const dropping = () =>
+    !script && landing && movement?.name === ARRIVAL_MOVEMENT;
   const wake = () => {
     if (!disposed && frame === null) frame = requestAnimationFrame(tick);
   };
@@ -167,7 +185,7 @@ export function create_population_scene(
     stand(character.root, place);
     character.root.userData.id = person.id;
     scene.add(character.root);
-    const arriving = family && !known ? -Infinity : null; // waiting for its row
+    const arriving = family && !known && !script ? -Infinity : null; // waiting for its row
     character.root.visible = arriving === null;
     present.set(person.id, { character, key: version, place, arriving });
     // in a family nobody moves in step
@@ -188,7 +206,7 @@ export function create_population_scene(
     );
 
   /** One moment of an arrival. Whoever chose to play the drop sees it, others may ask for calm. */
-  const quiet = () => calm && !dropping();
+  const quiet = () => calm && !dropping() && !script;
   function arrive(item, delta) {
     const { character } = item;
     item.arriving += delta;
@@ -203,13 +221,15 @@ export function create_population_scene(
     }
     return at;
   }
+  /** Seconds since the light of its drop came on. */
+  const lit_for = (item) => (script ? item.since : item.arriving) ?? -Infinity;
   const shine = () => {
     const lit = [...present.values()]
-      .filter(({ arriving }) => arriving > 0)
+      .filter((item) => lit_for(item) > 0 && lit_for(item) < ARRIVAL_SECONDS)
       .sort(
         (a, b) =>
-          Math.abs(a.arriving - TOUCH_SECONDS) -
-          Math.abs(b.arriving - TOUCH_SECONDS),
+          Math.abs(lit_for(a) - TOUCH_SECONDS) -
+          Math.abs(lit_for(b) - TOUCH_SECONDS),
       );
     lamps.forEach((lamp, i) => {
       const item = lit[i],
@@ -217,8 +237,8 @@ export function create_population_scene(
       lamp.intensity = pedestal
         ? 1.1 *
           (quiet()
-            ? quiet_light_at(item.arriving)
-            : arrival_at(item.arriving).light)
+            ? quiet_light_at(lit_for(item))
+            : arrival_at(lit_for(item)).light)
         : 0;
       if (!pedestal) return;
       lamp.color.copy(pedestal.colour);
@@ -228,6 +248,44 @@ export function create_population_scene(
         item.place.z + 0.3,
       );
     });
+  };
+
+  /** Everyone at their moment of the script, one just after the other. */
+  function perform() {
+    const long = script.seconds + SCRIPT_REST;
+    [...present.values()].forEach((item, i) => {
+      const { character } = item,
+        behind = clock - i * STAGGER,
+        now = character.perform(
+          script,
+          behind < 0 ? 0 : behind % long,
+          extra,
+          clock + character.offset,
+        );
+      item.since = now.since;
+      character.root.visible = !!now.pose;
+      pedestals.get(character.id)?.light(now.light);
+      if (i) return;
+      if (now.index !== step) on_step?.((step = now.index));
+      if (seen !== "head" || family) return;
+      // close up, the view goes along, except with the fall
+      const falls = script.parts[now.index].name === ARRIVAL_MOVEMENT,
+        [x, y, z] = falls ? [0, 0, 0] : now.moved;
+      ahead.set(x, z, -y);
+      controls.target.add(ahead).sub(followed);
+      camera.position.add(ahead).sub(followed);
+      followed.copy(ahead);
+    });
+  }
+  const ahead = new THREE.Vector3();
+  /** Ends arrivals under way; those who wait for their row go on waiting, or not. */
+  const settle = (waiting_too = false) => {
+    for (const item of present.values()) {
+      if (item.arriving === -Infinity && !waiting_too) continue;
+      item.arriving = item.since = null;
+      item.character.root.visible = true;
+      pedestals.get(item.character.id)?.light(0);
+    }
   };
 
   const again = () => {
@@ -248,6 +306,7 @@ export function create_population_scene(
         queue = [];
       }
       report(failed ? "failed" : queue.length ? "assembling" : "ready");
+      if (unframed && present.size) look(seen);
       if (family) {
         // a line comes down together, once all of it is there
         const next = queue[0]?.place.row;
@@ -257,7 +316,7 @@ export function create_population_scene(
     }
     const delta = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (playing) clock += delta;
+    if (playing && !(script && queue.length)) clock += delta;
     // "drop" is played by dropping, again and again, not by running its frames in a circle
     if (dropping() && playing && !queue.length && present.size) {
       const landed = [...present.values()].every(
@@ -270,7 +329,8 @@ export function create_population_scene(
       }
     }
     let arrivals = false;
-    for (const item of present.values()) {
+    if (script) perform();
+    for (const item of script ? [] : present.values()) {
       const { character } = item,
         alive = clock + character.offset;
       if (item.arriving !== null && item.arriving !== -Infinity) {
@@ -296,12 +356,19 @@ export function create_population_scene(
     shine();
     controls.update();
     renderer.render(scene, camera);
-    if (queue.length || arrivals || (movement && playing && !document.hidden))
+    if (
+      queue.length ||
+      arrivals ||
+      ((movement || script) && playing && !document.hidden)
+    )
       wake();
     else last = null;
   }
 
   function look(view) {
+    seen = view;
+    followed.set(0, 0, 0);
+    unframed = !!script && !present.size;
     const one = wanted[0]?.person,
       tall = one?.genes[kit.height.gene] ?? 1.3;
     if (family) {
@@ -322,8 +389,17 @@ export function create_population_scene(
       controls.target.set(0, tall * 0.86 + PEDESTAL_HEIGHT, 0);
       camera.position.set(0.45, tall * 0.9 + PEDESTAL_HEIGHT, 1.35);
     } else {
-      controls.target.set(0, tall * 0.53 + PEDESTAL_HEIGHT / 2, 0);
-      camera.position.set(0.9, tall * 0.7 + PEDESTAL_HEIGHT, 3.3);
+      // of a script, all of its way, more from the side
+      const [least, most] = (script &&
+          [...present.values()][0]?.character.reach(script)) || [0, 0],
+        way = most - least,
+        middle = (most + least) / 2;
+      controls.target.set(0, tall * 0.53 + PEDESTAL_HEIGHT / 2, middle);
+      camera.position.set(
+        0.9 + 1.5 * way,
+        tall * 0.7 + PEDESTAL_HEIGHT,
+        middle + 3.3 + 0.2 * way,
+      );
     }
     controls.update();
     wake();
@@ -407,6 +483,8 @@ export function create_population_scene(
           [stale] = [...present.keys()].filter((id) => id !== next.person.id);
         if (stale) remove(stale);
       }
+      if (script && queue.some(({ person }) => !present.has(person.id)))
+        clock = 0; // someone new: from the beginning
       set_stage();
       report(queue.length ? "assembling" : "ready");
       wake();
@@ -414,22 +492,35 @@ export function create_population_scene(
     /** Whoever is there drops onto the pedestals once more. */
     arrive() {
       if (queue.length) return;
-      again();
+      if (script) clock = 0;
+      else again();
       last = null;
       wake();
     },
     play(next) {
-      const was = dropping();
+      const was = dropping() || script,
+        scripted = !!script;
+      script = step = null;
       movement = next;
       clock = 0;
       rested = REPEAT_SECONDS; // a drop that is chosen starts at once
-      if (was && !dropping())
-        for (const item of present.values())
-          if (item.arriving !== null && item.arriving !== -Infinity) {
-            item.arriving = null;
-            item.character.root.visible = true;
-            pedestals.get(item.character.id)?.light(0);
-          }
+      if (was && !dropping()) settle();
+      if (scripted) look(seen);
+      wake();
+    },
+    /** Plays a script (`prepare_script`) over and over, from its beginning. */
+    perform(next) {
+      settle(true);
+      script = next;
+      movement = step = null;
+      clock = 0;
+      look(seen);
+      wake();
+    },
+    /** To one step of the script, a moment early, to see how it is reached. */
+    go_to_step(index) {
+      if (!script) return;
+      clock = Math.max(0, script.parts[index].start - STEP_BEFORE);
       wake();
     },
     set_playing(value) {

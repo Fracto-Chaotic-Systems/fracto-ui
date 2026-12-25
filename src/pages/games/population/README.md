@@ -13,6 +13,7 @@ model. The browser assembles each one from a shared kit and its own list of gene
 | `KitEyes.js`, `KitBrows.js`                                                                 | Round eyeballs, with the iris laid on the ball and the shade of the lids; and the docents' own way of raising a brow, in place of the model's.                                                                                                                                                                                              |
 | `KitMath.js`                                                                                | What the hair modules share.                                                                                                                                                                                                                                                                                                                |
 | `KitMovement.js`                                                                            | Plays the species' shared movements; rules fit them to the individual (straight wrists, fingertips that meet).                                                                                                                                                                                                                              |
+| `KitScript.js`                                                                              | Reads and plays scripts: movements, and other scripts, one after the other, each from where the last one ended.                                                                                                                                                                                                                             |
 | `KitCharacter.js`                                                                           | Puts one individual together as three.js objects.                                                                                                                                                                                                                                                                                           |
 | `PopulationScene.js`                                                                        | The 3D view: one docent, or all of a world.                                                                                                                                                                                                                                                                                                 |
 | `TeamStage.js`, `StageFloor.js`                                                             | Where a team stands, from the plans in `@fracto/sdk/game/WorldLayouts.js`; the tiers and carpets under it.                                                                                                                                                                                                                                  |
@@ -26,6 +27,11 @@ front to back are those of the torch room's plan (`TeamStage.js`); the worlds of
 light of the torch's colour, with the species' movement "drop"; "Arrive again" repeats it, and choosing "drop" plays it over and over. "hop" ends in the middle of
 the carpet and rests there before it begins again. With "reduced motion" set in the system, arrivals are only the light.
 
+**Scripts** (root ADR-0031) are chosen in the same list as movements. The steps are shown in order; choosing one plays from just before it, to see how it is
+reached. In a team everyone follows a moment behind the one before. The whole-figure view takes in the script's whole way, the head view goes along.
+A script is a file in the asset service's `populations/docent/scripts/`; its format is described in that folder's README. A new kind of
+direction is an entry in `DIRECTIONS` of `KitScript.js`.
+
 Data comes from the asset service, `environment-catalog/populations/docent`. The generated
 population is never changed here: a review is saved beside it, per docent.
 
@@ -36,4 +42,4 @@ colour operation or movement rule needs code.
 Coordinates in the kit are Blender's: x left, -y front, z up. `KitCharacter` turns the finished figure.
 A face carries 52 face shapes; in a team only those that "drop" uses, and those of attention, are kept, which saves most of its memory.
 
-Tests: `node --test test/population_kit.test.js test/population_review.test.js test/population_swatch.test.js test/population_stage.test.js test/population_face.test.js`.
+Tests: `node --test test/population_kit.test.js test/population_review.test.js test/population_swatch.test.js test/population_stage.test.js test/population_face.test.js test/population_script.test.js`.

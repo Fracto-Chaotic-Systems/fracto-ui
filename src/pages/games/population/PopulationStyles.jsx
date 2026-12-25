@@ -50,6 +50,28 @@ export const PopulationToolbar = styled.div`
   gap: 0.5rem 1rem;
   align-items: center;
 `;
+/** The steps of the script that plays, in order; the one under way stands out. */
+export const PopulationSteps = styled.ol`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li + li::before {
+    content: "\\2192";
+    margin-right: 0.25rem;
+    color: #56666b;
+  }
+  button {
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+  }
+  button[aria-current="step"] {
+    outline: 2px solid #487f9a;
+    font-weight: 600;
+  }
+`;
 export const PopulationCanvas = styled.div`
   position: relative;
   flex: 1;

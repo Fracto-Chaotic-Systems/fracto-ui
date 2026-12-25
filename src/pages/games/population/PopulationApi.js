@@ -1,4 +1,5 @@
 import { open_movement } from "./KitMovement.js";
+import { prepare_script } from "./KitScript.js";
 
 // Character populations on the asset service, through the UI's catalog proxy.
 const ERRORS = new Set([
@@ -30,6 +31,24 @@ export const load_population = (species, request = fetch, base) =>
 export const list_movements = async (species, request = fetch, base) =>
   (await send(request, `${root(species, base)}/movements/index.json`))
     .movements;
+
+/** Names of the species' scripts; none, where the service does not have them yet. */
+export const list_scripts = (species, request = fetch, base) =>
+  send(request, `${root(species, base)}/scripts/index.json`).then(
+    ({ scripts }) => scripts,
+    () => [],
+  );
+
+/** A script ready to play, with the movements and scripts it names. */
+export const load_script = (species, name, movement, request = fetch, base) =>
+  prepare_script(name, {
+    movement,
+    script: (each) =>
+      send(
+        request,
+        `${root(species, base)}/scripts/${encodeURIComponent(each)}.json`,
+      ),
+  });
 
 /** One movement, fetched the first time it is asked for. */
 export function create_movement_library(species, request = fetch, base) {

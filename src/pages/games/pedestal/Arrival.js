@@ -4,7 +4,8 @@
  */
 const { min, max } = Math;
 export const ARRIVAL_MOVEMENT = "drop";
-const WAIT = 0.3; // seconds of light before anyone is seen
+export const ARRIVAL_WAIT = 0.3; // seconds of light before anyone is seen
+const WAIT = ARRIVAL_WAIT;
 const FALL = 19 / 30; // seconds in "drop" until the feet are down (controls.py, DROP_TOUCH)
 const FADE = 1.2; // the light, after the landing
 const LONG = 72 / 30; // all of "drop": the delight outlasts the light a little
