@@ -1,7 +1,7 @@
 {
   "contract_version": 1,
   "catalog_id": "fracto-ui",
-  "catalog_version": "1.2.29",
+  "catalog_version": "1.2.30",
   "access_profiles": [
     {
       "id": "public-entry",
@@ -2737,13 +2737,17 @@
         {
           "key": "games/population_selection",
           "source": "src/settings/GamesSettings.jsx"
+        },
+        {
+          "key": "games/population_tree_state",
+          "source": "src/settings/GamesSettings.jsx"
         }
       ],
       "availability": "implemented",
-      "purpose": "Review and refine every docent of the game, assembled in the browser from one shared kit and a genome: look, play movements, change characteristics, see a world's docents together, and record a verdict and a note.",
+      "purpose": "Review and refine every docent of the game, assembled in the browser from one shared kit and a genome: look, play movements and scripts (movements in a row), change characteristics, see a torch's or world's docents together, and record a verdict and a note.",
       "inputs": [
-        "Docent selection by world, and a filter by verdict",
-        "Movement, head view and family view (view only, not saved)",
+        "Selection in the tree Torch / World / docent, and a filter by verdict",
+        "Movement or script, a script's step, whole-figure or head view (view only, not saved)",
         "Characteristics, verdict and note per docent (saved)"
       ],
       "access": "service-api",
