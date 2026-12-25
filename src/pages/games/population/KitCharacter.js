@@ -11,7 +11,7 @@ import {
 } from "./KitGenes.js";
 import { brow_shapes } from "./KitBrows.js";
 import { dense_change } from "./KitFile.js";
-import { eyebrow_surface } from "./KitEyebrows.js";
+import { eyebrow_surface, swatch_side } from "./KitEyebrows.js";
 import { grow_hair } from "./KitHair.js";
 import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
@@ -328,6 +328,7 @@ const brow_skin = ({ masks }) =>
     (i) => i >= 0,
   );
 
+const STREAK_LIGHT = 0.26; // of its colour, as in KitHairMaterial.js
 const RETREAT = 0.0045; // metres, with the eyes shut
 const smoothly = (t) => t * t * (3 - 2 * t);
 
@@ -357,7 +358,34 @@ export function create_character(
       brow_skin(kit.parts.body),
       genome[kit.height.gene] / 1.3,
     );
-  const eyebrows = eyebrow_surface(kit, genome, shape, id, faces);
+  const { body: skin, bodice } = kit.parts;
+  const hair = grow_hair(
+    kit,
+    genome,
+    {
+      position: shape.parts.body,
+      normal: shape.body_normal,
+      template: skin.template,
+      index: skin.index,
+      source: skin.source,
+      masks: skin.masks,
+      cloth: {
+        position: shape.parts.bodice,
+        normal: normals_of(shape.parts.bodice, bodice.index, bodice.source),
+      },
+    },
+    id,
+  );
+  const bright = kit.hair.swatches?.colour ?? { s: 1, v: 1 };
+  const swatch_colour = hsv(
+      kit.pattern_hue[world_base(world)] ?? 30,
+      bright.s,
+      bright.v,
+    ),
+    eyebrows = eyebrow_surface(kit, genome, shape, id, faces, {
+      side: swatch_side(kit, genome, hair),
+      colour: swatch_colour,
+    });
   if (eyebrows) shape.masks = { body: { brow: eyebrows.shade } };
   const root = new THREE.Group();
   root.name = id;
@@ -388,7 +416,6 @@ export function create_character(
       (kit.parts[name].count / kit.parts[name].strand) *
         Math.min(1, genome[count] / all),
     );
-  let cloth_normal;
   const add_mesh = (name, material, { geometry, names }) => {
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = name;
@@ -402,7 +429,6 @@ export function create_character(
     const surfaces = parts
       .filter((part) => kit.parts[part] && limits[part] !== 0)
       .map((part) => surface(kit, part, shape, genome, world, limits[part]));
-    if (name === "cloth") cloth_normal = surfaces[0].shared_normal;
     add_mesh(
       name,
       materials.get(name, genome),
@@ -427,30 +453,22 @@ export function create_character(
       materials.get("strands", genome),
       hairs_geometry(eyebrows),
     );
+  // the streak keeps its colour in the dark and glows with the swatch on the scalp
+  const streak =
+    eyebrows?.streak &&
+    new THREE.MeshStandardMaterial({
+      roughness: 0.62,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      emissive: new THREE.Color(...swatch_colour),
+      emissiveIntensity: STREAK_LIGHT,
+    });
+  if (streak) add_mesh("streak", streak, hairs_geometry(eyebrows.streak));
   // -- head hair
   const part = kit.parts.body,
     hue = 0;
-  const hair = grow_hair(
-    kit,
-    genome,
-    {
-      position: shape.parts.body,
-      normal: shape.body_normal,
-      template: part.template,
-      index: part.index,
-      source: part.source,
-      masks: part.masks,
-      cloth: { position: shape.parts.bodice, normal: cloth_normal },
-    },
-    id,
-  );
-  const bright = kit.hair.swatches?.colour ?? { s: 1, v: 1 };
   const drawn = create_hair_mesh(hair, {
-    swatch_colour: hsv(
-      kit.pattern_hue[world_base(world)] ?? 30,
-      bright.s,
-      bright.v,
-    ),
+    swatch_colour,
     hair_colour: colour_of(
       { hsv: ["hair.h", "hair.s", "hair.v"] },
       genome,
@@ -524,6 +542,9 @@ export function create_character(
         alive,
       );
       drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, alive);
+      if (streak)
+        streak.emissiveIntensity =
+          STREAK_LIGHT + 0.5 * (values.swatchGlow ?? 0);
     },
     play(movement, seconds, extra, alive = seconds) {
       if (movement)
@@ -554,6 +575,7 @@ export function create_character(
     dispose() {
       for (const mesh of meshes) mesh.geometry.dispose();
       drawn.dispose();
+      streak?.dispose();
       skeleton.dispose();
       root.removeFromParent();
     },

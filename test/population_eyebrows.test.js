@@ -4,6 +4,7 @@ import {
   eyebrow_surface,
   grow_eyebrows,
   make_patch,
+  swatch_side,
 } from "../src/pages/games/population/KitEyebrows.js";
 
 // a flat forehead facing -y, a grid 5 mm apart, and the left brow's line across it
@@ -60,6 +61,9 @@ function setting(genes = {}) {
       "brow.thick": 0.4,
       "brow.stray": 8,
       "brow.lift": 0.13,
+      "brow.swatch_at": 0.36,
+      "brow.swatch_angle": 48,
+      "brow.swatch_width": 5.8,
       "hair.h": 20,
       "hair.s": 0.8,
       "hair.v": 0.5,
@@ -127,4 +131,57 @@ test("a brow moves with its skin and stands up in alarm", () => {
     tips.push(out.moves.hairAlert[i * 3 + 1]);
   assert.ok(tips.reduce((a, b) => a + b, 0) / tips.length < -0.004);
   assert.ok(Math.max(...out.shade) > 0.2 && out.shade[0] === 0);
+});
+
+test("the streak is a line on one brow, up and away from the nose", () => {
+  const { kit, genome, shape } = setting();
+  assert.equal(grow_eyebrows(kit, genome, shape, "a").streak.length, 0);
+  for (const [side, sign] of [
+    ["l", 1],
+    ["r", -1],
+  ]) {
+    const { streak } = grow_eyebrows(kit, genome, shape, "a", side);
+    assert.ok(streak.length > 40);
+    const first = streak[2].points[0],
+      last = streak.at(-3).points.at(-1),
+      x = (last[0] - first[0]) * sign,
+      z = last[2] - first[2];
+    assert.ok(streak.every(({ points }) => points[0][0] * sign > 0));
+    assert.ok(x > 0 && z > 0 && Math.abs(Math.atan2(z, x) - 0.84) < 0.2);
+    // much longer than wide
+    const off = streak.map(({ points: [p] }) =>
+      Math.abs(
+        ((p[2] - first[2]) * x - (p[0] - first[0]) * sign * z) /
+          Math.hypot(x, z),
+      ),
+    );
+    assert.ok(Math.max(...off) < 0.4 * Math.hypot(x, z));
+  }
+});
+
+test("the streak is on the side of the swatch, or where a middle one falls", () => {
+  const kit = {
+    hair: {
+      swatches: {
+        placements: {
+          left: { turn: 28 },
+          right: { turn: -55 },
+          middle: { turn: 0 },
+        },
+      },
+    },
+  };
+  const hair = (x) => ({
+    swatch: { first: 1 },
+    rest: { points: new Float32Array(60).map((_, i) => (i % 3 ? 0 : x)) },
+  });
+  const side = (name, x) => swatch_side(kit, { "hair.swatch": name }, hair(x));
+  assert.deepEqual(
+    [side("left", -1), side("right", 1), side("middle", 1), side("middle", -1)],
+    ["l", "r", "l", "r"],
+  );
+  assert.equal(
+    swatch_side(kit, { "hair.swatch": "left" }, { swatch: null }),
+    null,
+  );
 });

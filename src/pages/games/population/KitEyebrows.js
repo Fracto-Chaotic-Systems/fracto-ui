@@ -6,13 +6,16 @@
  * turf. Its places are spread evenly, and ranked: any first few of them are spread evenly too.
  * So a thin brow, or the thin edge of a full one, leaves out the last ranks and is never bunchy.
  * Every hair lies on the skin, moves with the skin under it, and stands up in alarm.
+ *
+ * One brow, on the side of the swatch on the scalp, carries a streak in the swatch's colour: a
+ * narrow line of hairs of its own, combed up and away from the nose.
  */
 import { colour_of } from "./KitGenes.js";
 import { dense_change } from "./KitFile.js";
 import { grown, random_of } from "./KitHair.js";
-import { add, cross, dot, smooth, turned, unit } from "./KitMath.js";
+import { HAIR_POINTS, add, cross, dot, smooth, unit } from "./KitMath.js";
 
-const { abs, ceil, floor, hypot, max, min, sin, cos, sqrt, PI } = Math;
+const { abs, atan2, ceil, floor, hypot, max, min, sin, cos, sqrt, PI } = Math;
 const FULL = 80, // hairs per square centimetre with every rank of the patch
   RANKS = 96,
   SIDE = sqrt(RANKS / FULL) / 100, // metres
@@ -206,8 +209,82 @@ function outline(kit, genome, shape, side, size) {
   return { line, skin, long, half, frame, bend, fill, top };
 }
 
-/** Every hair of both brows: points at rest and in alarm, the skin that carries each. */
-export function grow_eyebrows(kit, genome, shape, id) {
+/**
+ * On which side of the head the swatch lies: "l", "r", or null without one. In the middle of
+ * the forehead it counts where the ribbon falls. `hair`: what `grow_hair` gave.
+ */
+export function swatch_side(kit, genome, hair) {
+  const place = kit.hair?.swatches?.placements[genome["hair.swatch"]];
+  if (!place || !hair?.swatch) return null;
+  let across = sin((place.turn * PI) / 180);
+  if (abs(across) < 0.1) {
+    across = 0;
+    const from = hair.swatch.first * HAIR_POINTS * 3;
+    for (let i = 0; i < HAIR_POINTS; i++)
+      across += hair.rest.points[from + i * 3];
+  }
+  return across >= 0 ? "l" : "r";
+}
+
+/** One hair, laid on the skin from `root` on: its points at rest and in alarm. */
+function lay(skin, root, first_way, along, random, options) {
+  const { length, lift, layer, bend, out } = options,
+    points = [add(root.p, root.n, -0.0003)],
+    holds = [root];
+  let at = root.p,
+    way = first_way;
+  for (let j = 1; j <= SEGS; j++) {
+    const next = add(at, way, length / SEGS),
+      hold = skin.nearest(next, skin.round(next)) ?? holds[j - 1],
+      s = j / SEGS;
+    way = unit(add(add(hold.p, at, -1), along, bend * (length / SEGS)));
+    at = hold.p;
+    holds.push(hold);
+    points.push(
+      add(at, hold.n, layer * s ** 0.5 + lift * length * s ** 1.6 * 0.6),
+    );
+  }
+  // in alarm the same hair stands, each its own way
+  const wild = unit(
+      add(unit(add(points[1], points[0], -1)), [
+        random.normal(0, 0.45) + 0.2 * out,
+        0,
+        random.normal(0.25, 0.4),
+      ]),
+    ),
+    rise = random.uniform(0.6, 1.1),
+    stood = points.map((_, j) =>
+      add(
+        add(points[0], wild, (length * cos(rise) * j) / SEGS),
+        root.n,
+        (length * sin(rise) * j) / SEGS,
+      ),
+    );
+  return { points, holds, stood };
+}
+
+/** The streak: where it begins, which way it goes and how long and wide it is. */
+function streak_of(brow, genome, size) {
+  const a = genome["brow.swatch_at"] * brow.long,
+    { along } = brow.frame(a),
+    // the gene counts from the level, the way of the hairs from the line of the brow
+    level = (genome["brow.swatch_angle"] * PI) / 180,
+    angle = level - atan2(along[2], hypot(along[0], along[1])),
+    wide = (genome["brow.swatch_width"] / 1000) * size;
+  // from the lower edge of the brow to well above it, to be seen from afar
+  const low = brow.bend(a) - brow.half * 0.85,
+    long = min(
+      0.033 * size,
+      max(0.0225 * size, (brow.half * 1.7) / sin(angle) + 0.008 * size),
+    );
+  return { a, low, long, wide, way: [cos(angle), sin(angle)] };
+}
+
+/**
+ * Every hair of both brows: points at rest and in alarm, the skin that carries each.
+ * `side`: which brow has the streak ("l", "r" or null).
+ */
+export function grow_eyebrows(kit, genome, shape, id, side_of_streak = null) {
   if (!kit.brow_lines || genome["brow.density"] === undefined) return null;
   patch ??= make_patch();
   const random = random_of(`${id} brows`),
@@ -217,94 +294,119 @@ export function grow_eyebrows(kit, genome, shape, id) {
     thick = (genome["brow.thick"] / 1000) * size,
     stray = (genome["brow.stray"] * PI) / 180,
     hairs = [],
+    streak = [],
     shade = new Float32Array(kit.parts.body.count);
   for (const side of ["l", "r"]) {
     const brow = outline(kit, genome, shape, side, size),
+      { skin } = brow,
       out = side === "l" ? 1 : -1,
       shift = [random.next(), random.next()];
+    /** The skin at a place of the brow, with the ways along and up it. */
+    const spot = (a, b) => {
+      const { p, along } = brow.frame(a),
+        first = skin.nearest(p, skin.round(p));
+      if (!first) return null;
+      const across = unit(cross(along, first.n)),
+        up = across[2] < 0 ? across.map((c) => -c) : across,
+        near = add(p, up, b),
+        root = skin.nearest(near, skin.round(near));
+      return root && { root, along, up };
+    };
+    const line =
+      side === side_of_streak && genome["brow.swatch_at"] !== undefined
+        ? streak_of(brow, genome, size)
+        : null;
+    /** Whether the streak has this place for itself. */
+    const taken = (a, b) => {
+      if (!line) return false;
+      const x = a - line.a,
+        y = b - line.low,
+        on = x * line.way[0] + y * line.way[1];
+      return (
+        on > -0.001 &&
+        on < line.long &&
+        abs(y * line.way[0] - x * line.way[1]) < line.wide * 0.6
+      );
+    };
     const columns = ceil((brow.long * 1.06) / SIDE) + 1,
       rows = ceil(brow.top / SIDE) + 1;
     for (let x = -1; x < columns; x++)
       for (let y = -rows; y < rows; y++)
-        for (let rank = 0; rank < RANKS; rank++) {
-          if (rank >= part * RANKS) break;
+        for (let rank = 0; rank < part * RANKS; rank++) {
           const a = (x + patch[rank][0] + shift[0] - 0.5) * SIDE,
-            b = (y + patch[rank][1] + shift[1] - 0.5) * SIDE,
-            fill = brow.fill(a, b);
-          if (rank >= part * RANKS * fill) continue;
-          const { p, along } = brow.frame(a),
-            u = a / brow.long,
-            first = brow.skin.nearest(p, brow.skin.round(p));
-          if (!first) continue;
-          const across = unit(cross(along, first.n)),
-            up = across[2] < 0 ? across.map((c) => -c) : across,
-            near = brow.skin.round(add(p, up, b)),
-            root = brow.skin.nearest(add(p, up, b), near);
-          if (!root) continue;
+            b = (y + patch[rank][1] + shift[1] - 0.5) * SIDE;
+          if (rank >= part * RANKS * brow.fill(a, b) || taken(a, b)) continue;
+          const here = spot(a, b);
+          if (!here) continue;
+          const u = a / brow.long,
+            v = (b - brow.bend(a)) / brow.half;
           // upright at the nose, then lying outward; from both edges toward the middle
-          const v = (b - brow.bend(a)) / brow.half;
           const lean =
             1.05 * (1 - smooth(0, 0.3, u)) +
             0.22 * (1 - smooth(0.3, 0.75, u)) -
             0.2 * smooth(0.7, 1, u) -
             0.38 * max(-1, min(1, v)) * smooth(0.05, 0.35, u) +
             random.normal(0, stray);
-          let way = unit(
+          const way = unit(
             add(
-              along.map((c) => c * cos(lean)),
-              up,
+              here.along.map((c) => c * cos(lean)),
+              here.up,
               sin(lean),
             ),
           );
-          const length =
-              long *
-              (0.72 + 0.4 * sin(PI * min(1, max(0, u)) ** 0.8)) *
-              random.uniform(0.7, 1.15),
-            lift = genome["brow.lift"] * random.uniform(0.6, 1.4),
-            layer = random.uniform(0.0003, 0.0009);
-          const points = [add(root.p, root.n, -0.0003)],
-            holds = [root];
-          let at = root.p;
-          for (let j = 1; j <= SEGS; j++) {
-            const next = add(at, way, length / SEGS),
-              hold =
-                brow.skin.nearest(next, brow.skin.round(next)) ?? holds[j - 1],
-              s = j / SEGS;
-            way = unit(add(add(hold.p, at, -1), along, 0.12 * (length / SEGS)));
-            at = hold.p;
-            holds.push(hold);
-            points.push(
-              add(
-                at,
-                hold.n,
-                layer * s ** 0.5 + lift * length * s ** 1.6 * 0.6,
-              ),
-            );
-          }
-          // in alarm the same hair stands, each its own way
-          const wild = unit(
-              add(unit(add(points[1], points[0], -1)), [
-                random.normal(0, 0.45) + 0.2 * out,
-                0,
-                random.normal(0.25, 0.4),
-              ]),
-            ),
-            rise = random.uniform(0.6, 1.1),
-            stood = points.map((_, j) =>
-              add(
-                add(points[0], wild, (length * cos(rise) * j) / SEGS),
-                root.n,
-                (length * sin(rise) * j) / SEGS,
-              ),
-            );
           hairs.push({
-            points,
-            holds,
-            stood,
+            ...lay(skin, here.root, way, here.along, random, {
+              length:
+                long *
+                (0.72 + 0.4 * sin(PI * min(1, max(0, u)) ** 0.8)) *
+                random.uniform(0.7, 1.15),
+              lift: genome["brow.lift"] * random.uniform(0.6, 1.4),
+              layer: random.uniform(0.0003, 0.0009),
+              bend: 0.12,
+              out,
+            }),
             width: thick * random.uniform(0.8, 1.2),
             tone: random.uniform(0.75, 1.12),
           });
         }
+    if (line) {
+      const middle = spot(line.a, line.low + line.long * 0.4),
+        way = unit(
+          add(
+            middle.along.map((c) => c * line.way[0]),
+            middle.up,
+            line.way[1],
+          ),
+        );
+      // close together, one row behind the other, so that it reads as a line
+      const hair = min(0.009 * size, line.long * 0.5),
+        steps = ceil((line.long - hair) / (0.0011 * size)),
+        across = max(3, Math.round(line.wide / (0.0006 * size)));
+      for (let i = 0; i <= steps; i++)
+        for (let k = 0; k < across; k++) {
+          const on =
+              ((i + random.uniform(-0.4, 0.4)) / steps) * (line.long - hair),
+            off =
+              ((k + 0.5 + random.uniform(-0.3, 0.3)) / across - 0.5) *
+              line.wide,
+            here = spot(
+              line.a + on * line.way[0] - off * line.way[1],
+              line.low + on * line.way[1] + off * line.way[0],
+            );
+          if (!here) continue;
+          streak.push({
+            ...lay(skin, here.root, way, way, random, {
+              length: hair * random.uniform(0.9, 1.1),
+              lift: 0.08,
+              layer: random.uniform(0.0016, 0.0022), // over the hairs beside it
+              bend: 0.5,
+              out,
+            }),
+            width: 0.0006 * size,
+            tone: random.uniform(0.85, 1.05),
+          });
+        }
+    }
     // the skin under a full brow is a little darker with it
     const { body } = shape.parts;
     for (let i = 0; i < shade.length; i++) {
@@ -326,14 +428,27 @@ export function grow_eyebrows(kit, genome, shape, id) {
       shade[i] = max(shade[i], 0.5 * sqrt(part) * brow.fill(a, b));
     }
   }
-  return { hairs, shade };
+  return { hairs, streak, shade };
 }
 
-/** The brows as lists for a mesh, as in KitLashes.js, with `shade` for the skin. */
-export function eyebrow_surface(kit, genome, shape, id, faces) {
-  const grown_now = grow_eyebrows(kit, genome, shape, id);
-  if (!grown_now) return null;
-  const { hairs, shade } = grown_now;
+/**
+ * The brows as lists for a mesh, as in KitLashes.js, with `shade` for the skin and the same
+ * lists for the `streak`, if there is one: `swatch` is its { side, colour }.
+ */
+export function eyebrow_surface(kit, genome, shape, id, faces, swatch) {
+  const all = grow_eyebrows(kit, genome, shape, id, swatch?.side);
+  if (!all) return null;
+  const own = colour_of({ hsv: ["hair.h", "hair.s", "hair.v"] }, genome, 0);
+  return {
+    ...lists_of(kit, shape, all.hairs, own, faces),
+    shade: all.shade,
+    streak: all.streak.length
+      ? lists_of(kit, shape, all.streak, swatch.colour, faces)
+      : null,
+  };
+}
+
+function lists_of(kit, shape, hairs, hair, faces) {
   const n = hairs.length * PER,
     part = kit.parts.body,
     out = {
@@ -347,8 +462,7 @@ export function eyebrow_surface(kit, genome, shape, id, faces) {
       index: [],
       moves: {},
     };
-  const hair = colour_of({ hsv: ["hair.h", "hair.s", "hair.v"] }, genome, 0),
-    alarm = new Float32Array(n * 3),
+  const alarm = new Float32Array(n * 3),
     carried = [];
   hairs.forEach(({ points, holds, stood, width, tone }, i) => {
     const first = i * PER;
@@ -379,7 +493,6 @@ export function eyebrow_surface(kit, genome, shape, id, faces) {
         out.index.push(first + j * 2, first + j * 2 + 1, first + PER - 1);
     }
   });
-  out.shade = shade;
   if (!faces) return out;
   const wanted = (name) => faces === true || faces.includes(name);
   if (wanted("hairAlert")) out.moves.hairAlert = alarm;
