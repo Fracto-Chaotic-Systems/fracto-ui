@@ -28,7 +28,6 @@ const OUTER = (() => {
   return {
     ...outer,
     deep: outer.radius - inner.radius,
-    step: outer.rise - inner.rise,
   };
 })();
 
@@ -45,9 +44,9 @@ function folded(people) {
 
 /**
  * Lines from front to back: { people, y, z, edge, carpet: { z, width } }, y and z of the floor
- * under the pedestals, `edge` the z of the tier's step (null for the first, on the ground).
+ * under the pedestals, `edge` the z of the tier's step (null for a line on the ground).
  * Several worlds of one torch: a line each, as their rings. One world: folded, if it is
- * large, onto tiers as far apart as rings are.
+ * large, into lines as far apart as rings are, all on one level as its ring is.
  */
 export function team_lines(people) {
   const numbers = [...new Set(people.map(({ place }) => place.number))].sort(
@@ -66,18 +65,18 @@ export function team_lines(people) {
       layout && layout.rings.find(({ number }) => number === numbers[i]);
     return ring
       ? measures(layout, ring)
-      : { ...OUTER, radius: i * OUTER.deep, rise: i * OUTER.step };
+      : { ...OUTER, radius: i * OUTER.deep, rise: 0 };
   });
   return lines.map((line, i) => {
     const { radius, rise, edge } = rings[i],
       z = rings[0].radius - radius,
-      // the innermost ring looks onto the basin, all carpet; here it gets a strip like the others
+      // the innermost ring looks onto the round carpet, on its own level: here, a strip of it
       carpet = rings[i].carpet ?? OUTER.carpet;
     return {
       people: line,
       y: rise - rings[0].rise,
       z,
-      edge: i ? z + edge : null,
+      edge: layout && i ? z + edge : null,
       carpet: { z: z + carpet.ahead, width: carpet.width },
     };
   });

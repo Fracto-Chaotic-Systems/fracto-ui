@@ -169,8 +169,8 @@ test("at human scale a person can use the aisles, paths, steps and doorway", () 
         );
       }
       assert.ok(
-        Math.abs(ring.elevation_m - (index + 1) * plan.riser_m) < 1e-9,
-        "one step up per tier",
+        Math.abs(ring.elevation_m - index * plan.riser_m) < 1e-9,
+        "the innermost ring is on the floor, then one step up per tier",
       );
     });
   }
@@ -211,7 +211,9 @@ test("every pedestal keeps its personal space from its neighbours, its step and 
       }
     }
     layout.rings.forEach((ring, index) => {
-      assert.ok(ring.riser <= ring.radius - PERSONAL + 0.2);
+      if (index) assert.ok(ring.riser <= ring.radius - PERSONAL + 0.2);
+      else assert.equal(ring.riser, null, "no step round the disk's carpet");
+      assert.ok(layout.plan.floor <= ring.radius - PERSONAL + 0.2);
       assert.ok(
         tier_outer_radius(layout, index) >= ring.radius + PERSONAL - 0.2,
       );
@@ -263,9 +265,9 @@ test("outer rings have a walking path that reaches the aisle; the aisle stays cl
         assert.ok(
           ring.walkway.radius - ring.walkway.width / 2 >= ring.riser - 0.2,
         );
-        assert.equal(step_off_radius(ring), ring.walkway.radius);
+        assert.equal(step_off_radius(layout, ring), ring.walkway.radius);
       } else {
-        assert.equal(step_off_radius(ring), ring.riser);
+        assert.equal(step_off_radius(layout, ring), layout.plan.floor);
       }
       for (const emblem of pairs) {
         const at = emblem_position(layout, ring, emblem);

@@ -42,8 +42,9 @@ export const tier_outer_radius = (layout, index) =>
   layout.rings[index + 1]?.riser ?? layout.plan.wall;
 
 // Where a docent stepping off a pedestal towards the centre arrives: the ring's walking
-// path, or (innermost ring) the edge of its tier above the centre floor.
-export const step_off_radius = (ring) => ring.walkway?.radius ?? ring.riser;
+// path, or (innermost ring) the edge of the carpet round the transport disk.
+export const step_off_radius = (layout, ring) =>
+  ring.walkway?.radius ?? layout.plan.floor;
 
 // The square window that frames one ring alone: [left, top, size].
 export function ring_window(layout, ring) {

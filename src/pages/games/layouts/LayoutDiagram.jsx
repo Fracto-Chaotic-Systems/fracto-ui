@@ -29,7 +29,7 @@ function Emblem({ layout, ring, emblem, hue, on_emblem, selected }) {
   // Markers and lettering are enlarged in the big rooms so they stay readable.
   const k = layout.plan.marker_scale;
   const from = plan_point(layout, ring.radius - 13 * k, emblem.angle);
-  const to = plan_point(layout, step_off_radius(ring), emblem.angle);
+  const to = plan_point(layout, step_off_radius(layout, ring), emblem.angle);
   const pick = on_emblem ? () => on_emblem(ring, emblem) : undefined;
   return (
     <g
@@ -97,10 +97,11 @@ function Emblem({ layout, ring, emblem, hue, on_emblem, selected }) {
 }
 
 // The edge of each tier is the one step up to it: an unbroken circle of medium weight,
-// drawn over the carpet, because the carpet rises with the tier there.
+// drawn over the carpet, because the carpet rises with the tier there. The innermost ring
+// has none: it stands on the floor, level with the carpet round the transport disk.
 function TierEdges({ layout }) {
   const { center } = layout_view(layout);
-  return layout.rings.map((ring) => (
+  return layout.rings.slice(1).map((ring) => (
     <circle
       key={ring.number}
       cx={center}
@@ -331,7 +332,7 @@ function Ring({ layout, ring, hue, on_ring, on_emblem, selected_label }) {
 
 /**
  * Plan view of one torch world's room, drawn from the sizes that come with its layout:
- * the tiers (one ring of pedestals on each, a step above the one inside it), the wall
+ * the tiers (one ring of pedestals on each; the first is the floor, every further one a step up), the wall
  * with the doorway and arc of torches at the east, the aisle and walking paths, and the
  * transport disk at the centre. Ring colour is the world's pattern colour; kind is also
  * shown by shape, reflection by a white fill.

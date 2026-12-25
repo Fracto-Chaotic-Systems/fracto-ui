@@ -1668,7 +1668,8 @@ export const APP_GAMES_TEXT = {
   [POPULATION_TEXT.look_head]: "head",
   [POPULATION_TEXT.team]: "The team of {name}",
   [POPULATION_TEXT.arrive]: "Arrive again",
-  [POPULATION_TEXT.pedestal_failed]: "The pedestals could not be loaded, so the docents stand on the floor.",
+  [POPULATION_TEXT.pedestal_failed]:
+    "The pedestals could not be loaded, so the docents stand on the floor.",
   [POPULATION_TEXT.team_help]: "Select a docent to look closer.",
   [POPULATION_TEXT.team_counts]:
     "{count} docents: {approved} approved, {revise} need work, {open} not reviewed.",
@@ -2310,7 +2311,7 @@ export const APP_GAMES_TEXT = {
   [LAYOUTS_TEXT.axis]:
     "Dashed axis: the real line. The doorway is in the wall at the east; rooms are met largest first from the door westward, ending with the inline rooms at the west. A number without a ring is the central disk.",
   [LAYOUTS_TEXT.halves]:
-    "Upper half: positive-i side. Lower half: reflections. Rings outward are octaves; each ring stands on its own tier, one step above the one inside it.",
+    "Upper half: positive-i side. Lower half: reflections. Rings outward are octaves. The innermost ring is level with the carpet round the transport disk; each further ring stands one step above the one inside it.",
   [LAYOUTS_TEXT.door]: "door",
   [LAYOUTS_TEXT.disk]: "transport disk",
   [LAYOUTS_TEXT.node]: "node",
@@ -2329,7 +2330,7 @@ export const APP_GAMES_TEXT = {
   [LAYOUTS_TEXT.ring_diameter]: "Ring diameter (pedestal to pedestal)",
   [LAYOUTS_TEXT.units]: "plan units",
   [LAYOUTS_TEXT.scale_note]:
-    "Sizes are set at human scale (aisle 1.2 m, walking paths 0.75 m, doorway 1.0 m by 2.1 m, one 0.17 m step to each tier), which puts the Torch 15 room at about 6.7 m across. Working values, not yet confirmed.",
+    "Sizes are set at human scale (aisle 1.2 m, walking paths 0.75 m, doorway 1.0 m by 2.1 m, one 0.17 m step to each tier after the first), which puts the Torch 15 room at about 6.7 m across. Working values, not yet confirmed.",
   [LAYOUTS_TEXT.docent_rule]:
     "Docents walk only on the carpet, along the middle of the path (dashed), turning tightly; they never cut between the emblems. From a pedestal they hop over the bare stone to the nearest carpet (dotted).",
   [LAYOUTS_TEXT.drill]:

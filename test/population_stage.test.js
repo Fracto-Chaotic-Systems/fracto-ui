@@ -41,7 +41,7 @@ test("a torch's worlds stand as far apart, and as high, as the rings of its room
   }
 });
 
-test("one world's large team is folded onto tiers like those between rings", () => {
+test("one world's large team is folded into lines as far apart as rings, on one level", () => {
   for (const [count, rows] of [
     [1, 1],
     [3, 1],
@@ -57,7 +57,7 @@ test("one world's large team is folded onto tiers like those between rings", () 
     );
     lines.forEach((line, i) => {
       near(line.z, -1.95 * i);
-      near(line.y, 0.17 * i);
+      assert.deepEqual([line.y, line.edge], [0, null]);
       near(line.carpet.z - line.z, 0.975); // as far as the hop goes (controls.py)
     });
   }
