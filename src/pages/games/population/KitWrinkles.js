@@ -14,19 +14,19 @@ const AGES = [0.55, 0.95]; // of the gene `age`: none yet, all there
  *  lids, and (the same everywhere) a number of the docent's own plus how much age shows. */
 export function wrinkle_places(
   { source, count },
-  { at, near, fold },
+  { at, near, fold, lift },
   genome,
   id,
   total,
 ) {
   const out = new Float32Array(total * 4),
-    folds = new Float32Array(total),
+    folds = new Float32Array(total * 2),
     own = Math.floor(random_of(`${id} wrinkles`).next() * 500),
     much = 0.98 * smooth(...AGES, genome.age);
   for (let i = 0; i < count; i++) {
     const s = source[i];
     out.set([at[s * 2], at[s * 2 + 1], near[s], own + much], i * 4);
-    folds[i] = fold[s];
+    folds.set([fold[s], lift[s]], i * 2);
   }
   return { wrinkle: out, wrinkleFold: folds };
 }
@@ -38,21 +38,23 @@ float wrinkleRandom(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 // how deep the skin is folded at a place, 0 to 1; w: finest detail that a pixel can hold
 float wrinkleDepth(vec4 p, float own, float w) {
   float deep = 0.0;
-  // crow's feet: they start beside the corner, spread, bend away from the middle, and fork
-  vec2 q = vec2(p.x + 0.1, p.y - 0.03);
-  if (q.x > 0.0) {
-    float d = length(q), a = atan(q.y, q.x);
+  // crow's feet: they start beside the corner, one above the other, and run level, away
+  // from the eye; short finer ones lie between them (user, 2026-12-25: never upward)
+  if (p.x > 0.0) {
     for (int i = 0; i < 7; i++) {
       float n = float(i), r1 = wrinkleRandom(own + n), r2 = wrinkleRandom(own + n + 20.0),
         r3 = wrinkleRandom(own + n + 40.0);
-      float fine = i < 5 ? 1.0 : 0.6;
-      float way = i < 5 ? (n - 1.8) * 0.3 + (r1 - 0.5) * 0.2 : (r1 - 0.45) * 1.3;
-      float start = i < 5 ? 0.17 + 0.06 * r2 : 0.34 + 0.14 * r2;
-      float end = i < 5 ? 0.72 + 0.45 * r3 - 0.05 * abs(n - 2.0) : 0.62 + 0.4 * r3;
-      float off = d * sin(a - way - way * 0.35 * (d - 0.2)) + 0.007 * sin(d * 24.0 + r1 * 6.0);
-      float wide = 0.016 * fine;
+      bool first = i < 5;
+      float fine = first ? 1.0 : 0.6;
+      float high = first ? (1.6 - n) * 0.066 + (r1 - 0.5) * 0.03 : 0.07 - 0.2 * r1;
+      float start = first ? 0.06 + 0.05 * r2 + 0.02 * abs(n - 2.0) : 0.24 + 0.16 * r2;
+      float end = first ? 0.62 + 0.45 * r3 - 0.06 * abs(n - 2.0) : 0.55 + 0.3 * r3;
+      // a little closer together at the corner; what lies above it stays level
+      float gather = high > 0.0 ? 1.0 : mix(0.65, 1.0, smoothstep(0.0, 0.35, p.x));
+      float off = p.y - high * gather - 0.005 * sin(p.x * 17.0 + r1 * 6.0);
+      float wide = 0.015 * fine;
       float line = exp(-off * off / (wide * wide + w * w)) * wide / sqrt(wide * wide + w * w);
-      deep = max(deep, fine * line * smoothstep(start - 0.05, start + 0.06, d) * (1.0 - smoothstep(end - 0.28, end, d)));
+      deep = max(deep, fine * line * smoothstep(start - 0.05, start + 0.08, p.x) * (1.0 - smoothstep(end - 0.3, end, p.x)));
     }
   }
   // folds along the lids, uneven, broken here and there, finer than the feet
@@ -75,11 +77,17 @@ export function draw_wrinkles(shader) {
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <common>",
-      "#include <common>\nattribute vec4 wrinkle;\nattribute float wrinkleFold;\nvarying vec4 vWrinkle;\nvarying float vWrinkleFold;",
+      "#include <common>\nattribute vec4 wrinkle;\nattribute vec2 wrinkleFold;\nvarying vec4 vWrinkle;\nvarying float vWrinkleFold;",
     )
     .replace(
       "#include <begin_vertex>",
-      "#include <begin_vertex>\n  vWrinkle = wrinkle;\n  vWrinkleFold = wrinkleFold;",
+      "#include <begin_vertex>\n  vWrinkle = wrinkle;\n  vWrinkleFold = wrinkleFold.x;",
+    )
+    .replace(
+      "#include <morphtarget_vertex>",
+      `#include <morphtarget_vertex>
+  // a lid draws the skin beside it down, a brow draws it up; crow's feet stay level
+  vWrinkle.y += (transformed.z - position.z) * wrinkleFold.y;`,
     );
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${LINES}`)

@@ -131,6 +131,7 @@ test("wrinkles come with age, and each docent has its own", () => {
       at: new Float32Array(2),
       near: new Float32Array(1),
       fold: new Float32Array(1),
+      lift: new Float32Array(1),
     },
     of = (age, id) =>
       wrinkle_places({ source: [0], count: 1 }, places, { age }, id, 1)

@@ -191,7 +191,8 @@ export function lid_shapes(kit, shape, open_normal, brow = 0) {
     shut = body.slice(),
     at = new Float32Array(n * 2),
     close = new Float32Array(n).fill(9),
-    fold = new Float32Array(n);
+    fold = new Float32Array(n),
+    lift = new Float32Array(n);
   for (const [side, name] of Object.entries(SIDES))
     for (const kind of [
       "eyeBlink",
@@ -246,6 +247,8 @@ export function lid_shapes(kit, shape, open_normal, brow = 0) {
         const v = ball.centre.map((x, c) => body[k + c] - x);
         at[i * 2] = atan2(v[0] * Math.sign(ball.centre[0]), -v[1]);
         at[i * 2 + 1] = asin(v[2] / (hypot(...v) || 1e-9));
+        // how much a metre up is, seen from the middle of the eye
+        lift[i] = 1 / max(hypot(v[0], v[1]), 1e-3);
         close[i] = far[i] / size;
         fold[i] = seen(to, ball)[1] * DEGREE;
         if (hypot(...move.subarray(k, k + 3)) < 1e-4) continue;
@@ -295,5 +298,5 @@ export function lid_shapes(kit, shape, open_normal, brow = 0) {
   }
   const normal = normals_of(shut, part.index, part.source);
   for (let k = 0; k < n * 3; k++) normal[k] -= open_normal[k];
-  return { moves, normal, places: { at, near: close, fold } };
+  return { moves, normal, places: { at, near: close, fold, lift } };
 }
