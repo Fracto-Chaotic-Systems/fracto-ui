@@ -517,6 +517,7 @@ export function create_character(
   );
   const bright = kit.hair.swatches?.colour ?? { s: 1, v: 1 };
   const drawn = create_hair_mesh(hair, {
+    swatch_seed: hair.swatch?.seed ?? 0,
     swatch_colour: hsv(
       kit.pattern_hue[world_base(world)] ?? 30,
       bright.s,

@@ -15,9 +15,12 @@
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 
 const SEGS = HAIR_POINTS - 1;
+const AHEAD = 0.006; // metres
+const OVER = 0.015; // the ribbon rides this high over the middle of a lock
+const OUTMOST = 0.72; // of half the breadth of the hair
 const EVERY = 11; // seconds from one wave of its own to the next
 /** Guide curves side by side across the ribbon. */
-export const RIBBON_ROWS = 5;
+export const RIBBON_ROWS = 9;
 const { hypot, sin, cos, min, max, sqrt, PI } = Math;
 const WAYS = {
   swatchAhead: [0, -1, 0],
@@ -54,32 +57,72 @@ const cross = (a, b) => [
 const beside = (a, b) => unit(plus(a, b, -dot(a, b)));
 
 /**
- * Where the row stands: its middle, the skin's normal and its line, front to back. Its
- * front end is at the hairline: in the direction `turn` (degrees from the front, the
- * docent's left positive) the lowest hair not under `rise`.
- * `roots`: places where hair grows, with the skin's normal there: { p, n }.
+ * Where the row stands: its middle, the skin's normal and its line, which runs front to back,
+ * parallel to the middle line of the head wherever it stands (user, 2026-12-25). Its first
+ * hair is the frontmost there is on that line, so it is always at the hairline, uncovered.
+ * `place.turn` and `turn`: how far to the side, in degrees from the front (the docent's left
+ * positive); behind the ears it is the lowest hair in that direction instead. `roots`: places
+ * where hair grows, with the skin's normal there: { p, n }.
  */
 export function swatch_row(place, turn, wide, centre, roots) {
-  const seen = roots.map(({ p, n }) => {
-    const d = unit(minus(p, centre));
-    const angle = (Math.atan2(d[0], -d[1]) * 180) / PI - place.turn - turn;
-    return {
-      p,
-      n,
-      off: Math.abs(((((angle + 180) % 360) + 360) % 360) - 180),
-      rise: (Math.asin(d[2]) * 180) / PI,
-    };
-  });
-  let edge = [];
-  for (let span = 4; edge.length < 4 && span < 180; span *= 1.6)
-    edge = seen.filter((q) => q.off < span && q.rise >= place.rise);
+  const to = place.turn + turn,
+    seen = roots.map(({ p, n }) => {
+      const d = unit(minus(p, centre)),
+        angle = (Math.atan2(d[0], -d[1]) * 180) / PI - to;
+      return {
+        p,
+        n,
+        off: Math.abs(((((angle + 180) % 360) + 360) % 360) - 180),
+        rise: (Math.asin(d[2]) * 180) / PI,
+      };
+    });
+  let edge = [],
+    order = (a, b) => a.rise - b.rise;
+  if (Math.abs(to) < 90) {
+    const top = seen.filter((q) => q.rise >= place.rise),
+      half = top.reduce((sum, q) => max(sum, Math.abs(q.p[0] - centre[0])), 0),
+      // not so far out that the line would only touch the side of the head
+      aside = max(-OUTMOST, min(OUTMOST, 0.9 * sin((to * PI) / 180))) * half;
+    for (let span = 0.007; edge.length < 6 && span < 0.2; span *= 1.5)
+      edge = top.filter((q) => Math.abs(q.p[0] - centre[0] - aside) < span);
+    // first along the way over the head: the forehead is upright, so not just the foremost
+    const way = ({ p: q }) => Math.atan2(q[2] - centre[2], centre[1] - q[1]);
+    order = (a, b) => way(a) - way(b);
+  } else
+    for (let span = 4; edge.length < 4 && span < 180; span *= 1.6)
+      edge = seen.filter((q) => q.off < span && q.rise >= place.rise);
   if (!edge.length) edge = seen;
-  // the second lowest: one stray root does not make a hairline
-  const { p, n } = edge.sort((a, b) => a.rise - b.rise)[
-    min(1, edge.length - 1)
-  ];
-  const line = beside([0, 0, 1], n); // away from the edge, up the head
-  return { root: plus(p, line, wide / 2), normal: unit(n), line };
+  const { p, n } = edge.sort(order)[0];
+  let line = cross([1, 0, 0], unit(n));
+  line = unit(hypot(...line) > 0.2 ? line : beside([0, 1, 0], n));
+  if (line[1] + line[2] < 0) line = line.map((x) => -x);
+  // its first hair stands a little before the others, so that none covers it
+  return { root: plus(p, line, wide / 2 - AHEAD), normal: unit(n), line };
+}
+
+/**
+ * How far out from `p`, along `n`, the hair below or across it reaches. `points`: all guides,
+ * of which the first `rows` are the other hair.
+ */
+function hair_above(points, rows, p, n, near) {
+  let top = 0;
+  // guides have few points, far apart: look between them too
+  for (let at = 0; at < rows * SEGS * 3; at++) {
+    const part = at % 3,
+      seg = (at - part) / 3,
+      i = (seg + Math.floor(seg / SEGS)) * 3,
+      f = part / 3,
+      x = points[i] * (1 - f) + points[i + 3] * f - p[0],
+      y = points[i + 1] * (1 - f) + points[i + 4] * f - p[1],
+      z = points[i + 2] * (1 - f) + points[i + 5] * f - p[2],
+      high = x * n[0] + y * n[1] + z * n[2];
+    if (high < top - 0.02 || high > 0.07) continue;
+    const beside = x * x + y * y + z * z - high * high;
+    if (beside > near * near) continue;
+    // a lock is thickest along its middle
+    top = max(top, high + OVER * (1 - beside / (near * near)));
+  }
+  return top;
 }
 
 /** Points along the forehead, from the docent's right to its left. */
@@ -252,6 +295,9 @@ export function pose_swatch(swatch, points, normals, values, seconds = 0) {
     );
 
   // -- walk it out, clear of the head and on top of the other hair
+  const rides = max(0, 1 - pull) * (1 - near_skin),
+    near = 0.026;
+  let raised = 0;
   const path = [root],
     out = [n0],
     span = [line];
@@ -263,8 +309,21 @@ export function pose_swatch(swatch, points, normals, values, seconds = 0) {
       off =
         layer * (1 - 0.75 * held) * smooth(0, 0.22, t) * (1 - bare) +
         0.005 * bare,
-      n = body.settle(p, off, true, drape > 0.5),
-      went = unit(minus(p, path[i]));
+      n = body.settle(p, off, true, drape > 0.5);
+    if (rides > 0.01) {
+      // up over the hair it crosses, and gently down behind it
+      const up = hair_above(points, first, p, n, near);
+      raised = max(up, raised - 0.35 * step) * rides * smooth(0, 0.16, t);
+      for (let k = 0; k < 3; k++) p[k] += n[k] * raised;
+      // the head grows wider behind the brow: go over it, not round it
+      const want = plus(path[i], d, step),
+        pushed = dot(minus(p, want), n),
+        over = [0, n[1], n[2]],
+        steep = max(0.3, dot(over, over)),
+        up_and_over = plus(want, over, pushed / steep);
+      for (let k = 0; k < 3; k++) p[k] += (up_and_over[k] - p[k]) * rides;
+    }
+    const went = unit(minus(p, path[i]));
     path.push(plus(path[i], went, step));
     // the row runs with the hair, so the ribbon turns over at its root and then lies
     // flat on what is under it; held free it keeps the face it has

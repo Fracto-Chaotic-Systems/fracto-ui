@@ -25,6 +25,8 @@ const cross = (a, b) => [
   a[0] * b[1] - a[1] * b[0],
 ];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** How much of the hair's way to the side the swatch still goes. */
+const SIDEWAYS = 0.15;
 const calm = (style) => min(1, max(0, style.sleek ?? 0));
 
 /** Repeatable random numbers from a name: the same individual, the same hair. */
@@ -534,16 +536,15 @@ export function grow_hair(kit, genome, head, seed) {
     };
     const strands = Array.from({ length: 64 }, () => {
       const u = rng.uniform(-0.5, 0.5),
-        at = Math.round((u + 0.5) * (RIBBON_ROWS - 1)),
-        off = (u + 0.5 - at / (RIBBON_ROWS - 1)) * wide;
+        at = Math.round((u + 0.5) * (RIBBON_ROWS - 1));
       return {
         lock: at,
-        away: row.line.map((x) => x * off + rng.normal(0, 0.0003)),
+        away: row.line.map(() => rng.normal(0, 0.0002)),
         short: 0.02 + 0.5 * u * u + rng.uniform(0, 0.05),
         fan: [0, 0, 0],
         high: 0,
         twist: rng.normals(0.25),
-        width: 0.0015 * rng.uniform(0.7, 1.3),
+        width: ((2.1 * wide) / RIBBON_ROWS) * rng.uniform(0.85, 1.15),
         tone: rng.uniform(0.86, 1.1),
         stem: 1,
       };
@@ -555,6 +556,20 @@ export function grow_hair(kit, genome, head, seed) {
       layer: volume * 1.15 + 0.005 * size,
       seed: rng.uniform(0, 6.28),
     };
+    // no other hair grows in its way: before it, beside its foot, or where it lies down
+    const across = [1, 0, 0].map((x, k) => x - row.normal[k] * row.normal[0]);
+    growths[0][0].strands = growths[0][0].strands.filter((s) => {
+      const from = growths[0][0].locks[s.lock].root.map(
+          (x, k) => x + s.away[k] - row.root[k],
+        ),
+        by = (to) => from.reduce((sum, x, k) => sum + x * to[k], 0),
+        ahead = by(row.line);
+      return (
+        ahead < -0.03 * size ||
+        ahead > wide * 0.5 + 0.02 * size ||
+        abs(by(across)) > 0.007 * size
+      );
+    });
     growths.push([
       {
         locks: Array(RIBBON_ROWS).fill(lock),
@@ -578,6 +593,21 @@ const resample = (list, segs) =>
       f = at - i;
     return list[i].map((x, k) => x * (1 - f) + list[i + 1][k] * f);
   });
+
+/**
+ * The swatch's own course (user, 2026-12-25): parallel to the middle line of the head. As high
+ * and as curved as the hair beside it, but what that hair goes to the side, it goes back.
+ */
+function straight_back(points) {
+  const out = points.slice();
+  for (let i = 3; i < points.length; i += 3) {
+    const d = [0, 1, 2].map((k) => points[i + k] - points[i + k - 3]),
+      long = hypot(...d),
+      to = unit([d[0] * SIDEWAYS, d[1] + abs(d[0]) * 0.9, d[2]]);
+    for (let k = 0; k < 3; k++) out[i + k] = out[i + k - 3] + to[k] * long;
+  }
+  return out;
+}
 
 /**
  * Lays the swatch along the locks beside it, in every state of the hair, at its own
@@ -629,7 +659,7 @@ function follow_neighbours({ root, normal, lift }, growths, rest, moves) {
   };
   const still = curve(null);
   for (let row = first; row < first + own.length; row++)
-    rest.points.set(still, row * width);
+    rest.points.set(straight_back(still), row * width);
   for (const state of Object.values(moves)) {
     const there = curve(state).map((x, i) => x - still[i]);
     for (let row = first; row < first + own.length; row++)

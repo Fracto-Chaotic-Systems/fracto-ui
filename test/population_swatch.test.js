@@ -180,9 +180,9 @@ test("in shyness it lies over the ear on its own side", () => {
 
 test("the row begins at the hairline, wherever that is, and runs back from it", () => {
   const roots = [];
-  for (let a = 0; a < 72; a++)
+  for (let a = 0; a < 360; a++)
     for (let e = 0; e <= 30; e++) {
-      const x = (a / 36) * Math.PI,
+      const x = (a / 180) * Math.PI,
         rise = 20 + 15 * Math.cos(x) + e * 2, // higher in front than behind
         y = (rise / 180) * Math.PI;
       if (rise > 88) continue;
@@ -203,12 +203,17 @@ test("the row begins at the hairline, wherever that is, and runs back from it", 
     );
     const tip = root.map((x, k) => x - line[k] * 0.00625),
       rise = (Math.asin(tip[2] / Math.hypot(...tip)) * 180) / Math.PI,
-      edge = 20 + 15 * Math.cos((turn / 180) * Math.PI);
+      edge = 20 + 15 * Math.cos(Math.atan2(tip[0], -tip[1]));
     assert.ok(Math.abs(rise - edge) < 2.5, `${rise} at a hairline of ${edge}`);
     assert.equal(
       Math.sign(Math.round(tip[0] * 20)),
       Math.sign(turn),
       "its own side",
+    );
+    assert.equal(
+      Math.abs(line[0]),
+      0,
+      "parallel to the middle line of the head",
     );
     assert.ok(line[1] > 0 && line[2] > 0, "back and up the head");
     assert.ok(
