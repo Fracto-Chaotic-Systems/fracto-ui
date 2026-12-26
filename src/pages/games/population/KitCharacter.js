@@ -13,6 +13,7 @@ import { brow_shapes, from_lids } from "./KitBrows.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
 import { iris_places, paint_iris } from "./KitIris.js";
+import { lid_shade } from "./KitLidShade.js";
 import { grow_hair } from "./KitHair.js";
 import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
 import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
@@ -349,11 +350,17 @@ export function create_kit_materials(kit, file_url, on_load) {
             light_lids(shader);
             draw_wrinkles(shader);
           };
-        if (name === "eyes" && map)
-          paint_iris(material, map.replace("eye_", ""));
         materials.set(key, material);
       }
       return materials.get(key);
+    },
+    /** Eyes of one docent, whose lids shade them; whoever asks for it disposes of it. */
+    eyes(genome, lids) {
+      const shared = this.get("eyes", genome),
+        kind = fill_name(kit.materials.eyes.map ?? "", kit, genome),
+        own = shared.clone();
+      if (shared.map) paint_iris(own, kind.replace("eye_", ""), lids);
+      return own;
     },
     dispose() {
       for (const item of [...textures.values(), ...materials.values()])
@@ -460,7 +467,7 @@ export function create_character(
       (kit.parts[name].count / kit.parts[name].strand) *
         Math.min(1, genome[count] / all),
     );
-  let cloth_normal;
+  let cloth_normal, skin, eye_material, lid_edges;
   const add_mesh = (name, material, { geometry, names }) => {
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = name;
@@ -486,15 +493,23 @@ export function create_character(
         .map((eye) => kit.joint[eye])
         .filter((j) => j !== undefined)
         .map((j) => Array.from(shape.joints.subarray(j * 3, j * 3 + 3)));
+      const iris = iris_places(surfaces[0], centres, genome, id);
       made.geometry.setAttribute(
         "iris",
-        new THREE.BufferAttribute(
-          iris_places(surfaces[0], centres, genome, id),
-          4,
-        ),
+        new THREE.BufferAttribute(iris.places, 4),
       );
+      if (skin) lid_edges = lid_shade(kit, body, skin.mesh, skin.source, iris);
+      eye_material = materials.eyes(genome, lid_edges);
     }
-    add_mesh(name, materials.get(name, genome), made);
+    add_mesh(
+      name,
+      name === "eyes" && eye_material
+        ? eye_material
+        : materials.get(name, genome),
+      made,
+    );
+    if (surfaces[0]?.name === "body")
+      skin = { mesh: meshes.at(-1), source: surfaces[0].source };
   }
   const lashes = lash_surface(kit, genome, shape, id, faces);
   if (lashes)
@@ -605,13 +620,9 @@ export function create_character(
             ? half_way(values[whole_of(name)] ?? 0)
             : (values[name] ?? 0);
         });
-      hair_pose(
-        drawn,
-        place_joints(body, pose),
-        values,
-        with_extra(soon),
-        alive,
-      );
+      const placed = place_joints(body, pose);
+      lid_edges?.follow(placed);
+      hair_pose(drawn, placed, values, with_extra(soon), alive);
       drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, alive);
     },
     play(movement, seconds, extra, alive = seconds) {
@@ -642,6 +653,7 @@ export function create_character(
     },
     dispose() {
       for (const mesh of meshes) mesh.geometry.dispose();
+      eye_material?.dispose();
       drawn.dispose();
       skeleton.dispose();
       root.removeFromParent();

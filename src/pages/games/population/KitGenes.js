@@ -91,7 +91,8 @@ export function shape_of(kit, genome, id = "") {
         ? [Array.from(joints.subarray(i * 3, i * 3 + 3))]
         : [],
     );
-    if (centres.length) shades.eyes = round_eyes(parts.eyes, centres);
+    if (centres.length)
+      shades.eyes = round_eyes(parts.eyes, centres, !!kit.lash_lines);
   }
   round_lobes(kit, parts.body);
   const lids = parts.eyes && round_lids(kit, parts.body, parts.eyes, joints);

@@ -6,6 +6,7 @@
  */
 import * as THREE from "three";
 import { random_of } from "./KitHair.js";
+import { REACH, STEPS } from "./KitLidShade.js";
 
 // in the picture: the middle of each eye, the iris and the pupil
 const MIDDLES = [
@@ -76,34 +77,51 @@ export function iris_places({ position, uv, count }, centres, genome, id) {
       n = Math.hypot(...side) || 1;
     side.forEach((x, c) => (side[c] = x / n));
     const up = [
-      side[1] * ahead[2] - side[2] * ahead[1],
-      side[2] * ahead[0] - side[0] * ahead[2],
-      side[0] * ahead[1] - side[1] * ahead[0],
+      ahead[1] * side[2] - ahead[2] * side[1],
+      ahead[2] * side[0] - ahead[0] * side[2],
+      ahead[0] * side[1] - ahead[1] * side[0],
     ];
     return { ahead, side, up };
   });
   const along = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /** Where a direction from the middle of an eye meets it, in halves of the iris. */
+  const place = (v, eye) => {
+    const { ahead, side, up } = frames[eye],
+      x = along(v, side),
+      y = along(v, up),
+      l = Math.hypot(x, y),
+      off = Math.atan2(l, along(v, ahead)) / wide;
+    return [(x / (l || 1)) * off, (y / (l || 1)) * off];
+  };
   ways.forEach((way, i) => {
-    const { ahead, side, up } = frames[of[i]],
-      x = along(way, side),
-      y = along(way, up),
-      l = Math.hypot(x, y) || 1,
-      off = Math.acos(Math.max(-1, Math.min(1, along(way, ahead)))) / wide;
-    out.set([(x / l) * off, (y / l) * off, own + of[i] * 0.5, pupil], i * 4);
+    out.set([...place(way, of[i]), own + of[i] * 0.5, pupil], i * 4);
   });
-  return out;
+  return { places: out, frames, centres, place };
 }
 
 const PAINT = `
 varying vec4 vIris;
 uniform vec3 irisStreakA, irisStreakB, irisRing;
 uniform float irisDark;
+uniform float lidUpper[LID_ALL], lidLower[LID_ALL];
 float irisRandom(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // uneven all round, without a seam: \`count\` steps to a turn; finer than a pixel it goes flat
 float irisRound(float turn, float count, float own, float pixel) {
   float x = turn * count, i = floor(x), t = x - i;
   float a = irisRandom(vec2(mod(i, count), own)), b = irisRandom(vec2(mod(i + 1.0, count), own));
   return mix(mix(a, b, t * t * (3.0 - 2.0 * t)), 0.5, smoothstep(0.35, 1.1, count * pixel));
+}
+float lidHeight(float heights[LID_ALL], float x, int eye) {
+  float s = clamp((x / LID_REACH + 1.0) * 0.5, 0.0, 0.9999) * float(LID_STEPS - 1);
+  int i = int(s) + eye * LID_STEPS;
+  return mix(heights[i], heights[i + 1], s - floor(s));
+}
+// right under a lid the eye lies in its shade; under the upper one more, and farther. The
+// lashes' line, from which it is measured, is the outside of a lid: it is seen a little lower
+float lidShade(vec2 at, int eye) {
+  float down = max(0.0, lidHeight(lidUpper, at.x, eye) - at.y - 0.1), up = max(0.0, at.y - lidHeight(lidLower, at.x, eye) - 0.05);
+  float under = 1.0 - smoothstep(-0.18, 0.92, down), close = 1.0 - smoothstep(0.0, 0.3, down);
+  return (1.0 - 0.64 * under - 0.23 * close) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.32, up)));
 }
 vec3 irisPicture(vec2 way, float far) {
   return texture2D(map, vec2(MIDDLE) + way * far * IRIS).rgb;
@@ -140,10 +158,16 @@ vec3 irisColour(vec2 at, float own, float pupil) {
   .replace("MIDDLE", MIDDLES[0].join(", "))
   .replace("IRIS;", `${IRIS};`)
   .replace("* IRIS)", `* ${IRIS})`)
-  .replace("PUPIL", PUPIL);
+  .replace("PUPIL", PUPIL)
+  .replaceAll("LID_ALL", STEPS * 2)
+  .replaceAll("LID_STEPS", STEPS)
+  .replace("LID_REACH", REACH.toFixed(2));
 
-/** Makes a Three.js material with a picture of eyes paint the iris; `kind`: which picture. */
-export function paint_iris(material, kind) {
+/**
+ * Makes a Three.js material with a picture of eyes paint the iris; `kind`: which picture;
+ * `upper`, `lower`: the edges of the lids (`lid_shade`), which may change at any time.
+ */
+export function paint_iris(material, kind, { upper, lower } = {}) {
   const { dark, streaks, ring } = COLOURS[kind] ?? OTHER;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -151,6 +175,8 @@ export function paint_iris(material, kind) {
       irisStreakB: { value: new THREE.Color(streaks[1]) },
       irisRing: { value: new THREE.Color(ring) },
       irisDark: { value: dark },
+      lidUpper: { value: upper ?? new Float32Array(STEPS * 2).fill(9) },
+      lidLower: { value: lower ?? new Float32Array(STEPS * 2).fill(-9) },
     });
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -168,7 +194,8 @@ export function paint_iris(material, kind) {
       )
       .replace(
         "#include <map_fragment>",
-        "diffuseColor.rgb *= irisColour(vIris.xy, floor(vIris.z * 2.0 + 0.5) * 0.5, vIris.w);",
+        `float irisOwn = floor(vIris.z * 2.0 + 0.5) * 0.5;
+  diffuseColor.rgb *= irisColour(vIris.xy, irisOwn, vIris.w) * lidShade(vIris.xy, int(fract(irisOwn) * 2.0 + 0.5));`,
       );
   };
 }

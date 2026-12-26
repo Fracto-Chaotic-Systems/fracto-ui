@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import {
+  STEPS,
+  heights,
+  lid_shade,
+} from "../src/pages/games/population/KitLidShade.js";
+import {
   iris_places,
   paint_iris,
   pupil_of,
@@ -45,7 +50,7 @@ function eyes() {
 
 test("the iris is a circle about the point an eye looks at", () => {
   const [surface, centres] = eyes(),
-    places = iris_places(
+    { places } = iris_places(
       surface,
       centres,
       { "iris.scale": 1.22, age: 0.6 },
@@ -57,7 +62,12 @@ test("the iris is a circle about the point an eye looks at", () => {
       Math.abs(Math.hypot(places[i * 4], places[i * 4 + 1]) - ring / 3) < 0.02,
     );
   }
-  const larger = iris_places(surface, centres, { "iris.scale": 1.34 }, "W8-D1");
+  const { places: larger } = iris_places(
+    surface,
+    centres,
+    { "iris.scale": 1.34 },
+    "W8-D1",
+  );
   assert.ok(Math.hypot(larger[24 * 3 * 4], larger[24 * 3 * 4 + 1]) < 0.95);
 });
 
@@ -66,7 +76,7 @@ test("pupils are wide, alike in both eyes, and a docent's own", () => {
     seen = new Set();
   for (let n = 1; n <= 40; n++) {
     const id = `W${n}-N1a`,
-      places = iris_places(surface, centres, { age: 0.7 }, id);
+      { places } = iris_places(surface, centres, { age: 0.7 }, id);
     assert.equal(places[3], places.at(-1));
     assert.ok(places[3] > 0.4 && places[3] < 0.6);
     assert.notEqual(places[2], places.at(-2), "the streaks differ");
@@ -86,7 +96,104 @@ test("the painting fits the shader of this version of Three.js", () => {
   assert.match(shader.fragmentShader, /irisColour\(vIris\.xy/);
   assert.doesNotMatch(
     shader.fragmentShader,
-    /MIDDLE|PUPIL|#include <map_fragment>/,
+    /MIDDLE|PUPIL|LID_|#include <map_fragment>/,
   );
   assert.equal(shader.uniforms.irisDark.value, 1);
+});
+
+/** Two eyes with a level upper lid 20 degrees up, that a blink takes to 10 degrees below. */
+function lidded() {
+  const [surface, centres] = eyes(),
+    iris = iris_places(surface, centres, { "iris.scale": 1.22 }, "W8-D1"),
+    rest = [],
+    blink = [],
+    lines = { upper_l: [], lower_l: [], upper_r: [], lower_r: [] };
+  const at = (c, out, up) => {
+    const [a, b] = [out, up].map((d) => (d * Math.PI) / 180);
+    return [
+      c[0] + 0.03 * Math.sin(a) * Math.cos(b),
+      c[1] - 0.03 * Math.cos(a) * Math.cos(b),
+      c[2] + 0.03 * Math.sin(b),
+    ];
+  };
+  ["l", "r"].forEach((side, eye) => {
+    for (const [lid, up, shut] of [
+      ["upper", 20, -10],
+      ["lower", -20, -20],
+    ])
+      for (let out = -40; out <= 40; out += 10) {
+        const p = at(centres[eye], out, up),
+          q = at(centres[eye], out, shut);
+        lines[`${lid}_${side}`].push(rest.length / 3);
+        rest.push(...p);
+        blink.push(...q.map((x, c) => x - p[c]));
+      }
+  });
+  const none = [0, 0, 0, 1],
+    skin = new THREE.Mesh(new THREE.BufferGeometry());
+  skin.geometry.setAttribute(
+    "position",
+    new THREE.BufferAttribute(Float32Array.from(rest), 3),
+  );
+  skin.geometry.morphAttributes.position = [
+    new THREE.BufferAttribute(Float32Array.from(blink), 3),
+  ];
+  skin.morphTargetInfluences = [0];
+  const shade = lid_shade(
+    { lash_lines: lines, joint: { head: 0, eye_l: 1, eye_r: 2 } },
+    { rest: [none, none, none] },
+    skin,
+    Array.from({ length: rest.length / 3 }, (_, i) => i),
+    iris,
+  );
+  return { shade, skin, none };
+}
+const MIDDLE = (STEPS - 1) / 2;
+
+test("the lids' shade goes down with a blink and up again", () => {
+  const { shade, skin, none } = lidded(),
+    height = (by) => {
+      skin.morphTargetInfluences[0] = by;
+      shade.follow({ q: [none, none, none] });
+      return [shade.upper[MIDDLE], shade.upper[STEPS + MIDDLE]];
+    };
+  const open = height(0),
+    half = height(0.5),
+    shut = height(1);
+  for (const eye of [0, 1]) {
+    assert.ok(Math.abs(open[eye] - 20 / 27) < 0.03);
+    assert.ok(Math.abs(shut[eye] + 10 / 27) < 0.03);
+    assert.ok(half[eye] < open[eye] && half[eye] > shut[eye]);
+  }
+  assert.deepEqual(height(0), open);
+  assert.ok(shade.lower[MIDDLE] < -0.6);
+});
+
+test("the shade stays with the lid when the eye turns under it, or the head turns", () => {
+  const { shade, none } = lidded(),
+    turned = (degrees) => {
+      const a = (degrees * Math.PI) / 360;
+      return [Math.sin(a), 0, 0, Math.cos(a)];
+    };
+  shade.follow({ q: [none, turned(10), none] }); // the left eye looks down by 10 degrees
+  assert.ok(Math.abs(shade.upper[MIDDLE] - 30 / 27) < 0.03);
+  assert.ok(Math.abs(shade.upper[STEPS + MIDDLE] - 20 / 27) < 0.03);
+  shade.follow({ q: [turned(25), turned(25), turned(25)] });
+  assert.ok(Math.abs(shade.upper[MIDDLE] - 20 / 27) < 0.03);
+});
+
+test("a lid's edge is level beyond its corners", () => {
+  const out = new Float32Array(STEPS);
+  heights(
+    [
+      [1, 0.2],
+      [-1, 0],
+      [0, 0.6],
+    ],
+    out,
+    0,
+  );
+  assert.equal(out[0], 0);
+  assert.ok(Math.abs(out.at(-1) - 0.2) < 1e-6);
+  assert.ok(Math.abs(out[MIDDLE] - 0.6) < 1e-6);
 });

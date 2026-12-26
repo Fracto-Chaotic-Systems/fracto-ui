@@ -16,9 +16,10 @@ const smooth = (a, b, x) => {
 
 /**
  * Changes `position` in place. `centres`: where each eye turns, [x, y, z]; the line of sight
- * is -y. Returns the shade of every vertex, 0 to 1.
+ * is -y. Returns the shade of every vertex, 0 to 1. `lids`: their shade is worked out where the
+ * lids are (`KitLidShade.js`), so none is laid on the ball here.
  */
-export function round_eyes(position, centres) {
+export function round_eyes(position, centres, lids = false) {
   const count = position.length / 3,
     shade = new Float32Array(count).fill(1),
     ball = centres.map(() => []),
@@ -48,7 +49,7 @@ export function round_eyes(position, centres) {
     // darker toward the rim, and a little under the upper lid
     shade[i] =
       (1 - 0.5 * smooth(28 * DEGREE, 72 * DEGREE, angle)) *
-      (1 - 0.3 * smooth(0.2, 0.75, v[2] / (far || 1)));
+      (lids ? 1 : 1 - 0.3 * smooth(0.2, 0.75, v[2] / (far || 1)));
   });
   return shade;
 }
