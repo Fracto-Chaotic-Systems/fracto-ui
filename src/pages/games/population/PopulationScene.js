@@ -26,7 +26,6 @@ const STEP_BEFORE = 0.6; // seconds of the step before, when one is chosen
 const SCRIPT_REST = 2; // seconds after a script, before it begins again
 const REST_SECONDS = 1.2; // on the carpet, before a hop begins again from the pedestal
 
-const SHARE_MS = 250; // between two looks at who needs how much detail
 const TELL_MS = 500;
 const ROUND = 1.1; // metres about the hips that hold all of a docent, hair and hop
 const WORK_MS = 8; // a frame, for the kit's rougher versions; more while docents are assembled
@@ -159,13 +158,13 @@ export function create_population_scene(
   let choice = "auto", // or a number of triangles, or "full"
     limited = false,
     scenery = 0, // triangles that are not docents
-    shared = -Infinity,
     told = -Infinity,
+    later = null, // when there is more to tell
     said = "";
   const allowed = () =>
     choice === "auto" ? budget.value : choice === "full" ? Infinity : choice;
-  /** Decides who is in sight, and now and then who gets how much detail. */
-  function share(now) {
+  /** Decides, for every frame, who is in sight and who gets how much detail. */
+  function share() {
     camera.updateMatrixWorld();
     view.setFromProjectionMatrix(
       seen_through.multiplyMatrices(
@@ -184,7 +183,6 @@ export function create_population_scene(
       sphere.radius = ROUND;
       const sees = view.intersectsSphere(sphere);
       character.out_of_sight(!sees);
-      if (item.sees !== sees) shared = -Infinity;
       item.sees = sees;
       if (sees)
         people.push({
@@ -199,8 +197,6 @@ export function create_population_scene(
           level: character.level,
         });
     }
-    if (now - shared < SHARE_MS) return;
-    shared = now;
     if (!rough.ready) {
       limited = false;
       return;
@@ -243,12 +239,17 @@ export function create_population_scene(
       budget.reset();
     else if (budget.frame(now, triangles, limited)) {
       found = budget.value;
-      shared = -Infinity;
     }
-    if (now - told < TELL_MS) return;
     const most = allowed(),
       line = `${triangles} ${most}`;
     if (line === said) return;
+    if (now - told < TELL_MS) {
+      later ??= setTimeout(() => {
+        later = null;
+        wake();
+      }, TELL_MS);
+      return;
+    }
     told = now;
     said = line;
     on_detail?.({ triangles, budget: Number.isFinite(most) ? most : null });
@@ -457,7 +458,7 @@ export function create_population_scene(
     let arrivals = false;
     if (!rough.ready)
       rough.work(Math.max(queue.length ? WORK_MS * 5 : WORK_MS, delta * 400));
-    share(now);
+    share();
     if (script) perform();
     for (const item of script ? [] : present.values()) {
       const { character } = item,
@@ -665,7 +666,7 @@ export function create_population_scene(
     /** `value`: triangles for the whole picture, "auto" as the device allows, or "full". */
     set_budget(value) {
       choice = value;
-      shared = told = -Infinity;
+      told = -Infinity;
       wake();
     },
     look,
@@ -691,7 +692,7 @@ export function create_population_scene(
       for (let i = 0; i < 2; i++) {
         // twice: what the first one cost is known to the second
         if (frame !== null) cancelAnimationFrame(frame);
-        shared = told = -Infinity;
+        told = -Infinity;
         for (const { character } of present.values()) character.refresh();
         tick(performance.now());
       }
@@ -699,6 +700,7 @@ export function create_population_scene(
     present,
     dispose() {
       disposed = true;
+      clearTimeout(later);
       if (frame !== null) cancelAnimationFrame(frame);
       watcher.disconnect();
       document.removeEventListener("visibilitychange", wake);

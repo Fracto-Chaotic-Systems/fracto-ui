@@ -44,10 +44,10 @@ downward-facing jaw, as if it were another skin. Compare skin tones in even ligh
 
 **Detail** (root ADR-0034). A model may be as fine as one likes; what is drawn of it goes by distance. Everyone starts at the roughest level. The nearest docent is served first, up to all that can be
 seen of it; the others follow by what is wrong with them on the screen and by how near they are. Nobody gets more than fits: two triangles for each pixel covered (`PER_PIXEL`; half of them face away), or an error
-of a quarter pixel. When the budget of triangles runs short, nobody has more detail than somebody nearer; whoever is out of sight costs nothing.
+of a quarter pixel. This is decided anew for every frame, so a fast move of the view never shows somebody near in rough. When the budget of triangles runs short, nobody has more detail than somebody nearer; whoever is out of sight costs nothing.
 Levels per docent, about: 138-159k triangles, 59k, 21k, 9k, 4k; a pedestal goes along, 7k to 0.4k. All levels use the same vertices, so only the list of triangles changes.
 The rough levels are numbers of triangles (`COUNTS`, `HAIR` in `KitDetail.js`), not shares of the model: a finer kit makes only the nearest docents dearer, and takes longer to work out, about in proportion.
-"Automatic" starts from a guess (300k touch, 500k small, 1M otherwise) and follows the frame time between 150k and 3M, by the rules of `../meshflight/MeshFlightGovernor.js`.
+"Automatic" starts from a guess (300k touch, 500k small, 1M otherwise) and follows the frame time between 150k and 3M, by the rules of `../meshflight/MeshFlightGovernor.js`. What it has once drawn in time it goes back to at once.
 The levels take 2 to 3 seconds of work, spread over frames after the page opens; until then everything is drawn in full. After a change of a part's mesh, look at all levels close up
 (`character.detail(n)`), above all hems and the sash. `share_out` also takes a lens blur per docent (`blur_of`), for when a view has one; none has yet.
 

@@ -13,6 +13,7 @@ export const FINE_ENOUGH = 0.25;
  */
 export const PER_PIXEL = 2;
 const STAY = 1.2; // detail that is there already is kept a little longer, or it would flicker
+const HOLD = 0.02; // nearer by so much for each level that it has: two side by side do not swap
 const COVERS = 0.17; // of the square of its height: what a standing docent covers, from in front
 
 /** Pixels that a figure `height` metres tall covers; `scale`: pixels to a metre, a metre away. */
@@ -42,8 +43,13 @@ export const blur_of = ({ aperture = 0, focus = 1 }, distance, scale) =>
 export function share_out(people, budget, errors, scale) {
   const coarsest = errors.length - 1,
     list = people
-      .map((one) => ({ ...one, now: coarsest, short: false }))
-      .sort((a, b) => a.distance - b.distance);
+      .map((one) => ({
+        ...one,
+        now: coarsest,
+        short: false,
+        order: one.distance * (1 - HOLD * (coarsest - (one.level ?? coarsest))),
+      }))
+      .sort((a, b) => a.order - b.order);
   let triangles = list.reduce((sum, { costs }) => sum + costs[coarsest], 0),
     limited = triangles > budget;
   /** What is wrong with it, in pixels, or 0 if nothing that one could see. */
@@ -68,7 +74,7 @@ export function share_out(people, budget, errors, scale) {
     if (list.length && wrong(list[0])) next = list[0];
     else
       for (const one of list) {
-        const by = wrong(one) / one.distance;
+        const by = wrong(one) / one.order;
         if (by > worst) {
           worst = by;
           next = one;
@@ -97,6 +103,7 @@ const SLOW = 18, // milliseconds a frame, as in the flight
   FAST = 17,
   DOWN = 0.75,
   UP = 1.25,
+  QUICK = 1.6, // as long as nothing has been too much
   USELESS = 4; // steps down without gain, after which triangles are not what is slow
 
 /** Where to begin on a device: a guess, which the frames then correct. */
@@ -114,6 +121,8 @@ export function create_budget(start) {
     fast = 0,
     recovery = 6,
     raised = -Infinity,
+    proven = 0, // triangles that it has drawn in time
+    failed = false, // whether it has ever been too many
     before = null, // { mean, value } when the steps down began
     steps = 0,
     rest = 0, // windows to leave it alone
@@ -147,9 +156,14 @@ export function create_budget(start) {
       }
       slow = mean > SLOW ? slow + 1 : 0;
       fast = mean <= FAST ? fast + 1 : 0;
-      if (fast) before = null;
+      if (fast) {
+        before = null;
+        proven = Math.max(proven, triangles);
+      }
       if (slow >= 2) {
         slow = 0;
+        // it has drawn more than this in time: triangles are not to blame
+        if (triangles < proven * 0.8) return false;
         before ??= { mean, value: budget.value };
         if (steps >= USELESS && mean > before.mean * 0.92) {
           // something else is slow: better a slow picture in full than a slow one in rough
@@ -170,13 +184,25 @@ export function create_budget(start) {
           if (mean > before.mean * 0.92) steps = USELESS;
           return false;
         }
+        failed = true;
+        proven = Math.min(proven, next);
         recovery = time - raised < 5000 ? Math.min(48, recovery * 2) : 6;
         raised = -Infinity;
         budget.value = next;
         return true;
       }
       if (fast) steps = 0;
-      if (limited && fast >= recovery && budget.value < BUDGETS.most) {
+      if (!limited || !fast || budget.value >= BUDGETS.most) return false;
+      if (budget.value < proven || !failed) {
+        // known ground, or no bad experience yet: at once
+        fast = 0;
+        budget.value = Math.min(
+          BUDGETS.most,
+          Math.max(proven, failed ? 0 : budget.value * QUICK),
+        );
+        return true;
+      }
+      if (fast >= recovery) {
         fast = 0;
         raised = time;
         budget.value = Math.min(BUDGETS.most, budget.value * UP);

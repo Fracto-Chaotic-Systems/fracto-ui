@@ -140,6 +140,37 @@ test("the budget settles where the device keeps up", () => {
   assert.equal(fast.value, BUDGETS.most);
 });
 
+test("a slow moment with few triangles does not cost the next near view its detail", () => {
+  const budget = create_budget(1_000_000);
+  let time = 0;
+  const some = (frames, ms, triangles, limited) => {
+    for (let i = 0; i < frames; i++)
+      budget.frame((time += ms), triangles, limited);
+  };
+  some(120, 16.7, 950_000, false); // near
+  some(60, 40, 140_000, false); // far off, and something else is slow
+  assert.equal(budget.value, 1_000_000);
+});
+
+test("two who stand side by side do not swap their detail when they sway", () => {
+  const pair = (a, b, levels) => [
+    { id: "a", distance: a, costs: COSTS, level: levels.get("a") },
+    { id: "b", distance: b, costs: COSTS, level: levels.get("b") },
+  ];
+  const first = share_out(
+    pair(2, 2.01, new Map()),
+    170_000,
+    LEVEL_ERRORS,
+    3000,
+  ).levels;
+  assert.ok(first.get("a") < first.get("b"));
+  const after = (a, b) =>
+    share_out(pair(a, b, first), 170_000, LEVEL_ERRORS, 3000).levels;
+  assert.deepEqual(after(2.01, 2), first);
+  // but when the view goes over to the other one, so does the detail, at once
+  assert.ok(after(4, 2).get("b") < after(4, 2).get("a"));
+});
+
 test("detail is given back when triangles are not what is slow", () => {
   const budget = create_budget(1_000_000);
   run(budget, () => 40, 12);
