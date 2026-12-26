@@ -195,6 +195,7 @@ export function create_population_scene(
             0.1,
             camera.position.distanceTo(sphere.center) - 0.25,
           ),
+          height: character.height,
           level: character.level,
         });
     }

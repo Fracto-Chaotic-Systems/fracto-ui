@@ -211,7 +211,7 @@ export function create_hair_mesh(
       );
     return lists.get(step);
   };
-  const count_of = (share) => satin + Math.round((n - satin) * share);
+  const count_of = (most) => satin + Math.min(n - satin, most);
   geometry.setIndex(list_of(1));
   geometry.instanceCount = n;
   const rows = (name, size, get) => {
@@ -258,13 +258,14 @@ export function create_hair_mesh(
       texture.needsUpdate = true;
     },
     /** Draws a part of the strands, with fewer rings (`HAIR` in KitDetail.js). */
-    detail: ({ strands: share, rings }) => {
+    detail: ({ strands: most, rings }) => {
       geometry.setIndex(list_of(rings));
-      geometry.instanceCount = count_of(share);
-      uniforms.fuller.value = share ** -0.75;
+      geometry.instanceCount = count_of(most);
+      uniforms.fuller.value =
+        ((count_of(most) - satin) / Math.max(1, n - satin) || 1) ** -0.9;
     },
-    triangles: ({ strands: share, rings }) =>
-      (count_of(share) * list_of(rings).count) / 3,
+    triangles: ({ strands: most, rings }) =>
+      (count_of(most) * list_of(rings).count) / 3,
     light: (glow, sparkle, seconds) => {
       uniforms.swatchLight.value.set(glow, sparkle, seconds);
     },

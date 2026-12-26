@@ -7,39 +7,79 @@
 
 /** Pixels by which a figure may differ from the full one before more detail is worth its cost. */
 export const FINE_ENOUGH = 0.25;
+/**
+ * Triangles for each pixel that a figure covers: about half of them face away, so two leave one
+ * for every pixel. More could not be seen, however many the model has.
+ */
+export const PER_PIXEL = 2;
 const STAY = 1.2; // detail that is there already is kept a little longer, or it would flicker
+const COVERS = 0.17; // of the square of its height: what a standing docent covers, from in front
+
+/** Pixels that a figure `height` metres tall covers; `scale`: pixels to a metre, a metre away. */
+export const pixels_of = (height, distance, scale) =>
+  COVERS * ((height * scale) / Math.max(0.05, distance)) ** 2;
 
 /**
- * `people`: [{ id, distance, costs, level }], `costs` the triangles of each level (0 = full) and
- * `level` the present one, if any. `errors`: metres by which each level differs from the full
- * one. `scale`: pixels to a metre, one metre away. Whatever the budget, everybody is drawn, at
- * least at the coarsest level; and nobody has more detail than somebody nearer.
- * Returns { levels: Map id → level, triangles, limited }; `limited`: more would be of use.
+ * How wide a point is smeared by a lens, in pixels, `distance` metres away. `aperture`: how wide
+ * the lens is open, in metres (0: all is sharp); `focus`: metres at which it is sharp.
+ */
+export const blur_of = ({ aperture = 0, focus = 1 }, distance, scale) =>
+  (aperture * scale * Math.abs(distance - focus)) /
+  (Math.max(0.05, distance) * focus);
+
+/**
+ * `people`: [{ id, distance, height, costs, level, blur }], `costs` the triangles of each level
+ * (0 = full), `level` the present one, if any, `blur` in pixels (`blur_of`), if any. `errors`:
+ * metres by which each level differs from the full one. `scale`: pixels to a metre, one metre
+ * away; Infinity: full detail for all.
+ *
+ * The nearest is served first, up to all that can be seen of it. The others follow by what is
+ * wrong with them on the screen, and by how near they are. Whatever the budget, everybody is
+ * drawn, at least at the coarsest level, and when it runs short nobody has more detail than
+ * somebody nearer. Returns { levels: Map id → level, triangles, limited }; `limited`: more would
+ * be of use.
  */
 export function share_out(people, budget, errors, scale) {
   const coarsest = errors.length - 1,
     list = people
-      .map((one) => ({ ...one, now: coarsest, done: false }))
+      .map((one) => ({ ...one, now: coarsest, short: false }))
       .sort((a, b) => a.distance - b.distance);
   let triangles = list.reduce((sum, { costs }) => sum + costs[coarsest], 0),
     limited = triangles > budget;
-  const off = (one) =>
-    ((errors[one.now] * scale) / Math.max(0.05, one.distance)) *
-    ((one.level ?? coarsest) < one.now ? STAY : 1);
+  /** What is wrong with it, in pixels, or 0 if nothing that one could see. */
+  const wrong = (one) => {
+    if (one.now === 0 || one.short) return 0;
+    if (scale === Infinity) return 1;
+    const slack = (one.level ?? coarsest) < one.now ? STAY : 1,
+      off = (errors[one.now] * scale) / Math.max(0.05, one.distance),
+      // what is smeared over b pixels needs no detail finer than that
+      smear = Math.max(1, one.blur ?? 0),
+      most =
+        (PER_PIXEL * pixels_of(one.height ?? 1.3, one.distance, scale)) /
+        smear ** 2;
+    return off * slack > FINE_ENOUGH * smear &&
+      one.costs[one.now] < most * slack
+      ? off
+      : 0;
+  };
   for (;;) {
     let next = null,
-      worst = FINE_ENOUGH;
-    for (const one of list)
-      if (!one.done && one.now > 0 && off(one) > worst) {
-        worst = off(one);
-        next = one;
+      worst = 0;
+    if (list.length && wrong(list[0])) next = list[0];
+    else
+      for (const one of list) {
+        const by = wrong(one) / one.distance;
+        if (by > worst) {
+          worst = by;
+          next = one;
+        }
       }
     if (!next) break;
-    const more = next.costs[next.now - 1] - next.costs[next.now];
-    const nearer = list.slice(0, list.indexOf(next));
-    if (nearer.some(({ now, done }) => done && now >= next.now))
-      next.done = true;
-    else if (triangles + more > budget) next.done = limited = true;
+    const more = next.costs[next.now - 1] - next.costs[next.now],
+      passed = list
+        .slice(0, list.indexOf(next))
+        .some(({ now, short }) => short && now >= next.now);
+    if (passed || triangles + more > budget) next.short = limited = true;
     else {
       next.now -= 1;
       triangles += more;

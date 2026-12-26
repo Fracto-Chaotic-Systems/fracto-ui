@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BUDGETS,
+  PER_PIXEL,
+  blur_of,
   create_budget,
   first_budget,
+  pixels_of,
   share_out,
 } from "../src/pages/games/population/CrowdDetail.js";
 import {
@@ -28,7 +31,7 @@ test("a crowd keeps to its budget, and the nearest have the most detail", () => 
         crowd(33),
         budget,
         LEVEL_ERRORS,
-        1700,
+        9000, // so close that all of them could do with more
       ),
       list = [...levels.values()];
     assert.equal(triangles, total(levels));
@@ -37,6 +40,54 @@ test("a crowd keeps to its budget, and the nearest have the most detail", () => 
     assert.ok(limited);
     list.forEach((level, i) => assert.ok(!i || level >= list[i - 1]));
   }
+});
+
+test("the nearest is served first, whatever is left for the others", () => {
+  const people = crowd(33),
+    { levels } = share_out(people, 280_000, LEVEL_ERRORS, 9000);
+  assert.equal(levels.get(0), 0);
+  assert.ok(levels.get(32) === 4);
+});
+
+test("nobody gets more triangles than fit its pixels, however large the budget", () => {
+  const scale = 1300,
+    people = crowd(33),
+    { levels, limited } = share_out(people, 1e9, LEVEL_ERRORS, scale);
+  assert.equal(limited, false);
+  for (const { id, distance } of people) {
+    const level = levels.get(id),
+      most = PER_PIXEL * pixels_of(1.3, distance, scale);
+    // one level rougher would have been too rough
+    if (level < 4) assert.ok(COSTS[level + 1] < most);
+  }
+  // and a model ten times as fine costs a crowd no more, but for those who stand near
+  const finer = people.map((one) => ({
+      ...one,
+      costs: [1_500_000, ...COSTS.slice(1)],
+    })),
+    same = share_out(finer, 1e9, LEVEL_ERRORS, scale).levels;
+  assert.deepEqual(same, levels);
+});
+
+test("what a lens blurs needs less detail", () => {
+  const scale = 3000,
+    lens = { aperture: 0.03, focus: 2 };
+  assert.equal(blur_of(lens, 2, scale), 0);
+  assert.ok(blur_of(lens, 8, scale) > blur_of(lens, 4, scale));
+  assert.equal(blur_of({}, 8, scale), 0);
+  const people = crowd(20),
+    sharp = share_out(people, 1e9, LEVEL_ERRORS, scale),
+    soft = share_out(
+      people.map((one) => ({
+        ...one,
+        blur: blur_of(lens, one.distance, scale),
+      })),
+      1e9,
+      LEVEL_ERRORS,
+      scale,
+    );
+  assert.equal(soft.levels.get(0), sharp.levels.get(0));
+  assert.ok(soft.triangles < sharp.triangles / 2);
 });
 
 test("everybody is drawn, however small the budget", () => {
@@ -54,7 +105,8 @@ test("nothing is spent on detail that is too small to see", () => {
 
 test("detail does not flicker where two levels meet", () => {
   const scale = 1000,
-    distance = (LEVEL_ERRORS[1] * scale) / 0.25; // full detail begins here
+    // full detail begins where two triangles a pixel are more than level 1 has
+    distance = Math.sqrt((PER_PIXEL * pixels_of(1.3, 1, scale)) / COSTS[1]);
   const at = (d, level) =>
     share_out(
       [{ id: 1, distance: d, costs: COSTS, level }],
@@ -62,8 +114,8 @@ test("detail does not flicker where two levels meet", () => {
       LEVEL_ERRORS,
       scale,
     ).levels.get(1);
-  assert.equal(at(distance * 1.1, 1), 1);
-  assert.equal(at(distance * 1.1, 0), 0);
+  assert.equal(at(distance * 1.05, 1), 1);
+  assert.equal(at(distance * 1.05, 0), 0);
   assert.equal(at(distance * 1.3, 0), 1);
 });
 

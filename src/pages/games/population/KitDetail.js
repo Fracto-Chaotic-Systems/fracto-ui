@@ -12,26 +12,30 @@ export const LEVEL_ERRORS = [0, 0.001, 0.003, 0.008, 0.018];
 export const COARSEST = LEVEL_ERRORS.length - 1;
 
 const LIMIT = [0, 0.002, 0.006, 0.014, 0.03]; // no single change larger than this
-// what is left at levels 1 to 4 of each part's triangles; 0: the part is not drawn
-const SHARES = {
-  body: [0.42, 0.16, 0.055, 0.02],
-  eyes: [1, 0.5, 0.2, 0.07],
-  teeth: [0.4, 0.12, 0.04, 0],
-  tongue: [0.5, 0, 0, 0],
-  // what is narrow or has few triangles to begin with tears if it loses as many
-  skirt: [0.42, 0.17, 0.085, 0.045],
-  sash: [0.5, 0.25, 0.14, 0.08],
-  capri: [0.7, 0.45, 0.3, 0.2],
+// Triangles of each part at levels 1 to 4; 0: the part is not drawn. Numbers, not shares of the
+// model: however fine it is made, a crowd costs the same, and only who stands near shows it.
+const COUNTS = {
+  body: [17_400, 6_600, 2_300, 830],
+  eyes: [1_060, 530, 210, 75],
+  teeth: [2_850, 850, 285, 0],
+  tongue: [225, 0, 0, 0],
+  bodice: [12_200, 3_500, 1_310, 580],
+  // what is narrow tears if it loses as many as the rest
+  skirt: [5_900, 2_400, 1_200, 635],
+  sash: [2_440, 1_220, 680, 390],
+  capri: [1_270, 815, 545, 360],
 };
-const CLOTH = [0.42, 0.12, 0.045, 0.02];
-/** Head hair: strands, and rings along each; lashes, brows, hair on the skin: what part of them. */
+const OTHER = [5_000, 1_500, 600, 250];
+/** Head hair: at most so many strands, and one of so many rings along each. A strand is
+ * widest in its middle, so a ring is needed there. */
 export const HAIR = [
-  { strands: 1, rings: 1 },
-  { strands: 0.6, rings: 2 },
-  { strands: 0.3, rings: 4 },
-  { strands: 0.15, rings: 8 },
-  { strands: 0.08, rings: 8 },
+  { strands: Infinity, rings: 1 },
+  { strands: 1_100, rings: 2 },
+  { strands: 600, rings: 3 },
+  { strands: 350, rings: 4 },
+  { strands: 200, rings: 4 },
 ];
+/** Lashes, brows, hair on the skin: what part of them. */
 export const FINE = {
   lashes: [1, 0.5, 0, 0, 0],
   eyebrows: [1, 0.6, 0.25, 0, 0],
@@ -91,9 +95,9 @@ export function kit_detail(kit, meshes) {
         const part = kit.parts[name],
           total = part.index.length / 3,
           cloth = mesh_name === "cloth",
-          shares = SHARES[name] ?? CLOTH,
+          counts = COUNTS[name] ?? OTHER,
           goal = (level) => ({
-            count: Math.round(total * shares[level - 1]),
+            count: Math.min(total, counts[level - 1]),
             error: LIMIT[level],
             loose: level > 1,
           });
@@ -108,13 +112,13 @@ export function kit_detail(kit, meshes) {
         const runs = cloth
           ? [
               [part.index, [1]],
-              [outside(part), [2, 3, 4]], // the lining is not seen from afar,
+              [outside(part), [2, 3, 4]], // the lining is not seen from afar
             ]
           : [[part.index, [1, 2, 3, 4]]];
         for (const [index, which] of runs) {
           const made = yield* simplify({ ...mesh, index }, which.map(goal));
           made.forEach((item, i) => {
-            if (shares[which[i] - 1] > 0) add(which[i], item.index);
+            if (counts[which[i] - 1] > 0) add(which[i], item.index);
           });
         }
         base += part.source.length;
