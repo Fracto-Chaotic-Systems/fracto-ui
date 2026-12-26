@@ -69,9 +69,11 @@ export default class AdminMeshLevels extends Component {
     this.setState({ saving: true, progress: null, error: null, saved: false });
     try {
       const levels = parse(value);
+      const mode = view.local.operator_v3?.local ? { local: true } : {};
       if (view.local.operator_v3) {
         const prepare = (level, offset = 0) =>
           AdminBackend.mesh_levels("prepare", {
+            ...mode,
             level,
             offset,
             expected_revision: view.local.revision,
@@ -92,6 +94,7 @@ export default class AdminMeshLevels extends Component {
       }
       if (!this.mounted) return;
       const result = await AdminBackend.mesh_levels("save", {
+        ...mode,
         levels,
         expected_revision: view.local.revision,
         membership_revision: view.local.membership_revision,
@@ -128,8 +131,12 @@ export default class AdminMeshLevels extends Component {
       url &&
       view?.members.find((member) => address(member.url) === address(url));
     let invalid = false;
+    let adding = false;
     try {
-      if (parse(value).includes(2) && local?.operator_v3) invalid = true;
+      const desired = parse(value);
+      if (desired.includes(2) && local?.operator_v3) invalid = true;
+      adding = local?.operator_v3?.local && local.operator_v3.enabled &&
+        desired.length > local.levels.length && local.levels.every(n => desired.includes(n));
     } catch {
       invalid = true;
     }
@@ -150,7 +157,7 @@ export default class AdminMeshLevels extends Component {
         ) : (
           local && (
             <>
-              <p>{local.operator_v3 ? t.operatorHelp : t.help}</p>
+              <p>{local.operator_v3?.local ? t.localHelp : local.operator_v3 ? t.operatorHelp : t.help}</p>
               {saving && this.state.progress && (
                 <p role="status">
                   {t.preparing} {this.state.progress.level} ·{" "}
@@ -185,7 +192,7 @@ export default class AdminMeshLevels extends Component {
                   saving ||
                   local.pending ||
                   local.membership_pending ||
-                  local.busy ||
+                  (local.busy && !adding) ||
                   invalid
                 }
                 onClick={this.save}
@@ -213,7 +220,7 @@ export default class AdminMeshLevels extends Component {
               {local.hold && (
                 <p role="status">{t.errors[local.hold] || t.retry}</p>
               )}
-              {local.busy && <p role="status">{t.busy}</p>}
+              {local.busy && <p role="status">{local.operator_v3?.local ? t.localBusy : t.busy}</p>}
               <table>
                 <caption>{t.members}</caption>
                 <thead>
@@ -249,7 +256,7 @@ export default class AdminMeshLevels extends Component {
         )}
         {view?.issue && (
           <p role="alert">
-            {meshAccessError({ code: view.issue.code }) ||
+            {local?.operator_v3?.local && !local.hold ? t.peerWarning : meshAccessError({ code: view.issue.code }) ||
               t.errors[view.issue.code] ||
               t.unavailable}
             {view.issue.details?.peer ? ` (${view.issue.details.peer})` : ""}

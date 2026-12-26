@@ -6,6 +6,7 @@ import { transformSync } from "esbuild";
 import React from "react";
 import { randomUUID, webcrypto } from "node:crypto";
 import { normalize_levels } from "@fracto/sdk/terrain/LevelAssignment.js";
+import { assigned_meshes_complete } from "../src/pages/tiles/MeshBrowserSupport.js";
 
 const text = runInNewContext(
   readFileSync(
@@ -104,6 +105,62 @@ test("local editor reads server state and saves only local levels and revisions"
   assert.equal(body.membership_revision, "g1");
   assert.equal("server_url" in body, false);
   assert.equal("remote" in body, false);
+  assert.equal(ui.state.saved, true);
+});
+
+test("completion requires every assigned level, independent of the replica", () => {
+  const s = {
+    v3_operator: true,
+    assigned_levels: [3, 8],
+    fresh: { counts: { 3: 20, 8: 6249 } },
+    level_inventory: [
+      { level: 3, ready: 20 },
+      { level: 8, ready: 6249 },
+    ],
+  };
+  assert.equal(assigned_meshes_complete(s), true);
+  for (const patch of [
+    { assigned_levels: [] },
+    { job: {} },
+    { assignment_pending: true },
+    { v3_operator: false },
+    { assigned_levels: [3, 8, 9] },
+    { level_inventory: undefined },
+  ])
+    assert.equal(assigned_meshes_complete({ ...s, ...patch }), false);
+  s.level_inventory[1].ready--;
+  assert.equal(assigned_meshes_complete(s), false);
+});
+
+test("busy local operators can add levels and never request peer approval", async () => {
+  const initial = view();
+  initial.local.operator_v3 = { enabled: true, local: true };
+  initial.local.busy = true;
+  const calls = [];
+  const ui = harness({
+    mesh_levels: async (action, body) => {
+      if (action === "status") return initial;
+      assert.equal(body.local, true);
+      calls.push(action);
+      return action === "prepare"
+        ? { count: 1, scanned: 1 }
+        : {
+            local: { ...initial.local, levels: body.levels },
+            members: [],
+            operation: { phase: "committed" },
+          };
+    },
+  });
+  await ui.request();
+  const blocked = () =>
+    elements(ui.render()).find((e) => e.props.children === text.save).props
+      .disabled;
+  ui.setState({ value: "9", dirty: true });
+  assert.equal(blocked(), true);
+  ui.setState({ value: "9,12", dirty: true });
+  assert.equal(blocked(), false);
+  await ui.save();
+  assert.deepEqual(calls, ["prepare", "prepare", "save"]);
   assert.equal(ui.state.saved, true);
 });
 

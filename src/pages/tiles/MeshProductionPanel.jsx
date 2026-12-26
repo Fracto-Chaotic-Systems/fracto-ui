@@ -4,7 +4,7 @@ import React, { Component } from "react";
 import PropTypes from "prop-types";
 import styled from "styled-components";
 import MeshWorker from "./MeshBrowser.worker.js?worker";
-import { mesh_browser_supported } from "./MeshBrowserSupport.js";
+import { mesh_browser_supported, assigned_meshes_complete } from "./MeshBrowserSupport.js";
 import {
   TERRAIN_MESH_PROFILE,
   TERRAIN_MESH_PROFILE_V2,
@@ -316,6 +316,8 @@ export default class MeshProductionPanel extends Component {
         </Panel>
       );
     const { job: j, recovery: r, queue } = s;
+    const complete = !offline && assigned_meshes_complete(s);
+    const idle = complete ? "assignedComplete" : "noActive";
     const auto = this.props.mode === PAGE_MODE_AUTOMATION;
     const manager = this.props.mode === PAGE_MODE_MANAGER;
     const showBrowserStats =
@@ -474,7 +476,7 @@ export default class MeshProductionPanel extends Component {
                           regionName(first.region)}
                 </p>
               )}
-              {queue?.waiting && !j && !queue.paused && first && (
+              {queue?.waiting && !complete && !j && !queue.paused && first && (
                 <p>{label("autoWaiting")}</p>
               )}
             </article>
@@ -501,7 +503,7 @@ export default class MeshProductionPanel extends Component {
                 <p className="hint">{label("scopeNote")}</p>
               </>
             ) : (
-              label("noActive")
+              label(idle)
             )}
             <footer>
               <strong>{label(s.repairs ? "repairs" : "recovery")}</strong>
@@ -608,7 +610,7 @@ export default class MeshProductionPanel extends Component {
                 ) : (
                   <p className="count">
                     {label(
-                      queue?.counting
+                      complete ? idle : queue?.counting
                         ? "countingRun"
                         : j || c.current
                           ? "activeJob"
