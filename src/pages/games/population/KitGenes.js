@@ -44,8 +44,11 @@ export function gene_weights(gene, samples, value) {
   ].filter(([sample, weight]) => sample && weight !== 0);
 }
 
-/** Shape of one individual: positions per part, joints, expression strength. */
-export function shape_of(kit, genome) {
+/**
+ * Shape of one individual: positions per part, joints, expression strength. `id`: whose; what is
+ * chance and not in the genes, such as how the sash was tied, goes by it.
+ */
+export function shape_of(kit, genome, id = "") {
   const own = Object.entries(kit.parts);
   const parts = Object.fromEntries(
       own.map(([name, part]) => [name, Float32Array.from(part.position)]),
@@ -81,7 +84,7 @@ export function shape_of(kit, genome) {
           parts[name][i * 3 + c] += body[at] - first[at];
         }
   // Round eyeballs, before anything is scaled.
-  const shades = tie_sash(kit, parts, genome);
+  const shades = tie_sash(kit, parts, id);
   if (parts.eyes) {
     const centres = kit.skeleton.flatMap(({ name }, i) =>
       name === "eye_l" || name === "eye_r"

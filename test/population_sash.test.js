@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  chance_of,
+  gather,
+  rise,
+} from "../src/pages/games/population/KitFolds.js";
+import {
   prepare_sash,
   split_edges,
   tie_sash,
@@ -61,7 +66,7 @@ function tube(radius, low, high, rows, joint) {
 }
 const dressed = () => ({
   parts: {
-    bodice: tube(0.13, 0.68, 0.9, 23, 1),
+    bodice: tube(0.13, 0.68, 0.96, 29, 1),
     skirt: tube(0.135, 0.45, 0.72, 40, 2),
     sash: tube(0.16, 0.675, 0.735, 7, 3), // 30 mm too wide
   },
@@ -85,7 +90,7 @@ const radii = (list, from, to) => {
 test("a sash that is too wide is pulled tight and takes the cloth in", () => {
   const kit = prepare_sash(dressed()),
     parts = shape(kit);
-  tie_sash(kit, parts, { weight: 0.3 });
+  tie_sash(kit, parts, "W5-F2a");
   const sash = radii(parts.sash, 0, 1),
     under = Math.max(
       ...radii(parts.bodice, 0.69, 0.72),
@@ -99,25 +104,55 @@ test("a sash that is too wide is pulled tight and takes the cloth in", () => {
 test("the cloth gathers beside the sash and is as before farther off", () => {
   const kit = prepare_sash(dressed()),
     parts = shape(kit);
-  tie_sash(kit, parts, { weight: 0.3 });
+  tie_sash(kit, parts, "W5-F2a");
   const spread = (list) => Math.max(...list) - Math.min(...list),
     was = spread(radii(kit.parts.bodice.position, 0.74, 0.745));
   assert.ok(spread(radii(parts.bodice, 0.74, 0.745)) > was + 0.003);
   assert.deepEqual(
-    radii(parts.bodice, 0.82, 0.9),
-    radii(kit.parts.bodice.position, 0.82, 0.9),
+    radii(parts.bodice, 0.925, 0.95),
+    radii(kit.parts.bodice.position, 0.925, 0.95),
   );
 });
 
-test("a docent keeps its folds, and another has others", () => {
-  const kit = prepare_sash(dressed()),
-    folds = (genome) => {
-      const parts = shape(kit);
-      tie_sash(kit, parts, genome);
-      return parts.bodice;
-    };
-  assert.deepEqual(folds({ weight: 0.3 }), folds({ weight: 0.3 }));
-  assert.notDeepEqual(folds({ weight: 0.3 }), folds({ weight: 0.4 }));
+const waist = { slack: () => 0.012, radius: 0.13 };
+
+test("every second or third fold is a long wave, fed by those between", () => {
+  for (const id of ["W5-F2a", "W9-I1", "W15-N4a"]) {
+    const folds = gather(chance_of(id), waist),
+      waves = folds.flatMap((fold, i) => (fold.size === "large" ? [i] : []));
+    assert.ok(waves.length >= 6);
+    for (let i = 1; i < waves.length; i++)
+      assert.ok([2, 3].includes(waves[i] - waves[i - 1]));
+    const longest = Math.max(
+      ...folds.filter((f) => f.size !== "large").map((f) => f.long),
+    );
+    for (const i of waves) assert.ok(folds[i].long > longest);
+    const fed = folds.filter((f) => f.size !== "large" && f.feeds);
+    assert.ok(fed.length > waves.length);
+    // far from the sash only the waves are left
+    const [{ a }] = folds.filter((f) => f.size === "small");
+    assert.ok(rise(folds, folds[waves[0]].a, 0.05, 0.13)[0] !== 0);
+    assert.equal(
+      rise(
+        folds.filter((f) => f.size !== "large"),
+        a,
+        0.08,
+        0.13,
+      )[0],
+      0,
+    );
+  }
+});
+
+test("folds are a docent's own: by how the sash was tied, and by the shape", () => {
+  const at = (id, slack = 0.012) =>
+    gather(chance_of(id), { ...waist, slack: () => slack });
+  assert.deepEqual(at("W5-F2a"), at("W5-F2a"));
+  assert.notDeepEqual(at("W5-F2a"), at("W5-F2b"));
+  assert.notDeepEqual(at("W5-F2a"), at("W5-F2a", 0.02));
+  const seen = new Set();
+  for (let w = 1; w <= 200; w++) seen.add(at(`W${w}-N1a`)[0].a.toFixed(6));
+  assert.equal(seen.size, 200);
 });
 
 test("cloth under the sash moves with it", () => {
@@ -135,7 +170,7 @@ test("splitting edges leaves no cracks and carries the changes along", () => {
     d = Float32Array.from(bodice.position, () => 0.01);
   kit.changes.weight = [{ value: 1, parts: { bodice: { i: null, d } } }];
   split_edges(kit, "bodice", ([, , z]) => z[0] > 0.7 && z[1] > 0.7);
-  assert.ok(bodice.count > 23 * ROUND * 2);
+  assert.ok(bodice.count > 29 * ROUND * 2);
   assert.equal(kit.changes.weight[0].parts.bodice.d.length, bodice.count * 3);
   assert.ok(
     kit.changes.weight[0].parts.bodice.d.every(
@@ -156,5 +191,5 @@ test("splitting edges leaves no cracks and carries the changes along", () => {
 test("a kit without a sash is left alone", () => {
   const kit = { parts: { body: {} }, changes: {} };
   assert.equal(prepare_sash(kit), kit);
-  assert.deepEqual(tie_sash(kit, {}, {}), {});
+  assert.deepEqual(tie_sash(kit, {}, "W5-F2a"), {});
 });

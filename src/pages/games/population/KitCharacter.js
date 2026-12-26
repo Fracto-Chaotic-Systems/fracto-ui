@@ -390,7 +390,7 @@ export function create_character(
   { faces = true } = {},
 ) {
   const genome = full_genome(kit, genes),
-    shape = shape_of(kit, genome),
+    shape = shape_of(kit, genome, id),
     body = body_of(kit, shape.joints);
   shape.body_normal = normals_of(
     shape.parts.body,

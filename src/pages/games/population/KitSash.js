@@ -4,6 +4,7 @@
  * round, takes the tunic in under it, and the cloth gathers in small folds above and below.
  * Axes as in the kit: x to the side, -y to the front, z up. Lengths in metres.
  */
+import { LONGEST, chance_of, gather, rise } from "./KitFolds.js";
 import { neighbours } from "./KitLids.js";
 import { smooth } from "./KitMath.js";
 
@@ -16,21 +17,6 @@ const UNDER = 0.004; // cloth hidden by the sash lies this much deeper, so that 
 const LAYER = 0.0035; // from the outside of cloth to its lining
 const NARROWER = 0.9; // a pulled sash is less wide
 const REACH = { bodice: 0.06, skirt: 0.07 }; // how far from the sash the cloth is drawn in
-const FOLDS = {
-  // number round the waist, height, half width and length of the folds
-  bodice: {
-    count: 25,
-    high: [0.005, 0.0105],
-    wide: 0.0056,
-    long: [0.024, 0.07],
-  },
-  skirt: {
-    count: 23,
-    high: [0.0045, 0.0095],
-    wide: 0.006,
-    long: [0.024, 0.07],
-  },
-};
 const FINE = 0.0065; // longer edges near the sash are split, or the folds would have corners
 
 // -- a number for every direction round the waist, 0 at the front
@@ -321,7 +307,7 @@ export function prepare_sash(kit) {
       hypot(x[0] - x[1], y[0] - y[1], up[0] - up[1]) > FINE
     );
   });
-  const plan = { loop, knot, tails: tails.flat(), out: {}, near: {}, spin: {} };
+  const plan = { loop, knot, tails: tails.flat(), out: {}, near: {}, free: {} };
   const cy = mean(loop, 1);
   for (const name of ["sash", "bodice", "skirt"])
     plan.out[name] = outward(kit.parts[name], cy);
@@ -329,10 +315,26 @@ export function prepare_sash(kit) {
     plan.near[name] = [...new Set(kit.parts[name].source)].filter((i) => {
       const p = kit.parts[name].position;
       return (
-        abs(p[i * 3 + 2] - z) < 0.16 &&
+        abs(p[i * 3 + 2] - z) < 0.24 &&
         hypot(p[i * 3], p[i * 3 + 1] - cy) < 0.21
       );
     });
+  // folds do not run up into the sleeves
+  const arms = new Set(
+    Object.entries(kit.joint ?? {})
+      .filter(([name]) => /^(upper|lower)arm/.test(name))
+      .map(([, j]) => j),
+  );
+  for (const name of ["bodice", "skirt"])
+    plan.free[name] = new Map(
+      plan.near[name].map((i) => {
+        let arm = 0;
+        for (let c = 0; c < 4; c++)
+          if (arms.has(kit.parts[name].joints[i * 4 + c]))
+            arm += kit.parts[name].weights[i * 4 + c] / 255;
+        return [i, 1 - smooth(0.05, 0.4, arm)];
+      }),
+    );
   const at = measure(
     plan,
     Object.fromEntries(
@@ -427,66 +429,15 @@ export function prepare_sash(kit) {
   return kit;
 }
 
-/** Folds that run up or down from the sash, no two docents' alike. */
-function folds_of(name, random) {
-  const { count, high, wide, long } = FOLDS[name],
-    out = [],
-    between = ([a, b]) => a + (b - a) * random();
-  for (let i = 0; i < count; i++)
-    out.push({
-      a: ((i + 0.75 * random()) / count) * TURN,
-      high: between(high),
-      wide: wide * (0.75 + 0.6 * random()),
-      long: between(long),
-      slant: (random() - 0.5) * 0.7,
-    });
-  return out;
-}
-/** How far the cloth rises at a place `along` the waist (radians) and `off` the sash. */
-function rise(folds, a, off, radius) {
-  let sum = 0;
-  for (const { a: at, high, wide, long, slant } of folds) {
-    if (off > long) continue;
-    let d = a - at;
-    d -= TURN * round(d / TURN);
-    const s = d * radius - slant * off,
-      w = wide * (1 + (0.7 * off) / long);
-    if (abs(s) > 3 * w) continue;
-    const t = off / long;
-    sum +=
-      high *
-      (0.45 + 0.55 * smooth(0, 0.008, off)) *
-      (1 - t) ** 1.5 *
-      (1 + t) *
-      (exp(-((s / w) ** 2)) - 0.3 * exp(-((s / (2 * w)) ** 2)));
-  }
-  return sum;
-}
-
 /**
  * Ties the sash tight on one docent. Changes `parts` in place, before they are scaled, and
  * returns how light each vertex of the cloth is: less between the folds and beside the sash.
  */
-export function tie_sash(kit, parts, genome = {}) {
+export function tie_sash(kit, parts, name = "") {
   const plan = plans.get(kit.parts);
   if (!plan) return {};
   const at = measure(plan, parts);
   if (!at.waist || !at.edge.bodice || !at.edge.skirt) return {};
-  // the same docent always gets the same folds
-  let seed = 7;
-  for (const value of Object.values(genome))
-    if (Number.isFinite(value))
-      seed = (Math.imul(seed, 31) + round(value * 9973)) | 0;
-  const random = () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const folds = {
-    bodice: folds_of("bodice", random),
-    skirt: folds_of("skirt", random),
-  };
   const tight = at.waist.map((r) => r - TAKEN_IN),
     place = (list, i, a, r, z) => {
       list[i * 3] = sin(a) * r;
@@ -502,6 +453,20 @@ export function tie_sash(kit, parts, genome = {}) {
       (1 + t)
     );
   };
+  const centre = [0, 1, 2].map(
+      (c) =>
+        plan.knot.reduce((s, i) => s + parts.sash[i * 3 + c], 0) /
+        (plan.knot.length || 1),
+    ),
+    tied = atan2(centre[0], at.cy - centre[1]),
+    folds = {};
+  for (const side of ["bodice", "skirt"])
+    folds[side] = gather(chance_of(`${name} ${side}`), {
+      slack: (a) =>
+        round_the_waist(at.edge[side], a) - round_the_waist(tight, a),
+      radius: tight.reduce((sum, r) => sum + r, 0) / BINS,
+      tied,
+    });
   const shades = {};
   for (const name of ["bodice", "skirt"]) {
     shades[name] = new Float32Array(kit.parts[name].count).fill(1);
@@ -511,9 +476,11 @@ export function tie_sash(kit, parts, genome = {}) {
         up = side * (z - round_the_waist(at.middle, a)),
         half = round_the_waist(at.half, a),
         off = up - half;
-      if (off > REACH[name] + 0.01) continue;
+      if (off > LONGEST) continue;
       const belt = round_the_waist(tight, a),
-        fold = rise(folds[name], a, max(0, off), belt),
+        free = plan.free[name].get(i) ?? 1,
+        [height, crease] = rise(folds[name], a, max(0, off), belt),
+        fold = height * free,
         lies = r + drawn(name, a, off) + fold,
         hidden = belt - UNDER - (plan.out[name][i] ? 0 : LAYER),
         much = smooth(0.0005, -0.006, off) || 0;
@@ -525,23 +492,21 @@ export function tie_sash(kit, parts, genome = {}) {
         lies + (hidden - lies) * much,
         up < 0 ? z - side * up * (1 - min(1, (0.6 * half) / -up)) : z,
       );
-      const beside = 1 - smooth(0, REACH[name], off);
+      // dark at the edge between the folds, and in the crease along every fold
+      const beside = 1 - smooth(0, 0.03, off);
       shades[name][i] =
-        1 -
-        0.42 * beside * (1 - smooth(-0.0012, 0.0045, fold)) -
-        0.3 * (1 - smooth(0, 0.007, off));
+        (1 - 0.34 * crease * free) *
+        (1 - 0.3 * beside * (1 - smooth(-0.0015, 0.005, fold))) *
+        (1 - 0.26 * (1 - smooth(0, 0.007, off)));
     }
   }
   // -- the sash: slack folds along it, that run together at the knot
   const { sash } = parts;
-  const centre = [0, 1, 2].map(
-      (c) =>
-        plan.knot.reduce((s, i) => s + sash[i * 3 + c], 0) /
-        (plan.knot.length || 1),
-    ),
-    tied = atan2(centre[0], at.cy - centre[1]),
+  const random = chance_of(name),
+    phase = [random() * TURN, random() * TURN],
     crease = (a, u) =>
-      sin(u * 7.5 + 1.1 * sin(a * 2 + 0.7) + 0.8 * sin(a * 5)) * (1 - u ** 4),
+      sin(u * 7.5 + 1.1 * sin(a * 2 + phase[0]) + 0.8 * sin(a * 5 + phase[1])) *
+      (1 - u ** 4),
     surface = (a, u) => {
       const far = abs(a - tied - TURN * round((a - tied) / TURN)),
         deep = 0.0009 * (1 + exp(-((far / 0.5) ** 2)));
@@ -578,7 +543,15 @@ export function tie_sash(kit, parts, genome = {}) {
       sash,
       i,
       a,
-      r + pulled * (1 - free) + (drawn("skirt", a, max(0, off)) + 0.002) * free,
+      r +
+        pulled * (1 - free) +
+        (drawn("skirt", a, max(0, off)) +
+          0.002 +
+          max(
+            0,
+            rise(folds.skirt, a, max(0, off), round_the_waist(tight, a))[0],
+          )) *
+          free,
       z,
     );
   }
