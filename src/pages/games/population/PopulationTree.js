@@ -8,8 +8,10 @@ import { review_of } from "./PopulationReview.js";
 export const torch_key = (torch) => `torch:${torch}`;
 export const world_key = (number) => `world:${number}`;
 
-const by_order = (a, b) =>
-  a.place.number - b.place.number || a.place.order - b.place.order;
+// in a world from the youngest docent, at the largest emblem, to the oldest (ADR-0032)
+const rank_of = (person) => person.rank ?? person.place.order;
+const by_rank = (a, b) =>
+  a.place.number - b.place.number || rank_of(a) - rank_of(b);
 const group = (people, get) => {
   const out = new Map();
   for (const person of people) {
@@ -31,7 +33,7 @@ export function build_population_tree(population, labels, show, title) {
         show === "all" ||
         show === (review_of(population, id).verdict ?? "open"),
     )
-    .sort(by_order);
+    .sort(by_rank);
   return group(people, (person) => person.world).map(([torch, room]) => ({
     key: torch_key(torch),
     title: `${labels.torch} ${torch}`,
@@ -43,7 +45,7 @@ export function build_population_tree(population, labels, show, title) {
         isLeaf: false,
         children: team.map((person) => ({
           key: person.id,
-          label: `${person.place.order}. ${person.id}`, // sorts and is read aloud
+          label: `${rank_of(person)}. ${person.id}`, // sorts and is read aloud
           title: title(person),
           isLeaf: true,
         })),
@@ -58,7 +60,7 @@ export function build_population_tree(population, labels, show, title) {
  * gives the first world's team.
  */
 export function resolve_population_selection(population, key) {
-  const people = [...population.individuals].sort(by_order);
+  const people = [...population.individuals].sort(by_rank);
   const one = people.find(({ id }) => id === key);
   if (one)
     return {

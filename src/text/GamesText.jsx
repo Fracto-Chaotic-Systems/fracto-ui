@@ -396,6 +396,7 @@ export const POPULATION_TEXT = Object.fromEntries(
     "team_counts",
     "review",
     "place",
+    "rank",
     "verdict",
     "verdict_open",
     "verdict_approved",
@@ -1688,6 +1689,8 @@ export const APP_GAMES_TEXT = {
     "{count} docents: {approved} approved, {revise} need work, {open} not reviewed.",
   [POPULATION_TEXT.review]: "Review",
   [POPULATION_TEXT.place]: "Torch {world}, World {number}: {kind} {bailiwick}",
+  [POPULATION_TEXT.rank]:
+    "Rank {rank} of {count} in the torch room, from youngest to oldest",
   [POPULATION_TEXT.verdict]: "Verdict",
   [POPULATION_TEXT.verdict_open]: "Not reviewed",
   [POPULATION_TEXT.verdict_approved]: "Approved",

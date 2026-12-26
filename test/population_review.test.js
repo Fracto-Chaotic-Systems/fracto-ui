@@ -72,7 +72,7 @@ const tree = (show) =>
     ],
   );
 
-test("the tree is Torch / World / docent, in the order of play", () => {
+test("the tree is Torch / World / docent, in the order of play while nobody has a rank", () => {
   assert.deepEqual(tree("all"), [
     [
       "Torch 5",
@@ -85,6 +85,37 @@ test("the tree is Torch / World / docent, in the order of play", () => {
   ]);
   assert.deepEqual(tree("approved"), [["Torch 5", [["world:5", ["W5-N2b"]]]]]);
   assert.deepEqual(tree("revise"), []);
+});
+
+test("in every world docents are listed and shown from youngest to oldest", () => {
+  const person = (id, number, order, rank) => ({
+      id,
+      world: 1,
+      rank,
+      place: { number, order },
+    }),
+    ranked = {
+      individuals: [
+        person("W4-N1a", 4, 1, 3),
+        person("W4-I1", 4, 6, 27),
+        person("W4-D1", 4, 5, 2),
+        person("W2-D1", 2, 1, 1),
+      ],
+    },
+    ids = (list) => list.map(({ id }) => id);
+  assert.deepEqual(
+    ids(resolve_population_selection(ranked, "world:4").people),
+    ["W4-D1", "W4-N1a", "W4-I1"],
+  );
+  assert.deepEqual(
+    build_population_tree(
+      ranked,
+      LABELS,
+      "all",
+      ({ id }) => id,
+    )[0].children[1].children.map(({ key }) => key),
+    ["W4-D1", "W4-N1a", "W4-I1"],
+  );
 });
 
 test("a folder stands for its whole team, a leaf for one docent", () => {

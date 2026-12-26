@@ -419,6 +419,16 @@ export default function GamesPopulation() {
                   bailiwick: person.place.bailiwick,
                 })}
               </div>
+              {person.rank && (
+                <div>
+                  {fill("rank", {
+                    rank: person.rank,
+                    count: population.individuals.filter(
+                      ({ world }) => world === person.world,
+                    ).length,
+                  })}
+                </div>
+              )}
               <PopulationActions role="group" aria-label={text("verdict")}>
                 {["approved", "revise"].map((name) => (
                   <button
