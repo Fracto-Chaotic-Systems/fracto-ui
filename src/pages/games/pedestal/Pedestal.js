@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { hsv } from "../population/KitGenes.js";
+import { simplify_now } from "../population/KitSimplify.js";
 
 export const PEDESTAL_ASSET = "torch-room-pedestal";
 export const PEDESTAL_HEIGHT = 0.1; // metres
@@ -124,6 +125,46 @@ function etched(brass, text, width) {
   return texture;
 }
 
+// what is left of the model's triangles, and by how much it may differ, in metres, for each
+// level of detail of the docent that stands on it (population/KitDetail.js)
+const LEVELS = [
+  { share: 1, error: 0 },
+  { share: 0.4, error: 0.001 },
+  { share: 0.2, error: 0.002 },
+  { share: 0.09, error: 0.005 },
+  { share: 0.04, error: 0.01 },
+];
+/** Shorter lists of triangles for a geometry, full first. */
+function rougher({ attributes: { position }, index }) {
+  const places = new Map(),
+    source = new Uint32Array(position.count),
+    list = [];
+  for (let i = 0; i < position.count; i++) {
+    const p = [position.getX(i), position.getY(i), position.getZ(i)],
+      key = p.map((x) => Math.round(x * 1e5)).join();
+    if (!places.has(key)) {
+      places.set(key, places.size);
+      list.push(...p);
+    }
+    source[i] = places.get(key);
+  }
+  const all = Uint32Array.from(
+    index?.array ?? { length: position.count },
+    (x, i) => (index ? x : i),
+  );
+  return [
+    new THREE.BufferAttribute(all, 1),
+    ...simplify_now(
+      { position: Float32Array.from(list), source, index: all },
+      LEVELS.slice(1).map(({ share, error }, i) => ({
+        count: Math.round((all.length / 3) * share),
+        error,
+        loose: i > 1,
+      })),
+    ).map((made) => new THREE.BufferAttribute(made.index, 1)),
+  ];
+}
+
 /** A shaft of light: strongest at the deck, gone at the top. */
 function beam_geometry() {
   const geometry = new THREE.CylinderGeometry(
@@ -147,7 +188,8 @@ function beam_geometry() {
 
 /**
  * Loads the model once and makes pedestals of it.
- * `create({ code, hue })` gives { root, light(0..1), dispose }.
+ * `create({ code, hue })` gives { root, light(0..1), detail(level), dispose }; `costs`: the
+ * triangles of one pedestal at each level.
  */
 export async function load_pedestals(renderer, url = pedestal_url()) {
   const { scene } = await new GLTFLoader().loadAsync(url),
@@ -156,9 +198,24 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
     around = generator.fromScene(room, 0.04);
   generator.dispose();
   room.dispose?.();
-  const shared = new Set();
+  const shared = new Set(),
+    lists = new Map(), // part → its triangles at each level
+    forms = new Map(); // part → its geometry at each level, for all pedestals
   scene.traverse((part) => {
     if (!part.isMesh) return;
+    const made = rougher(part.geometry);
+    lists.set(part.name, made);
+    forms.set(
+      part.name,
+      made.map((index) => {
+        const geometry = new THREE.BufferGeometry();
+        for (const [name, item] of Object.entries(part.geometry.attributes))
+          geometry.setAttribute(name, item);
+        geometry.setIndex(index);
+        shared.add(geometry);
+        return geometry;
+      }),
+    );
     // metal needs something to reflect; only the pedestal gets it, so nothing else changes
     part.material.envMap = around.texture;
     part.material.envMapIntensity =
@@ -175,10 +232,17 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
   const shaft = beam_geometry();
   shared.add(shaft);
   return {
+    costs: LEVELS.map((_, at) =>
+      [...lists.values()].reduce((sum, list) => sum + list[at].count / 3, 0),
+    ),
     create({ code, hue }) {
       const root = scene.clone(true),
         own = [],
         colour = new THREE.Color(...hsv(hue, 0.9, 1));
+      const parts = [];
+      root.traverse((part) => part.isMesh && parts.push(part));
+      let level = 0,
+        plate_list = null; // its own, full
       const copy = (name, change) => {
         const part = root.getObjectByName(name);
         part.material = part.material.clone();
@@ -191,6 +255,7 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
         brass.map = etched(brass.map, code, width);
         const plate = root.getObjectByName("designation");
         plate.geometry = fitted(plate.geometry, width);
+        plate_list = plate.geometry.index;
         own.push(brass.map, plate.geometry);
       });
       const ring = copy("light", (glass) => glass.emissive.copy(colour)),
@@ -218,7 +283,20 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
         root,
         colour,
         light,
+        detail(next) {
+          if (next === level) return;
+          level = next;
+          for (const part of parts)
+            if (part.name !== "designation")
+              part.geometry = forms.get(part.name)[level];
+            else
+              part.geometry.setIndex(
+                level ? lists.get(part.name)[level] : plate_list,
+              );
+        },
         dispose() {
+          // the rougher lists are everybody's
+          root.getObjectByName("designation").geometry.setIndex(plate_list);
           for (const item of own) item.dispose();
           root.removeFromParent();
         },

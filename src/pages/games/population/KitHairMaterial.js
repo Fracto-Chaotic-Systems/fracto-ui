@@ -6,16 +6,44 @@ const RINGS = HAIR_POINTS - 1;
 
 /** One tapered ribbon, drawn once per strand. */
 function ribbon() {
-  const at = [],
-    index = [];
+  const at = [];
   for (let s = 0; s < RINGS; s++) at.push(s, -1, 0, s, 1, 0);
   at.push(RINGS, 0, 0);
-  for (let s = 0; s < RINGS - 1; s++) {
-    const a = s * 2;
-    index.push(a, a + 1, a + 3, a, a + 3, a + 2);
-  }
-  index.push(RINGS * 2 - 2, RINGS * 2 - 1, RINGS * 2);
-  return { at: new Float32Array(at), index };
+  // every ring, or every so many; the last one always, before the tip
+  const index_of = (step) => {
+    const index = [];
+    let a = 0;
+    for (let s = step; a < RINGS - 1; s += step) {
+      const b = Math.min(s, RINGS - 1);
+      index.push(a * 2, a * 2 + 1, b * 2 + 1, a * 2, b * 2 + 1, b * 2);
+      a = b;
+    }
+    index.push(RINGS * 2 - 2, RINGS * 2 - 1, RINGS * 2);
+    return index;
+  };
+  return { at: new Float32Array(at), index_of };
+}
+
+/** Strands so that the first of them, however many, are the swatch and then some of every lock. */
+function in_order(strands) {
+  const sizes = new Map(),
+    seen = new Map();
+  for (const { lock } of strands) sizes.set(lock, (sizes.get(lock) ?? 0) + 1);
+  return strands
+    .map((strand, i) => {
+      const k = seen.get(strand.lock) ?? 0;
+      seen.set(strand.lock, k + 1);
+      const dice = (Math.sin(strand.lock * 78.233 + 1) * 43758.5453) % 1;
+      return {
+        strand,
+        i,
+        turn: strand.swatch
+          ? -1
+          : (k + Math.abs(dice)) / sizes.get(strand.lock),
+      };
+    })
+    .sort((a, b) => a.turn - b.turn || a.i - b.i)
+    .map(({ strand }) => strand);
 }
 
 const HEAD = `
@@ -26,6 +54,7 @@ attribute vec4 strandLook; // tone, width at the root, bare skin at the root, pa
 attribute vec2 strandHigh; // how far off its guide, part of the swatch
 uniform sampler2D guides;
 uniform float bodyScale;
+uniform float fuller; // where fewer strands are drawn, each is wider
 uniform int silkRow; // the middle guide of the swatch, or -1
 uniform vec3 silkOut; // out of the skin at its foot
 uniform vec3 hairColour, skinColour, swatchColour;
@@ -54,7 +83,7 @@ const BODY = `
   vec3 tangent = normalize(along(min(t + e, 1.0), 0.0).xyz - along(max(t - e, 0.0), 0.0).xyz + 1e-7);
   vec3 across = normalize(cross(tangent, strandN) + 0.22 * strandTwist.xyz);
   float stem = strandLook.y;
-  float wide = strandTwist.w * 0.5 * mix(stem, 1.0, smoothstep(0.0, stem < 0.5 ? 0.6 : 0.2, u)) * (1.0 - smoothstep(0.45, 1.05, u));
+  float wide = strandTwist.w * 0.5 * mix(fuller, 1.0, strandHigh.y) * mix(stem, 1.0, smoothstep(0.0, stem < 0.5 ? 0.6 : 0.2, u)) * (1.0 - smoothstep(0.45, 1.05, u));
   strandP += across * position.y * wide;
   // other hair goes under the swatch where they cross
   if (strandHigh.y < 0.5 && silkRow >= 0) {
@@ -162,8 +191,10 @@ export function create_hair_mesh(
   hair,
   { hair_colour, skin_colour, swatch_colour = [1, 1, 1], swatch_seed = 0 },
 ) {
-  const { at, index } = ribbon(),
-    { strands, locks } = hair,
+  const { at, index_of } = ribbon(),
+    { locks } = hair,
+    strands = in_order(hair.strands),
+    satin = strands.filter(({ swatch }) => swatch).length,
     n = strands.length;
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(at, 3));
@@ -171,7 +202,17 @@ export function create_hair_mesh(
     "normal",
     new THREE.BufferAttribute(new Float32Array(at.length), 3),
   );
-  geometry.setIndex(index);
+  const lists = new Map(); // rings left out → triangles of one strand
+  const list_of = (step) => {
+    if (!lists.has(step))
+      lists.set(
+        step,
+        new THREE.BufferAttribute(new Uint16Array(index_of(step)), 1),
+      );
+    return lists.get(step);
+  };
+  const count_of = (share) => satin + Math.round((n - satin) * share);
+  geometry.setIndex(list_of(1));
   geometry.instanceCount = n;
   const rows = (name, size, get) => {
     const list = new Float32Array(n * size);
@@ -194,6 +235,7 @@ export function create_hair_mesh(
   const uniforms = {
     guides: { value: texture },
     bodyScale: { value: 1 },
+    fuller: { value: 1 },
     hairColour: { value: new THREE.Vector3(...hair_colour) },
     skinColour: { value: new THREE.Vector3(...skin_colour) },
     swatchColour: { value: new THREE.Vector3(...swatch_colour) },
@@ -215,6 +257,14 @@ export function create_hair_mesh(
     touch: () => {
       texture.needsUpdate = true;
     },
+    /** Draws a part of the strands, with fewer rings (`HAIR` in KitDetail.js). */
+    detail: ({ strands: share, rings }) => {
+      geometry.setIndex(list_of(rings));
+      geometry.instanceCount = count_of(share);
+      uniforms.fuller.value = share ** -0.75;
+    },
+    triangles: ({ strands: share, rings }) =>
+      (count_of(share) * list_of(rings).count) / 3,
     light: (glow, sparkle, seconds) => {
       uniforms.swatchLight.value.set(glow, sparkle, seconds);
     },

@@ -180,6 +180,7 @@ export function lash_surface(kit, genome, shape, id, faces) {
       joints: new Uint8Array(n * 4),
       weights: new Uint8Array(n * 4),
       index: [],
+      pieces: lashes.length,
       moves: {},
     };
   const hair = hsv(genome["hair.h"], genome["hair.s"], genome["hair.v"]);

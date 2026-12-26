@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { create_character, create_kit_materials } from "./KitCharacter.js";
+import { create_budget, first_budget, share_out } from "./CrowdDetail.js";
+import {
+  create_character,
+  create_kit_materials,
+  detail_of,
+} from "./KitCharacter.js";
+import { LEVEL_ERRORS } from "./KitDetail.js";
 import { pattern_hue } from "./PopulationReview.js";
 import { create_stage_floor } from "./StageFloor.js";
 import { SPACING, team_lines, team_places, team_width } from "./TeamStage.js";
@@ -20,6 +26,18 @@ const STEP_BEFORE = 0.6; // seconds of the step before, when one is chosen
 const SCRIPT_REST = 2; // seconds after a script, before it begins again
 const REST_SECONDS = 1.2; // on the carpet, before a hop begins again from the pedestal
 
+const SHARE_MS = 250; // between two looks at who needs how much detail
+const TELL_MS = 500;
+const ROUND = 1.1; // metres about the hips that hold all of a docent, hair and hop
+const WORK_MS = 8; // a frame, for the kit's rougher versions; more while docents are assembled
+let found = null; // the budget that suited this device, for the next scene
+
+const device = () => ({
+  touch: window.matchMedia?.("(pointer: coarse)").matches,
+  cores: navigator.hardwareConcurrency,
+  memory: navigator.deviceMemory,
+});
+
 /** Seconds into a movement that is played over and over; one that ends elsewhere rests there. */
 export function moment_of(movement, alive) {
   const long = movement.frames / movement.fps;
@@ -35,6 +53,8 @@ export function moment_of(movement, alive) {
  * by row (`landing`: the movement "drop"); `arrive()` does it again, for one as well, and
  * playing "drop" does it over and over. `perform(script)` plays a script instead
  * (KitScript.js); `on_step` hears which of its steps the first docent is at.
+ * Triangles are shared out by distance within a budget (CrowdDetail.js); `on_detail` hears
+ * { triangles, budget } as drawn, budget null without one.
  */
 export function create_population_scene(
   host,
@@ -47,6 +67,7 @@ export function create_population_scene(
     on_status,
     on_pick,
     on_step,
+    on_detail,
   },
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -129,6 +150,108 @@ export function create_population_scene(
     extra = {},
     rested = 0, // seconds since everyone landed
     failed = false;
+  // -- how much detail
+  const budget = create_budget(found ?? first_budget(device())),
+    rough = detail_of(kit),
+    view = new THREE.Frustum(),
+    sphere = new THREE.Sphere(),
+    seen_through = new THREE.Matrix4();
+  let choice = "auto", // or a number of triangles, or "full"
+    limited = false,
+    scenery = 0, // triangles that are not docents
+    shared = -Infinity,
+    told = -Infinity,
+    said = "";
+  const allowed = () =>
+    choice === "auto" ? budget.value : choice === "full" ? Infinity : choice;
+  /** Decides who is in sight, and now and then who gets how much detail. */
+  function share(now) {
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(
+      seen_through.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    );
+    const people = [];
+    for (const [id, item] of present) {
+      const { character } = item;
+      if (item.drawn) character.middle(sphere.center);
+      else {
+        sphere.center.copy(character.root.position);
+        sphere.center.y += character.height * 0.5;
+      }
+      sphere.radius = ROUND;
+      const sees = view.intersectsSphere(sphere);
+      character.out_of_sight(!sees);
+      if (item.sees !== sees) shared = -Infinity;
+      item.sees = sees;
+      if (sees)
+        people.push({
+          id,
+          character,
+          // of the face, which is what one looks at, rather than the middle
+          distance: Math.max(
+            0.1,
+            camera.position.distanceTo(sphere.center) - 0.25,
+          ),
+          level: character.level,
+        });
+    }
+    if (now - shared < SHARE_MS) return;
+    shared = now;
+    if (!rough.ready) {
+      limited = false;
+      return;
+    }
+    const scale =
+      renderer.domElement.height /
+      2 /
+      Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const result = share_out(
+      people.map((one) => ({
+        ...one,
+        costs: one.character.costs.map(
+          (cost, i) => cost + (make?.costs[i] ?? 0),
+        ),
+      })),
+      choice === "full" ? Infinity : allowed() - scenery,
+      LEVEL_ERRORS,
+      choice === "full" ? Infinity : scale,
+    );
+    limited = result.limited;
+    for (const { id, character } of people) {
+      character.detail(result.levels.get(id));
+      pedestals.get(id)?.detail(character.level);
+    }
+  }
+  /** After a frame: what it cost, and whether the device keeps up. */
+  function measure(now) {
+    const { triangles } = renderer.info.render;
+    let docents = 0;
+    for (const item of present.values()) {
+      const { character } = item;
+      item.drawn = true;
+      if (!item.sees) continue;
+      docents += make?.costs[character.level] ?? 0;
+      if (character.root.visible)
+        docents += character.costs?.[character.level] ?? character.full_cost;
+    }
+    scenery = Math.max(0, triangles - docents);
+    if (choice !== "auto" || queue.length || !rough.ready || last === null)
+      budget.reset();
+    else if (budget.frame(now, triangles, limited)) {
+      found = budget.value;
+      shared = -Infinity;
+    }
+    if (now - told < TELL_MS) return;
+    const most = allowed(),
+      line = `${triangles} ${most}`;
+    if (line === said) return;
+    told = now;
+    said = line;
+    on_detail?.({ triangles, budget: Number.isFinite(most) ? most : null });
+  }
   const report = (name) => !disposed && on_status?.(name);
   const dropping = () =>
     !script && landing && movement?.name === ARRIVAL_MOVEMENT;
@@ -331,6 +454,9 @@ export function create_population_scene(
       }
     }
     let arrivals = false;
+    if (!rough.ready)
+      rough.work(Math.max(queue.length ? WORK_MS * 5 : WORK_MS, delta * 400));
+    share(now);
     if (script) perform();
     for (const item of script ? [] : present.values()) {
       const { character } = item,
@@ -358,8 +484,10 @@ export function create_population_scene(
     shine();
     controls.update();
     renderer.render(scene, camera);
+    measure(now);
     if (
       queue.length ||
+      !rough.ready ||
       arrivals ||
       ((movement || script) && playing && !document.hidden)
     )
@@ -533,6 +661,12 @@ export function create_population_scene(
       extra = values;
       wake();
     },
+    /** `value`: triangles for the whole picture, "auto" as the device allows, or "full". */
+    set_budget(value) {
+      choice = value;
+      shared = told = -Infinity;
+      wake();
+    },
     look,
     /** Looks from one point at another, in metres. */
     eye(from, to) {
@@ -552,7 +686,14 @@ export function create_population_scene(
         stand(item.character.root, item.place);
         pedestals.get(item.character.id)?.light(0);
       }
-      tick(performance.now());
+      rough.work();
+      for (let i = 0; i < 2; i++) {
+        // twice: what the first one cost is known to the second
+        if (frame !== null) cancelAnimationFrame(frame);
+        shared = told = -Infinity;
+        for (const { character } of present.values()) character.refresh();
+        tick(performance.now());
+      }
     },
     present,
     dispose() {

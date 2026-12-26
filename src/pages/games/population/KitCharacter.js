@@ -10,6 +10,14 @@ import {
   world_base,
 } from "./KitGenes.js";
 import { brow_shapes, from_lids } from "./KitBrows.js";
+import {
+  COARSEST,
+  FINE,
+  HAIR,
+  HAIR_EVERY,
+  kit_detail,
+  thinned,
+} from "./KitDetail.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
 import { iris_places, paint_iris } from "./KitIris.js";
@@ -385,6 +393,9 @@ const brow_skin = ({ masks }) =>
     (i) => i >= 0,
   );
 
+/** Work on the kit's rougher versions; see `kit_detail`. */
+export const detail_of = (kit) => kit_detail(kit, MESHES);
+
 const RETREAT = 0.0045; // metres, with the eyes shut
 const smoothly = (t) => t * t * (3 - 2 * t);
 
@@ -563,6 +574,41 @@ export function create_character(
     ),
   });
   root.add(drawn.mesh);
+  drawn.mesh.matrixAutoUpdate = false;
+
+  // -- rougher versions for when it stands further away
+  const detail = detail_of(kit),
+    whole = new Map(meshes.map((mesh) => [mesh.name, mesh.geometry.index])),
+    pieces = {
+      strands: limits.bodyhair,
+      lashes: lashes?.pieces,
+      eyebrows: eyebrows?.pieces,
+    },
+    thin = new Map();
+  /** The triangles of one mesh at a level; null: not drawn. */
+  const index_of = (name, at) => {
+    if (at === 0) return whole.get(name);
+    if (!FINE[name]) return detail.index(name, at);
+    if (!FINE[name][at] || !pieces[name]) return null;
+    const key = `${name} ${at}`;
+    if (!thin.has(key))
+      thin.set(
+        key,
+        new THREE.BufferAttribute(
+          thinned(whole.get(name).array, pieces[name], FINE[name][at]),
+          1,
+        ),
+      );
+    return thin.get(key);
+  };
+  let level = 0,
+    away = false,
+    costs = null,
+    skipped = Infinity; // frames since the hair was worked out
+  const head = kit.joint.head,
+    held = new THREE.Matrix4(), // undoes the place of the head when it was
+    here = new THREE.Matrix4(),
+    one = new THREE.Vector3(1, 1, 1);
   const hair_pose = hair_on_body(kit, body, hair, genome);
 
   const lids = [
@@ -608,6 +654,7 @@ export function create_character(
         bone.quaternion.set(...pose.turns[i]);
         bone.position.set(...pose.places[i]);
       });
+      if (away) return;
       // a ball draws back a little as its lid closes over it
       for (const { joint, shut, back } of lids) {
         const by = values[shut] ?? 0;
@@ -622,7 +669,20 @@ export function create_character(
         });
       const placed = place_joints(body, pose);
       lid_edges?.follow(placed);
-      hair_pose(drawn, placed, values, with_extra(soon), alive);
+      here.compose(
+        new THREE.Vector3(...placed.p[head]),
+        new THREE.Quaternion(...placed.q[head]),
+        one,
+      );
+      if (++skipped >= HAIR_EVERY[level]) {
+        skipped = 0;
+        held.copy(here).invert();
+        hair_pose(drawn, placed, values, with_extra(soon), alive);
+      }
+      // in between it goes along with the head
+      if (skipped) drawn.mesh.matrix.multiplyMatrices(here, held);
+      else drawn.mesh.matrix.identity();
+      drawn.mesh.matrixWorldNeedsUpdate = true;
       drawn.light(values.swatchGlow ?? 0, values.swatchSparkle ?? 0, alive);
     },
     play(movement, seconds, extra, alive = seconds) {
@@ -640,6 +700,53 @@ export function create_character(
           alive,
         );
     },
+    /** Triangles at every level, from full to coarsest, or null while they are worked out. */
+    get costs() {
+      if (!costs && detail.ready)
+        costs = HAIR.map(
+          (some, at) =>
+            drawn.triangles(some) +
+            meshes.reduce(
+              (sum, { name }) => sum + (index_of(name, at)?.count ?? 0) / 3,
+              0,
+            ),
+        );
+      return costs;
+    },
+    get full_cost() {
+      return (
+        drawn.triangles(HAIR[0]) +
+        [...whole.values()].reduce((sum, { count }) => sum + count / 3, 0)
+      );
+    },
+    /** Draws it at a level of detail (`LEVEL_ERRORS`), once the kit's levels are there. */
+    detail(next) {
+      const to = detail.ready ? Math.min(COARSEST, Math.max(0, next)) : 0;
+      if (to === level) return;
+      level = to;
+      skipped = Infinity;
+      for (const mesh of meshes) {
+        const index = index_of(mesh.name, level);
+        mesh.visible = !!index;
+        if (index) mesh.geometry.setIndex(index);
+      }
+      drawn.detail(HAIR[level]);
+    },
+    get level() {
+      return level;
+    },
+    /** Out of sight only its joints move, so that it is known where it is. */
+    out_of_sight(value) {
+      if (away && !value) skipped = Infinity;
+      away = value;
+    },
+    /** The hair exactly as it should be at the next pose. */
+    refresh() {
+      skipped = Infinity;
+    },
+    /** Where its hips are, in the world, as last drawn. */
+    middle: (into) =>
+      into.setFromMatrixPosition(bones[kit.joint.pelvis].matrixWorld),
     /** How far ahead of the pedestal a script goes, in metres: [least, most]. */
     reach(script) {
       const ahead = places_of(body, script).map(({ move }) => -move[1]);
@@ -652,7 +759,11 @@ export function create_character(
       return now;
     },
     dispose() {
-      for (const mesh of meshes) mesh.geometry.dispose();
+      for (const mesh of meshes) {
+        // the rougher lists belong to the kit, and others still draw them
+        mesh.geometry.setIndex(whole.get(mesh.name));
+        mesh.geometry.dispose();
+      }
       eye_material?.dispose();
       drawn.dispose();
       skeleton.dispose();

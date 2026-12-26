@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  BUDGETS,
+  create_budget,
+  first_budget,
+  share_out,
+} from "../src/pages/games/population/CrowdDetail.js";
+import {
+  LEVEL_ERRORS,
+  thinned,
+} from "../src/pages/games/population/KitDetail.js";
+import { simplify_now } from "../src/pages/games/population/KitSimplify.js";
+
+const COSTS = [150_000, 60_000, 20_000, 8_000, 3_500];
+const crowd = (n) =>
+  Array.from({ length: n }, (_, i) => ({
+    id: i,
+    distance: 2 + i * 0.5,
+    costs: COSTS,
+  }));
+const total = (levels) =>
+  [...levels.values()].reduce((sum, level) => sum + COSTS[level], 0);
+
+test("a crowd keeps to its budget, and the nearest have the most detail", () => {
+  for (const budget of [250_000, 500_000, 1_000_000, 2_000_000]) {
+    const { levels, triangles, limited } = share_out(
+        crowd(33),
+        budget,
+        LEVEL_ERRORS,
+        1700,
+      ),
+      list = [...levels.values()];
+    assert.equal(triangles, total(levels));
+    assert.ok(triangles <= budget, `${triangles} of ${budget}`);
+    assert.ok(triangles > budget * 0.8, `${triangles} of ${budget}`);
+    assert.ok(limited);
+    list.forEach((level, i) => assert.ok(!i || level >= list[i - 1]));
+  }
+});
+
+test("everybody is drawn, however small the budget", () => {
+  const { levels, limited } = share_out(crowd(50), 1000, LEVEL_ERRORS, 1700);
+  assert.ok(limited);
+  assert.ok([...levels.values()].every((level) => level === 4));
+});
+
+test("nothing is spent on detail that is too small to see", () => {
+  const far = [{ id: 1, distance: 100, costs: COSTS }];
+  const { levels, limited } = share_out(far, 1e6, LEVEL_ERRORS, 1000);
+  assert.equal(levels.get(1), 4);
+  assert.equal(limited, false);
+});
+
+test("detail does not flicker where two levels meet", () => {
+  const scale = 1000,
+    distance = (LEVEL_ERRORS[1] * scale) / 0.25; // full detail begins here
+  const at = (d, level) =>
+    share_out(
+      [{ id: 1, distance: d, costs: COSTS, level }],
+      1e6,
+      LEVEL_ERRORS,
+      scale,
+    ).levels.get(1);
+  assert.equal(at(distance * 1.1, 1), 1);
+  assert.equal(at(distance * 1.1, 0), 0);
+  assert.equal(at(distance * 1.3, 0), 1);
+});
+
+/** Frames of `ms(value)` for some seconds. */
+const run = (budget, ms, seconds, from = 0) => {
+  let time = from;
+  while (time < from + seconds * 1000) {
+    time += ms(budget.value);
+    budget.frame(time, budget.value, true);
+  }
+  return time;
+};
+
+test("the budget settles where the device keeps up", () => {
+  // a device that draws 50 triangles a microsecond, shown at 60 frames a second
+  const budget = create_budget(first_budget());
+  const ms = (value) => Math.max(1, Math.ceil(value / 600_000)) * 16.7;
+  run(budget, ms, 60);
+  assert.ok(budget.value <= 600_000 * 1.25 && budget.value > 300_000);
+  const fast = create_budget(first_budget({ touch: true }));
+  run(fast, () => 16.7, 60);
+  assert.equal(fast.value, BUDGETS.most);
+});
+
+test("detail is given back when triangles are not what is slow", () => {
+  const budget = create_budget(1_000_000);
+  run(budget, () => 40, 12);
+  assert.equal(budget.value, 1_000_000);
+});
+
+test("a device begins with what it probably can do", () => {
+  assert.ok(first_budget({ touch: true }) < first_budget({ cores: 4 }));
+  assert.ok(first_budget({ cores: 4 }) < first_budget({ cores: 12 }));
+});
+
+test("a mesh is simplified on its own points, and keeps its form and edge", () => {
+  // a sheet with a hump, and a seam in its picture along the middle
+  const N = 40,
+    position = [],
+    source = [],
+    index = [];
+  for (let j = 0; j <= N; j++)
+    for (let i = 0; i <= N; i++) {
+      const [x, y] = [i / N, j / N];
+      position.push(
+        x,
+        y,
+        0.2 * Math.exp(-((x - 0.5) ** 2 + (y - 0.5) ** 2) * 30),
+      );
+    }
+  const drawn = new Map(),
+    vertex = (i, j, side) => {
+      const key = `${i} ${j} ${i === N / 2 ? side : 0}`;
+      if (!drawn.has(key)) {
+        drawn.set(key, source.length);
+        source.push(j * (N + 1) + i);
+      }
+      return drawn.get(key);
+    };
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const side = i < N / 2 ? 0 : 1,
+        [a, b, c, d] = [
+          vertex(i, j, side),
+          vertex(i + 1, j, side),
+          vertex(i + 1, j + 1, side),
+          vertex(i, j + 1, side),
+        ];
+      index.push(a, b, c, a, c, d);
+    }
+  const [half, rough] = simplify_now({ position, source, index }, [
+    { count: 1600, error: 0.01 },
+    { count: 200, error: 0.05 },
+  ]);
+  assert.ok(half.index.length / 3 <= 1600 && half.index.length / 3 > 1500);
+  assert.ok(rough.index.length / 3 <= 202);
+  assert.ok(half.error <= rough.error);
+  const on_right = new Set(
+    index.filter((r) => position[source[r] * 3] > 0.5 + 1e-9),
+  );
+  for (const { index: list } of [half, rough]) {
+    let area = 0;
+    for (let f = 0; f < list.length; f += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => source[list[f + k]] * 3),
+        flat =
+          (position[b] - position[a]) * (position[c + 1] - position[a + 1]) -
+          (position[c] - position[a]) * (position[b + 1] - position[a + 1]);
+      assert.ok(flat > 0, "no face turned over");
+      area += flat / 2;
+      // a triangle is on one side of the seam
+      const right = [0, 1, 2].filter((k) => on_right.has(list[f + k])).length,
+        left = [0, 1, 2].filter(
+          (k) => position[source[list[f + k]] * 3] < 0.5 - 1e-9,
+        ).length;
+      assert.ok(!(right && left));
+    }
+    assert.ok(Math.abs(area - 1) < 1e-6, `the sheet is whole: ${area}`);
+  }
+});
+
+test("hairs are thinned evenly and stay whole", () => {
+  const index = Array.from({ length: 60 }, (_, i) => i),
+    some = thinned(index, 10, 0.5);
+  assert.equal(some.length, 30);
+  for (let i = 0; i < some.length; i += 6)
+    assert.deepEqual(
+      Array.from(some.subarray(i, i + 6)),
+      Array.from({ length: 6 }, (_, k) => some[i] + k),
+    );
+});

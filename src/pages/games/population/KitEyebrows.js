@@ -345,6 +345,7 @@ export function eyebrow_surface(kit, genome, shape, id, faces) {
       joints: new Uint8Array(n * 4),
       weights: new Uint8Array(n * 4),
       index: [],
+      pieces: hairs.length,
       moves: {},
     };
   const hair = colour_of({ hsv: ["hair.h", "hair.s", "hair.v"] }, genome, 0),

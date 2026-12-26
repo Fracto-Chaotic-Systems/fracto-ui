@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppText from "../../AppText.jsx";
 import AppSettings from "../../AppSettings.jsx";
 import {
+  KEY_GAMES_POPULATION_DETAIL,
   KEY_GAMES_POPULATION_SELECTION,
   KEY_GAMES_POPULATION_TREE_STATE,
 } from "../../settings/GamesSettings.jsx";
@@ -59,6 +60,8 @@ const fill = (key, values) =>
     text(key),
   );
 const DRAFT_DELAY_MS = 60;
+const BUDGETS = [250000, 500000, 1000000, 2000000]; // triangles; or "auto", or "full"
+const budget_of = (choice) => Number(choice) || choice;
 const SCRIPT = "script:"; // what is chosen to play: "hop", or "script:intro"
 
 /**
@@ -78,11 +81,15 @@ export default function GamesPopulation() {
     [view, set_view] = useState("whole"),
     [movement, set_movement] = useState("idle"),
     [playing, set_playing] = useState(true),
+    [detail, set_detail] = useState(
+      () => AppSettings.get(KEY_GAMES_POPULATION_DETAIL) ?? "auto",
+    ),
     [script, set_script] = useState(null), // the one that plays
     [step, set_step] = useState(null),
     [status, set_status] = useState("loading"),
     [saving, set_saving] = useState(null);
   const host = useRef(null),
+    drawn = useRef(null), // where the count of triangles is written, twice a second
     scene = useRef(null);
   const library = useMemo(() => create_movement_library(SPECIES), []);
 
@@ -140,6 +147,16 @@ export default function GamesPopulation() {
         on_status: set_status,
         on_pick: select,
         on_step: set_step,
+        on_detail: ({ triangles, budget }) => {
+          if (drawn.current)
+            drawn.current.textContent = fill(
+              budget ? "triangles_of" : "triangles",
+              {
+                count: triangles.toLocaleString(),
+                budget: Math.round(budget ?? 0).toLocaleString(),
+              },
+            );
+        },
       });
     } catch {
       queueMicrotask(() => set_problem("webgl_failed"));
@@ -215,6 +232,9 @@ export default function GamesPopulation() {
   useEffect(() => {
     scene.current?.set_playing(playing);
   }, [kit, playing]);
+  useEffect(() => {
+    scene.current?.set_budget(budget_of(detail));
+  }, [kit, detail]);
 
   const edit = (next) =>
     set_drafts((current) => ({ ...current, [selected]: next }));
@@ -365,6 +385,27 @@ export default function GamesPopulation() {
                   <option value="whole">{text("look_whole")}</option>
                   <option value="head">{text("look_head")}</option>
                 </select>
+              </label>
+              <label title={text("detail_help")}>
+                {text("detail")}{" "}
+                <select
+                  value={detail}
+                  onChange={(event) => {
+                    set_detail(event.target.value);
+                    AppSettings.on_settings_changed({
+                      [KEY_GAMES_POPULATION_DETAIL]: event.target.value,
+                    });
+                  }}
+                >
+                  <option value="auto">{text("detail_auto")}</option>
+                  {BUDGETS.map((count) => (
+                    <option key={count} value={String(count)}>
+                      {fill("triangles", { count: count.toLocaleString() })}
+                    </option>
+                  ))}
+                  <option value="full">{text("detail_full")}</option>
+                </select>{" "}
+                <small ref={drawn} />
               </label>
               <button
                 type="button"
