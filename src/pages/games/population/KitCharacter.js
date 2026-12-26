@@ -12,6 +12,7 @@ import {
 import { brow_shapes, from_lids } from "./KitBrows.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
+import { iris_places, paint_iris } from "./KitIris.js";
 import { grow_hair } from "./KitHair.js";
 import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
 import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
@@ -348,6 +349,8 @@ export function create_kit_materials(kit, file_url, on_load) {
             light_lids(shader);
             draw_wrinkles(shader);
           };
+        if (name === "eyes" && map)
+          paint_iris(material, map.replace("eye_", ""));
         materials.set(key, material);
       }
       return materials.get(key);
@@ -472,16 +475,26 @@ export function create_character(
       .filter((part) => kit.parts[part] && limits[part] !== 0)
       .map((part) => surface(kit, part, shape, genome, world, limits[part]));
     if (name === "cloth") cloth_normal = surfaces[0].shared_normal;
-    add_mesh(
-      name,
-      materials.get(name, genome),
-      geometry_of(
-        kit,
-        surfaces,
-        shape,
-        faces && name !== "cloth" && name !== "eyes",
-      ),
+    const made = geometry_of(
+      kit,
+      surfaces,
+      shape,
+      faces && name !== "cloth" && name !== "eyes",
     );
+    if (name === "eyes" && surfaces.length) {
+      const centres = ["eye_l", "eye_r"]
+        .map((eye) => kit.joint[eye])
+        .filter((j) => j !== undefined)
+        .map((j) => Array.from(shape.joints.subarray(j * 3, j * 3 + 3)));
+      made.geometry.setAttribute(
+        "iris",
+        new THREE.BufferAttribute(
+          iris_places(surfaces[0], centres, genome, id),
+          4,
+        ),
+      );
+    }
+    add_mesh(name, materials.get(name, genome), made);
   }
   const lashes = lash_surface(kit, genome, shape, id, faces);
   if (lashes)
