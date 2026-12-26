@@ -1,5 +1,6 @@
 import { add_change } from "./KitFile.js";
 import { round_eyes } from "./KitEyes.js";
+import { round_lids } from "./KitLids.js";
 
 /** The torch world a number belongs to: factors of two removed (12 → 3). */
 export function world_base(number) {
@@ -85,6 +86,7 @@ export function shape_of(kit, genome) {
     );
     if (centres.length) shades.eyes = round_eyes(parts.eyes, centres);
   }
+  const lids = parts.eyes && round_lids(kit, parts.body, parts.eyes, joints);
   // Stand on the ground, at this individual's height.
   let low = Infinity,
     high = -Infinity;
@@ -94,13 +96,21 @@ export function shape_of(kit, genome) {
     high = Math.max(high, tall[i]);
   }
   const scale = genome[kit.height.gene] / (high - low);
-  for (const list of [...Object.values(parts), joints])
+  for (const list of [
+    ...Object.values(parts),
+    joints,
+    ...(lids ? [lids.before] : []),
+  ])
     for (let i = 0; i < list.length; i += 3) {
       list[i] *= scale;
       list[i + 1] *= scale;
       list[i + 2] = (list[i + 2] - low) * scale;
     }
-  return { parts, uv, joints, gain, scale, shades };
+  if (lids) {
+    lids.size *= scale;
+    lids.far = lids.far.map((d) => d * scale);
+  }
+  return { parts, uv, joints, gain, scale, shades, lids };
 }
 
 /** HSV (hue in degrees) to linear RGB. */

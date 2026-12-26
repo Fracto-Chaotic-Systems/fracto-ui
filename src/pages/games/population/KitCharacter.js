@@ -13,6 +13,8 @@ import { brow_shapes, from_lids } from "./KitBrows.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
 import { grow_hair } from "./KitHair.js";
+import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
+import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
 import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
@@ -173,9 +175,10 @@ function geometry_of(kit, surfaces, shape, faces) {
       surfaces.flatMap(({ name }) => [
         ...Object.keys(kit.parts[name].morphs),
         ...(kit.parts[name].root ? Object.keys(kit.parts.body.morphs) : []),
+        ...(name === "body" ? Object.keys(shape.moves ?? {}) : []),
       ]),
     ),
-  ].filter((name) => faces === true || faces.includes(name));
+  ].filter((name) => faces === true || faces.includes(whole_of(name)));
   const targets = [];
   for (const morph of names) {
     const list = new Float32Array(base * 3);
@@ -191,9 +194,9 @@ function geometry_of(kit, surfaces, shape, faces) {
                 dense[s * 3 + c] * strength * shape.scale;
           }
         };
-      const lift = shape.brows?.[morph];
+      const lift = shape.moves?.[morph];
       if (lift && (name === "body" || part.root)) {
-        // the docents' own way of raising a brow, in place of the model's
+        // the docents' own way with brows and lids, in place of the model's
         for (let i = 0; i < count; i++) {
           const s = part.root ? part.root[source[i]] : source[i];
           for (let c = 0; c < 3; c++) list[(at + i) * 3 + c] += lift[s * 3 + c];
@@ -223,7 +226,46 @@ function geometry_of(kit, surfaces, shape, faces) {
     geometry.morphAttributes.position = targets;
     geometry.morphTargetsRelative = true;
   }
+  if (shape.lid_normal && surfaces[0]?.name === "body")
+    // how the light changes as a lid shuts, and which shape shuts it (`light_lids`)
+    geometry.setAttribute(
+      "lidTurn",
+      new THREE.BufferAttribute(lid_turn(surfaces[0], shape, names, base), 4),
+    );
+  if (shape.wrinkle && surfaces[0]?.name === "body")
+    for (const [name, list] of Object.entries(shape.wrinkle(surfaces[0], base)))
+      geometry.setAttribute(
+        name,
+        new THREE.BufferAttribute(list, list.length / base),
+      );
   return { geometry, names };
+}
+
+function lid_turn({ source, position, count }, { lid_normal }, names, total) {
+  const out = new Float32Array(total * 4),
+    [left, right] = ["eyeBlinkLeft", "eyeBlinkRight"].map((name) =>
+      names.indexOf(name),
+    );
+  for (let i = 0; i < count; i++) {
+    const shape = position[i * 3] > 0 ? left : right;
+    if (shape < 0) continue;
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = lid_normal[source[i] * 3 + c];
+    out[i * 4 + 3] = shape;
+  }
+  return out;
+}
+
+/** Three.js moves the skin with a face shape, but keeps the light of the skin at rest. */
+function light_lids(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nattribute vec4 lidTurn;")
+    .replace(
+      "#include <beginnormal_vertex>",
+      `#include <beginnormal_vertex>
+#ifdef USE_MORPHTARGETS
+  objectNormal = normalize(objectNormal + lidTurn.xyz * morphTargetInfluences[int(lidTurn.w)]);
+#endif`,
+    );
 }
 
 /** A mesh of short hairs from the lists of KitLashes.js or KitEyebrows.js. */
@@ -301,6 +343,11 @@ export function create_kit_materials(kit, file_url, on_load) {
               "#include <normal_fragment_begin>\n  normal = normalize(vNormal);",
             );
           };
+        if (name === "skin")
+          material.onBeforeCompile = (shader) => {
+            light_lids(shader);
+            draw_wrinkles(shader);
+          };
         materials.set(key, material);
       }
       return materials.get(key);
@@ -350,18 +397,35 @@ export function create_character(
     kit.parts.body.index,
     kit.parts.body.source,
   );
-  if (faces)
-    shape.brows = brow_shapes(
-      shape.parts.body,
-      shape.body_normal,
-      brow_skin(kit.parts.body),
-      genome[kit.height.gene] / 1.3,
-      kit.lash_lines &&
-        from_lids(shape.parts.body, kit.parts.body, [
-          ...kit.lash_lines.upper_l,
-          ...kit.lash_lines.upper_r,
-        ]),
+  if (faces) {
+    const lids =
+      shape.lids &&
+      lid_shapes(
+        kit,
+        shape,
+        shape.body_normal,
+        (genome["brow.width"] ?? 0) / 1000,
+      );
+    shape.lid_normal = lids?.normal;
+    shape.wrinkle =
+      lids &&
+      ((skin, total) => wrinkle_places(skin, lids.places, genome, id, total));
+    shape.moves = lids?.moves ?? {};
+    Object.assign(
+      shape.moves,
+      brow_shapes(
+        shape.parts.body,
+        shape.body_normal,
+        brow_skin(kit.parts.body),
+        genome[kit.height.gene] / 1.3,
+        kit.lash_lines &&
+          from_lids(shape.parts.body, kit.parts.body, [
+            ...kit.lash_lines.upper_l,
+            ...kit.lash_lines.upper_r,
+          ]),
+      ),
     );
+  }
   const eyebrows = eyebrow_surface(kit, genome, shape, id, faces);
   if (eyebrows) shape.masks = { body: { brow: eyebrows.shade } };
   const root = new THREE.Group();
@@ -488,7 +552,9 @@ export function create_character(
     height: genome[kit.height.gene],
     value_names: [
       ...new Set([
-        ...meshes.flatMap((mesh) => mesh.userData.names),
+        ...meshes.flatMap((mesh) =>
+          mesh.userData.names.filter((name) => !is_half(name)),
+        ),
         ...Object.keys(hair.moves),
         ...(hair.swatch ? SWATCH_VALUES : []),
       ]),
@@ -519,7 +585,9 @@ export function create_character(
       }
       for (const mesh of meshes)
         mesh.userData.names.forEach((name, i) => {
-          mesh.morphTargetInfluences[i] = values[name] ?? 0;
+          mesh.morphTargetInfluences[i] = is_half(name)
+            ? half_way(values[whole_of(name)] ?? 0)
+            : (values[name] ?? 0);
         });
       hair_pose(
         drawn,

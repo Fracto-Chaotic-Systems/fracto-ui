@@ -385,7 +385,7 @@ export function eyebrow_surface(kit, genome, shape, id, faces) {
   if (wanted("hairAlert")) out.moves.hairAlert = alarm;
   for (const [name, change] of Object.entries(part.morphs)) {
     if (!wanted(name)) continue;
-    const lift = shape.brows?.[name],
+    const lift = shape.moves?.[name],
       dense = lift ?? dense_change(change, part.count),
       by = (v) => (lift ? 1 : shape.gain[v] * shape.scale);
     let list = null;

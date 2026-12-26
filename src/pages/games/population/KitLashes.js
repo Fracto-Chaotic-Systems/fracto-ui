@@ -8,6 +8,7 @@
 import { dense_change } from "./KitFile.js";
 import { hsv } from "./KitGenes.js";
 import { random_of } from "./KitHair.js";
+import { half_of } from "./KitLids.js";
 import { add, cross, dot, turned, unit } from "./KitMath.js";
 
 const SEGS = 4,
@@ -227,20 +228,25 @@ export function lash_surface(kit, genome, shape, id, faces) {
   if (!faces) return out;
   for (const [name, change] of Object.entries(part.morphs)) {
     if (faces !== true && !faces.includes(name)) continue;
-    const lift = shape.brows?.[name],
+    const lift = shape.moves?.[name],
+      half = shape.moves?.[half_of(name)],
       dense = lift ?? dense_change(change, part.count),
       by = (v) => (lift ? 1 : shape.gain[v] * shape.scale);
-    let list = null;
+    let list = null,
+      bow = null;
     lashes.forEach(({ line, shares, points, eye }, i) => {
-      const move = [0, 1, 2].map((c) =>
-        shares.reduce(
-          (sum, [k, w]) => sum + dense[line[k] * 3 + c] * by(line[k]) * w,
-          0,
-        ),
-      );
+      const at_root = (moves) =>
+          [0, 1, 2].map((c) =>
+            shares.reduce(
+              (sum, [k, w]) => sum + moves[line[k] * 3 + c] * by(line[k]) * w,
+              0,
+            ),
+          ),
+        move = at_root(dense);
       if (hypot(...move) < 2e-5) return;
       list ??= new Float32Array(n * 3);
-      const turn = carried(points[0], eye, move);
+      const turn = carried(points[0], eye, move),
+        bend = half && at_root(half);
       for (let v = i * PER; v < (i + 1) * PER; v++) {
         const from = add(
             Array.from(out.position.subarray(v * 3, v * 3 + 3)),
@@ -249,9 +255,16 @@ export function lash_surface(kit, genome, shape, id, faces) {
           ),
           to = turn ? turned(from, ...turn) : from;
         for (let c = 0; c < 3; c++) list[v * 3 + c] = move[c] + to[c] - from[c];
+        if (!half) continue;
+        // half way: turned half as far, less the straight way there
+        bow ??= new Float32Array(n * 3);
+        const there = turn ? turned(from, turn[0], turn[1] / 2) : from;
+        for (let c = 0; c < 3; c++)
+          bow[v * 3 + c] = bend[c] + there[c] - (from[c] + to[c]) / 2;
       }
     });
     if (list) out.moves[name] = list;
+    if (bow) out.moves[half_of(name)] = bow;
   }
   return out;
 }
