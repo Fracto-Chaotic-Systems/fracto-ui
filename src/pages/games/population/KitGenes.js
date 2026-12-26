@@ -2,6 +2,7 @@ import { add_change } from "./KitFile.js";
 import { round_lobes } from "./KitEars.js";
 import { round_eyes } from "./KitEyes.js";
 import { round_lids } from "./KitLids.js";
+import { tie_sash } from "./KitSash.js";
 
 /** The torch world a number belongs to: factors of two removed (12 → 3). */
 export function world_base(number) {
@@ -80,7 +81,7 @@ export function shape_of(kit, genome) {
           parts[name][i * 3 + c] += body[at] - first[at];
         }
   // Round eyeballs, before anything is scaled.
-  const shades = {};
+  const shades = tie_sash(kit, parts, genome);
   if (parts.eyes) {
     const centres = kit.skeleton.flatMap(({ name }, i) =>
       name === "eye_l" || name === "eye_r"

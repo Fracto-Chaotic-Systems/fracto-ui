@@ -3,6 +3,8 @@
  * one reference body for a species and what every gene does to it.
  * Numbers are in Blender's axes (x left, -y front, z up) and metres.
  */
+import { prepare_sash } from "./KitSash.js";
+
 const TYPES = {
   f32: Float32Array,
   i16: Int16Array,
@@ -96,13 +98,13 @@ export function open_kit(doc, buffer) {
       joints: sample.joints ? read_change(buffer, sample.joints) : null,
     })),
   );
-  return {
+  return prepare_sash({
     ...doc,
     parts,
     changes,
     gene: Object.fromEntries(doc.genes.map((gene) => [gene.name, gene])),
     joint: Object.fromEntries(doc.skeleton.map((item, i) => [item.name, i])),
-  };
+  });
 }
 
 export async function load_kit(file_url, request = fetch) {
