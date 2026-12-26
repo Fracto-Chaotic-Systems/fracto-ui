@@ -509,6 +509,8 @@ export function create_character(
       index: part.index,
       source: part.source,
       masks: part.masks,
+      ground: shape.ground,
+      scale: shape.scale,
       cloth: { position: shape.parts.bodice, normal: cloth_normal },
     },
     id,

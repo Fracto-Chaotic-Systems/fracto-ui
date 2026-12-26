@@ -81,6 +81,9 @@ export function open_kit(doc, buffer) {
         .map((key) => [key, read_block(buffer, part[key])]),
     ),
     masks: map_values(part.masks, (mask) => read_block(buffer, mask)),
+    ...(part.ground
+      ? { ground: dense_change(read_change(buffer, part.ground), part.count) }
+      : {}),
     morphs: map_values(part.morphs, (morph) => read_change(buffer, morph)),
   }));
   const changes = map_values(doc.changes, (samples) =>
@@ -89,6 +92,7 @@ export function open_kit(doc, buffer) {
       parts: map_values(sample.parts, (item) => read_change(buffer, item)),
       uv: map_values(sample.uv, (item) => read_change(buffer, item)),
       gain: sample.gain ? read_change(buffer, sample.gain) : null,
+      ground: sample.ground ? read_change(buffer, sample.ground) : null,
       joints: sample.joints ? read_change(buffer, sample.joints) : null,
     })),
   );

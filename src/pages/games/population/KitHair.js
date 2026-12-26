@@ -294,7 +294,7 @@ function make_growth(rng, body, roots, options) {
   const n = roots.length,
     count = max(3, min(floor(locks), n));
   const far = (a, b) =>
-    hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]);
+    hypot(a.q[0] - b.q[0], a.q[1] - b.q[1], a.q[2] - b.q[2]);
   // spread-out lock centres: farthest-point choice
   const pick = [floor(rng.next() * n)],
     dist = roots.map((r) => far(r, roots[pick[0]]));
@@ -316,12 +316,13 @@ function make_growth(rng, body, roots, options) {
     const r = roots[i];
     return {
       root: r.p,
+      q: r.q,
       normal: r.n,
       vertex: r.vertex,
       length: r.length * rng.uniform(0.78, 1.14),
       layer: layer * rng.uniform(0.35, 1),
       phase:
-        (7 * (r.p[0] + 0.6 * r.p[1] + 0.5 * r.p[2])) / body.radius +
+        (7 * (r.q[0] + 0.6 * r.q[1] + 0.5 * r.q[2])) / body.radius +
         rng.normal(0, 0.4),
       turn: rng.uniform(0.7, 1.15),
       bias: rng.normals(0.13),
@@ -332,7 +333,7 @@ function make_growth(rng, body, roots, options) {
     let lock = 0,
       near = Infinity;
     list.forEach((item, i) => {
-      const d = far(r, { p: item.root });
+      const d = far(r, item);
       if (d < near) {
         near = d;
         lock = i;
@@ -427,8 +428,14 @@ export function grow_hair(kit, genome, head, seed) {
     const p = f.map(T);
     return [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3);
   });
+  // roots are dealt out by area; on the skin as it was when the hair was made, so that a
+  // muscle added below it does not give everyone new hair
+  const ground = (i) =>
+    head.ground
+      ? V(i).map((x, k) => x + head.ground[i * 3 + k] * (head.scale ?? 1))
+      : V(i);
   const area = triangles.map((f) => {
-    const [a, b, c] = f.map(V);
+    const [a, b, c] = f.map(ground);
     return (
       hypot(
         ...cross(
@@ -456,6 +463,7 @@ export function grow_hair(kit, genome, head, seed) {
       const p = blend(V);
       return {
         p,
+        q: blend(ground), // where it was dealt out: only to choose by
         n: unit(blend((i) => [0, 1, 2].map((c) => head.normal[i * 3 + c]))),
         vertex: tri[bc.indexOf(max(...bc))],
         length: length(p, mid[f]),

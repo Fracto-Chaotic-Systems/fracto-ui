@@ -50,7 +50,8 @@ export function shape_of(kit, genome) {
     ),
     uv = {},
     joints = new Float32Array(kit.skeleton.flatMap((item) => item.head)),
-    gain = new Float32Array(kit.parts.body.count).fill(1);
+    gain = new Float32Array(kit.parts.body.count).fill(1),
+    ground = kit.parts.body.ground?.slice(); // for the hair, see KitHair.js
   for (const [name, samples] of Object.entries(kit.changes))
     for (const [sample, weight] of gene_weights(
       kit.gene[name],
@@ -63,6 +64,7 @@ export function shape_of(kit, genome) {
         uv[part] ??= Float32Array.from(kit.parts[part].uv);
         add_change(uv[part], change, weight, 2);
       }
+      if (sample.ground && ground) add_change(ground, sample.ground, weight);
       if (sample.gain) add_change(gain, sample.gain, weight, 1);
       if (sample.joints) add_change(joints, sample.joints, weight);
     }
@@ -110,7 +112,7 @@ export function shape_of(kit, genome) {
     lids.size *= scale;
     lids.far = lids.far.map((d) => d * scale);
   }
-  return { parts, uv, joints, gain, scale, shades, lids };
+  return { parts, uv, joints, gain, scale, shades, lids, ground };
 }
 
 /** HSV (hue in degrees) to linear RGB. */
