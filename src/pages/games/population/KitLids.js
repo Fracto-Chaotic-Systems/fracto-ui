@@ -83,7 +83,7 @@ const open_form = (near, [out, up]) =>
 
 const beside = new WeakMap();
 /** The neighbours of every skin vertex. */
-function neighbours({ index, source, count }) {
+export function neighbours({ index, source, count }) {
   if (!beside.has(source)) {
     const out = Array.from({ length: count }, () => new Set());
     for (let i = 0; i < index.length; i += 3) {
