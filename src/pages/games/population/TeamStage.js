@@ -82,14 +82,17 @@ export function team_lines(people) {
   });
 }
 
-/** Everyone's place, in the order of the lines. */
+/**
+ * Everyone's place, in the order of the lines. Each line begins at the right, as the plans of
+ * the rooms run from the large emblems in the east to the small ones in the west.
+ */
 export const team_places = (lines) =>
   lines.flatMap(({ people, y, z }, row) =>
     people.map((person, i) => ({
       person,
       row,
       x:
-        (i - (people.length - 1) / 2) * SPACING +
+        ((people.length - 1) / 2 - i) * SPACING +
         // to look between the shoulders of the line in front
         (row && (people.length - lines[row - 1].people.length) % 2 === 0
           ? SPACING / 2

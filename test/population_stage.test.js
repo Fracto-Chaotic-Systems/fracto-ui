@@ -62,7 +62,7 @@ test("one world's large team is folded into lines as far apart as rings, on one 
     });
   }
   const [a, b] = team_places(team_lines(team(3, 3, 3)));
-  near(b.x - a.x, SPACING);
+  near(a.x - b.x, SPACING); // from the right: the youngest, at the largest emblem
 });
 
 test("a movement that ends elsewhere rests there before it begins again", () => {
