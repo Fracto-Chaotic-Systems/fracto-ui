@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brow_shapes } from "../src/pages/games/population/KitBrows.js";
+import {
+  brow_shapes,
+  from_lids,
+} from "../src/pages/games/population/KitBrows.js";
 import { round_eyes } from "../src/pages/games/population/KitEyes.js";
 
 /** A ball of radius 1 about [0, 0, 0], its front cut off flat, as the model's iris is. */
@@ -66,4 +69,43 @@ test("a raised brow goes up whole, and the lid under it stays", () => {
     if (body[i * 3 + 2] < 0.012) assert.equal(lift(i), 0, "the lid stays");
     assert.ok(lift(i) >= 0);
   }
+});
+
+test("the skin above a lid stretches evenly under a raised brow, and never comes forward", () => {
+  // the fold: up from the lid's edge at 6 mm, back under the brow's ridge, then the forehead
+  const profile = [];
+  for (let z = 0; z <= 6; z += 2) profile.push([0, z, [0, -1, 0]]);
+  for (let y = -2; y >= -8; y -= 2) profile.push([y, 8, [0, 0, -1]]);
+  for (let z = 10; z <= 80; z += 2) profile.push([-8, z, [0, -1, 0]]);
+  const body = [],
+    normal = [],
+    roots = [],
+    lids = [],
+    index = [],
+    rows = profile.length;
+  let columns = 0;
+  for (let x = -60; x <= 60; x += 2, columns++)
+    profile.forEach(([y, z, n], row) => {
+      const i = body.length / 3;
+      if (Math.abs(x) >= 4 && Math.abs(x) <= 40) {
+        if (z >= 14 && z <= 24) roots.push(i);
+        if (z === 6 && y === 0) lids.push(i);
+      }
+      body.push(x / 1000, y / 1000, z / 1000);
+      normal.push(...n);
+      if (columns && row)
+        index.push(i, i - 1, i - rows, i - 1, i - rows - 1, i - rows);
+    });
+  const skin = Float32Array.from(body),
+    source = Array.from({ length: body.length / 3 }, (_, i) => i),
+    far = from_lids(skin, { index, source }, lids);
+  assert.ok(lids.every((i) => far[i] === 0));
+  const shapes = brow_shapes(skin, Float32Array.from(normal), roots, 1, far);
+  const moved = (i, axis) =>
+    Object.values(shapes).reduce((sum, list) => sum + list[i * 3 + axis], 0);
+  assert.ok(Math.max(...roots.map((i) => moved(i, 2))) > 0.01);
+  for (const i of lids) assert.equal(moved(i, 2), 0, "the lid stays");
+  for (let i = 0; i < source.length; i++)
+    if (normal[i * 3 + 2] < 0)
+      assert.ok(Math.abs(moved(i, 1)) < 1e-9, "skin facing down goes up only");
 });
