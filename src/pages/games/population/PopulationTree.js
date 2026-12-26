@@ -8,7 +8,7 @@ import { review_of } from "./PopulationReview.js";
 export const torch_key = (torch) => `torch:${torch}`;
 export const world_key = (number) => `world:${number}`;
 
-// in a world from the youngest docent, at the largest emblem, to the oldest (ADR-0032)
+// in a world from the youngest docent, at the largest emblem, to the oldest (ADR-0033)
 const rank_of = (person) => person.rank ?? person.place.order;
 const by_rank = (a, b) =>
   a.place.number - b.place.number || rank_of(a) - rank_of(b);

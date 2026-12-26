@@ -424,7 +424,7 @@ export default function GamesPopulation() {
                   {fill("rank", {
                     rank: person.rank,
                     count: population.individuals.filter(
-                      ({ world }) => world === person.world,
+                      ({ place }) => place.number === person.place.number,
                     ).length,
                   })}
                 </div>
