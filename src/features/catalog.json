@@ -2735,6 +2735,10 @@
       },
       "settings": [
         {
+          "key": "games/population_detail",
+          "source": "src/settings/GamesSettings.jsx"
+        },
+        {
           "key": "games/population_selection",
           "source": "src/settings/GamesSettings.jsx"
         },
