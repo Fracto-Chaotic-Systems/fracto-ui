@@ -32,6 +32,7 @@ import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
 import { hang_ties, hold_ties, swing_ties } from "./KitTies.js";
+import { draw_smile, smile_places, smile_shapes } from "./KitSmile.js";
 import { SWATCH_VALUES, pose_swatch } from "./KitSwatch.js";
 import {
   inverse,
@@ -251,6 +252,14 @@ function geometry_of(kit, surfaces, shape, faces) {
       lid_skin(surfaces[0], shape, base),
     ))
       geometry.setAttribute(name, attribute);
+  if (shape.smile && surfaces[0]?.name === "body")
+    for (const [name, list] of Object.entries(
+      smile_places(surfaces[0], shape.smile, names, base),
+    ))
+      geometry.setAttribute(
+        name,
+        new THREE.BufferAttribute(list, list.length / base),
+      );
   if (shape.wrinkle && surfaces[0]?.name === "body")
     for (const [name, list] of Object.entries(shape.wrinkle(surfaces[0], base)))
       geometry.setAttribute(
@@ -428,6 +437,7 @@ export function create_kit_materials(kit, file_url, on_load) {
         if (name === "skin")
           material.onBeforeCompile = (shader) => {
             light_lids(shader);
+            draw_smile(shader);
             draw_wrinkles(shader);
             clean_lids(shader); // last, so that the wrinkles are drawn over it
           };
@@ -559,6 +569,8 @@ export function create_character(
           ]),
       ),
     );
+    shape.smile = smile_shapes(kit, shape, shape.body_normal, genome.age);
+    Object.assign(shape.moves, shape.smile?.moves);
   }
   const eyebrows = eyebrow_surface(kit, genome, shape, id, faces);
   if (eyebrows) shape.masks = { body: { brow: eyebrows.shade } };

@@ -1,0 +1,379 @@
+/**
+ * The smile. The model's own only slides the corners of the mouth; here the cheeks take part, as the
+ * muscles that raise the corners lie in them: the skin beside the mouth goes along, and
+ * less and less so further out; the cheek rises and bulges; and between it and the lips the skin folds in
+ * (nasolabial fold), across the line of the mouth. The older a docent is, the deeper
+ * the fold and the higher it reaches, up to the wing of the nose, and it shows a little at rest.
+ *
+ * The form is that of the mesh; the bottom of the fold, too fine for it, is worked out per pixel.
+ * Lengths are those of the kit's own face, in metres, x to the docent's left, z up.
+ */
+import { dense_change } from "./KitFile.js";
+import { normals_of } from "./KitGenes.js";
+import { neighbours } from "./KitLids.js";
+import { smooth } from "./KitMath.js";
+
+const { hypot, max, min, exp } = Math;
+
+/** A smooth line through points, five steps from one to the next. */
+function curve(points) {
+  const at = (k) => points[min(points.length - 1, max(0, k))];
+  return points.flatMap((p, k) =>
+    k === points.length - 1
+      ? [p]
+      : [0, 0.2, 0.4, 0.6, 0.8].map((t) =>
+          p.map((b, c) => {
+            const [a, d, e] = [at(k - 1)[c], at(k + 1)[c], at(k + 2)[c]];
+            return (
+              b +
+              0.5 *
+                t *
+                (d -
+                  a +
+                  t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a)))
+            );
+          }),
+        ),
+  );
+}
+
+// the fold on the left: from the top of the wing of the nose past the corner of the mouth
+const FOLD = curve([
+  [0.028, -0.174, 1.1],
+  [0.034, -0.173, 1.091],
+  [0.042, -0.172, 1.08],
+  [0.049, -0.164, 1.067],
+  [0.052, -0.157, 1.054],
+  [0.049, -0.156, 1.042],
+]);
+const REACH = 0.055; // so far from the fold the cheek takes part
+const BULGE = 0.013; // how far the cheek comes out
+const SINKS = 0.0022; // how far the fold goes in
+const AGES = [0.55, 0.95]; // of the gene `age`: a fold only beside the mouth; all of it
+const SOFTENS = 40; // passes over a ledge
+const LEDGE = [0.03, 0.15]; // 1 - cosine between neighbouring normals: round; as sharp as can be
+const SMILES = ["mouthSmileLeft", "mouthSmileRight"];
+
+const known = new WeakMap();
+
+/** For each vertex of the skin: how far off the fold it is (over 0: cheek) and where along it. */
+function places(part) {
+  const { position, source, index } = part,
+    normal = normals_of(position, index, source),
+    off = new Float32Array(part.count).fill(1),
+    along = new Float32Array(part.count),
+    outside = new Uint8Array(part.count);
+  const lengths = FOLD.slice(1).map((p, k) =>
+      hypot(...p.map((x, c) => x - FOLD[k][c])),
+    ),
+    whole = lengths.reduce((a, b) => a + b);
+  for (let i = 0; i < part.count; i++) {
+    const [x, y, z] = position.subarray(i * 3, i * 3 + 3),
+      side = x < 0 ? -1 : 1,
+      p = [x * side, y, z];
+    if (y > -0.05 || z < 0.98 || z > 1.18) continue;
+    // not the inside of the mouth
+    const out = [p[0], y + 0.06, 0],
+      facing =
+        (normal[i * 3] * side * out[0] + normal[i * 3 + 1] * out[1]) /
+        hypot(...out);
+    outside[i] = facing < 0.05 ? 0 : 1;
+    let best = Infinity,
+      before = 0;
+    lengths.forEach((l, k) => {
+      const a = FOLD[k],
+        b = FOLD[k + 1],
+        ab = b.map((v, c) => v - a[c]),
+        ap = p.map((v, c) => v - a[c]),
+        dot = ap.reduce((sum, v, c) => sum + v * ab[c], 0) / (l * l),
+        t = min(1, max(0, dot)),
+        [dx, dy, dz] = ap.map((v, c) => v - ab[c] * t),
+        flat = hypot(dx, dz),
+        // near the line as seen from the front, so that it runs evenly over the skin; further off in space
+        d = hypot(flat, dy * smooth(0.008, 0.03, flat));
+      if (d < best) {
+        best = d;
+        // which side of the line it is on, seen from the front
+        const cheek = ap[0] * -ab[2] + ap[2] * ab[0] > 0;
+        off[i] = cheek ? d : -d;
+        along[i] =
+          (before +
+            l *
+              min(
+                k === lengths.length - 1 ? Infinity : 1,
+                max(k ? 0 : -Infinity, dot),
+              )) /
+          whole;
+      }
+      before += l;
+    });
+  }
+  // the skin turns sharply beside the nose, and the line with it: even it out
+  const near = neighbours(part),
+    line = [];
+  for (let i = 0; i < part.count; i++)
+    if (outside[i] && Math.abs(off[i]) < 0.02 && along[i] > -0.3) line.push(i);
+  for (let pass = 0; pass < 6; pass++) {
+    const was = off.slice();
+    for (const i of line) {
+      let sum = 0,
+        n = 0;
+      for (const k of near[i])
+        if (outside[k] && was[k] < 0.5) {
+          sum += was[k];
+          n++;
+        }
+      if (n) off[i] = 0.5 * was[i] + (0.5 * sum) / n;
+    }
+  }
+  return { off, along, outside };
+}
+
+/** Once per kit: the smiles of the model, with cheeks that go along. */
+function smiles_of(kit) {
+  if (known.has(kit)) return known.get(kit);
+  const part = kit.parts.body;
+  let made = null;
+  if (SMILES.every((name) => part.morphs?.[name])) {
+    const { off, along, outside } = places(part),
+      near = neighbours(part);
+    const free = [];
+    for (let i = 0; i < part.count; i++)
+      if (outside[i] && off[i] > 0 && off[i] < REACH) free.push(i);
+    const moves = SMILES.map((name) => {
+      const move = dense_change(part.morphs[name], part.count).slice(),
+        side = name.endsWith("Left") ? 1 : -1,
+        own = free.filter((i) => part.position[i * 3] * side > 0);
+      // the cheek hangs between the mouth, which moves, and the rest of the face, which does not
+      for (let pass = 0; pass < 160; pass++)
+        for (const i of own)
+          for (let c = 0; c < 3; c++) {
+            let sum = 0;
+            for (const k of near[i]) sum += move[k * 3 + c];
+            move[i * 3 + c] = sum / near[i].size;
+          }
+      return move;
+    });
+    // beside the mouth and below its corner, not the lips
+    const soft = Array.from(off).flatMap((d, i) => {
+      const much =
+        smooth(-0.011, -0.003, d) *
+        (1 - smooth(0.035, REACH, d)) *
+        smooth(0.1, 0.4, along[i]) *
+        (1 - smooth(2, 2.6, along[i]));
+      return outside[i] && much > 0.01 ? [[i, much]] : [];
+    });
+    made = { off, along, outside, moves, soft };
+  }
+  known.set(kit, made);
+  return made;
+}
+
+/**
+ * Full or low cheeks can push the skin beside the mouth over itself: a sharp ledge, that crumples
+ * in a smile. This rounds such ledges off, in place, and leaves alone what is round.
+ */
+function round_ledges({ index, source }, near, soft, skin) {
+  const normal = normals_of(skin, index, source);
+  let sharp = new Map();
+  for (const [i] of soft) {
+    let most = 0;
+    for (const k of near[i])
+      most = max(
+        most,
+        1 -
+          normal[i * 3] * normal[k * 3] -
+          normal[i * 3 + 1] * normal[k * 3 + 1] -
+          normal[i * 3 + 2] * normal[k * 3 + 2],
+      );
+    sharp.set(i, smooth(...LEDGE, most));
+  }
+  // and what is beside them
+  for (let pass = 0; pass < 4; pass++) {
+    const next = new Map();
+    for (const [i, much] of sharp) {
+      let most = much;
+      for (const k of near[i]) most = max(most, 0.85 * (sharp.get(k) ?? 0));
+      next.set(i, most);
+    }
+    sharp = next;
+  }
+  const active = soft.flatMap(([i, much]) => {
+    const by = much * sharp.get(i);
+    return by > 0.02 ? [[i, 0.6 * by]] : [];
+  });
+  // in and out again, so that the cheek stays as full as it was
+  for (let pass = 0; pass < SOFTENS; pass++)
+    for (const way of [1, -0.85])
+      for (const [i, by] of active)
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (const k of near[i]) sum += skin[k * 3 + c];
+          skin[i * 3 + c] += (sum / near[i].size - skin[i * 3 + c]) * by * way;
+        }
+}
+
+/** Rounds the ledges of a face at rest. Changes `body`, as the kit's genes have shaped it. */
+export function soften_cheeks(kit, body) {
+  const smiles = smiles_of(kit);
+  if (smiles)
+    round_ledges(kit.parts.body, neighbours(kit.parts.body), smiles.soft, body);
+}
+
+export const fold_age = (age) => smooth(...AGES, age);
+/** How much of the fold there is at a place along it (0 at the nose, 1 below the mouth). */
+const there = (along, old) =>
+  smooth(0.16 - 0.22 * old, 0.46 - 0.24 * old, along) *
+  (1 - smooth(0.7 + 0.1 * old, 1 + 0.08 * old, along));
+
+/**
+ * The smiles of one docent: `moves` for each, in place of the model's, how the light on the skin
+ * `turns` when both are whole, and per vertex the place about the `fold`. `normal`: its skin's.
+ */
+export function smile_shapes(kit, shape, normal, age) {
+  const smiles = smiles_of(kit);
+  if (!smiles) return null;
+  const part = kit.parts.body,
+    body = shape.parts.body,
+    { off, along, outside } = smiles,
+    old = fold_age(age),
+    { scale, gain } = shape,
+    near = neighbours(part),
+    all = body.slice(),
+    beside = (i, side) =>
+      outside[i] && part.position[i * 3] * side > 0 && off[i] < REACH,
+    moves = {};
+  // the smile with its cheeks: they are fullest a finger's breadth from the fold, and steep toward it
+  SMILES.forEach((name, eye) => {
+    const from = smiles.moves[eye];
+    for (let i = 0; i < part.count; i++) {
+      const k = i * 3,
+        d = off[i],
+        cheek =
+          d > 0 && beside(i, eye ? -1 : 1)
+            ? BULGE *
+              smooth(-0.15, 0.4, along[i]) *
+              (1 - smooth(0.65, 1.3, along[i])) *
+              (1 - exp(-d / 0.007)) *
+              (1 - smooth(0.02, REACH, d))
+            : 0;
+      for (let c = 0; c < 3; c++)
+        all[k + c] +=
+          (from[k + c] + normal[k + c] * cheek + (c === 2 ? 0.5 * cheek : 0)) *
+          gain[i] *
+          scale;
+    }
+  });
+  round_ledges(part, near, smiles.soft, all);
+  // then the skin sinks into the fold
+  for (let i = 0; i < part.count; i++) {
+    if (!outside[i] || Math.abs(off[i]) > 0.02) continue;
+    const sinks =
+      SINKS *
+      (0.6 + 0.4 * old) *
+      there(along[i], old) *
+      exp(-((off[i] / 0.0045) ** 2)) *
+      scale;
+    for (let c = 0; c < 3; c++) all[i * 3 + c] -= normal[i * 3 + c] * sinks;
+  }
+  // each side has its own; in the middle of the face both have their part
+  SMILES.forEach((name, eye) => {
+    const from = smiles.moves[eye],
+      other = smiles.moves[1 - eye],
+      move = new Float32Array(from.length);
+    for (let i = 0; i < part.count; i++) {
+      const whole = all.subarray(i * 3, i * 3 + 3),
+        a = hypot(from[i * 3], from[i * 3 + 1], from[i * 3 + 2]),
+        b = hypot(other[i * 3], other[i * 3 + 1], other[i * 3 + 2]),
+        mine = part.position[i * 3] * (eye ? -1 : 1) > 0 ? 1 : 0,
+        share =
+          Math.abs(part.position[i * 3]) > 0.02 || a + b < 1e-7
+            ? mine
+            : a / (a + b);
+      for (let c = 0; c < 3; c++)
+        move[i * 3 + c] = (whole[c] - body[i * 3 + c]) * share;
+    }
+    moves[name] = move;
+  });
+  const turns = normals_of(all, part.index, part.source);
+  for (let i = 0; i < turns.length; i++) turns[i] -= normal[i];
+  return { moves, turns, off, along, old };
+}
+
+/** What the skin's shader needs per vertex; `names`: the face shapes of the mesh, in order. */
+export function smile_places({ source, position, count }, smile, names, total) {
+  const turn = new Float32Array(total * 4),
+    fold = new Float32Array(total * 3),
+    [left, right] = SMILES.map((name) => names.indexOf(name));
+  if (left < 0 || right < 0) return {};
+  for (let i = 0; i < count; i++) {
+    const s = source[i];
+    turn.set(smile.turns.subarray(s * 3, s * 3 + 3), i * 4);
+    // whole number: which shapes; the rest: how much of the left one
+    turn[i * 4 + 3] =
+      left + 128 * right + 0.98 * smooth(-0.012, 0.012, position[i * 3]);
+    fold.set([smile.off[s] * 1000, smile.along[s], smile.old], i * 3);
+  }
+  return { smileTurn: turn, smileFold: fold };
+}
+
+/** The light of a smile, and the bottom of its fold, for a skin shader of Three.js. */
+export function draw_smile(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      `#include <common>
+attribute vec4 smileTurn;
+attribute vec3 smileFold;
+varying vec4 vSmile; // mm off the fold, place along it, age, how much it smiles`,
+    )
+    .replace(
+      "#include <beginnormal_vertex>",
+      `#include <beginnormal_vertex>
+  vSmile = vec4(smileFold, 0.0);
+#ifdef USE_MORPHTARGETS
+  float smileOf = floor(smileTurn.w), smileRight = floor(smileOf / 128.0);
+  vSmile.w = mix(morphTargetInfluences[int(smileRight)], morphTargetInfluences[int(smileOf - 128.0 * smileRight)], fract(smileTurn.w) / 0.98);
+#endif
+  objectNormal = normalize(objectNormal + smileTurn.xyz * vSmile.w);`,
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      "#include <common>",
+      `#include <common>
+varying vec4 vSmile;
+float smileDepth(float off, float w) {
+  float wide = 1.3 + w;
+  return exp(-off * off / (wide * wide)) * 1.3 / wide;
+}`,
+    )
+    .replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+  float smileFolds = 0.0;
+  vec2 smileSlope = vec2(0.0);
+  if (abs(vSmile.x) < 14.0) {
+    float old = vSmile.z;
+    float here = smoothstep(0.16 - 0.22 * old, 0.46 - 0.24 * old, vSmile.y)
+      * (1.0 - smoothstep(0.7 + 0.1 * old, 1.0 + 0.08 * old, vSmile.y));
+    smileFolds = here * mix(0.45 * old, 0.6 + 0.4 * old, clamp(vSmile.w, 0.0, 1.0));
+    float dx = dFdx(vSmile.x), dy = dFdy(vSmile.x), w = 0.6 * length(vec2(dx, dy));
+    float deep = smileDepth(vSmile.x, w);
+    smileSlope = -smileFolds * vec2(smileDepth(vSmile.x + dx, w) - deep, smileDepth(vSmile.x + dy, w) - deep);
+    // dark at the bottom, and a soft shade below the cheek
+    float under = exp(-pow((vSmile.x + 1.5) / 5.0, 2.0));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.48, 0.44), smileFolds * min(1.0, 0.7 * deep + 0.28 * under));
+  }`,
+    )
+    .replace(
+      "#include <normal_fragment_maps>",
+      `#include <normal_fragment_maps>
+  if (smileSlope != vec2(0.0)) {
+    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+    vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+    float det = dot(sx, r1);
+    vec3 grad = sign(det) * 0.0011 * (smileSlope.x * r1 + smileSlope.y * r2);
+    normal = normalize(abs(det) * normal - grad);
+  }`,
+    );
+}

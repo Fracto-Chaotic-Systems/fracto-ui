@@ -1,5 +1,6 @@
 import { add_change } from "./KitFile.js";
 import { round_lobes } from "./KitEars.js";
+import { soften_cheeks } from "./KitSmile.js";
 import { round_eyes } from "./KitEyes.js";
 import { round_lids } from "./KitLids.js";
 import { tie_sash } from "./KitSash.js";
@@ -95,6 +96,7 @@ export function shape_of(kit, genome, id = "") {
       shades.eyes = round_eyes(parts.eyes, centres, !!kit.lash_lines);
   }
   round_lobes(kit, parts.body);
+  soften_cheeks(kit, parts.body);
   const lids = parts.eyes && round_lids(kit, parts.body, parts.eyes, joints);
   // Stand on the ground, at this individual's height.
   let low = Infinity,
