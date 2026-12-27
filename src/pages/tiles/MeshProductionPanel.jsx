@@ -391,7 +391,7 @@ export default class MeshProductionPanel extends Component {
                     onClick={() => this.generator.start(auto, s.fresh?.profile?.version)}
                   >
                     {label(
-                      c.stage === "paused"
+                      ["paused", "sourceStopped"].includes(c.stage)
                         ? "resume"
                         : auto
                           ? "autoStart"
@@ -451,6 +451,20 @@ export default class MeshProductionPanel extends Component {
           {s.workers?.waiting > 0 && metric("queuedClients", s.workers.waiting)}
           {s.invalid > 0 && metric("invalidCount", s.invalid)}
         </header>
+        {c.sourceFailure && (
+          <article role="alert">
+            {label("sourceStopped")} <code>{c.sourceFailure.source_code}</code>
+            {" · "}{label("blockedMesh")} <code>{c.sourceFailure.code}</code>
+            <p>{AppText.get(MESH_MAP_TEXT[c.sourceFailure.diagnostic])}</p>
+            <p>{label("sourceResume")}</p>
+          </article>
+        )}
+        {queue?.source_gaps?.length > 0 && (
+          <p role="status">{label("sourceGaps")}{" "}
+            {queue.source_gaps.map(row => label("levelLabel") + " " + row.level +
+              " (" + num(row.total) + ")").join(", ")}
+          </p>
+        )}
         {this.state.openSection === "performance" && (
           <MeshPerformance data={s.performance} workers={s.workers} job={j} label={label} />
         )}

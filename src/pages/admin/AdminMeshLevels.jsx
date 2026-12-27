@@ -86,7 +86,7 @@ export default class AdminMeshLevels extends Component {
             const { scanned, count } = await prepare(level, offset);
             if (!(scanned > offset && scanned <= count))
               throw Error("Invalid mesh preparation response");
-            this.setState({ progress: { level, scanned, count } });
+            if (scanned < count) this.setState({ progress: { level, scanned, count } });
             offset = scanned;
             if (offset === count) break;
           }

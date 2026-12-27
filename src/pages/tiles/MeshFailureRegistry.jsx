@@ -205,6 +205,7 @@ export default function MeshFailureRegistry() {
                       <td>{r.level}</td>
                       <td>
                         {label(r.reason)}
+                        {r.source_code && <div>{label("sourceTile")} <code>{r.source_code}</code></div>}
                         <details>
                           <summary>{label("inspect")}</summary>
                           <div>
@@ -222,6 +223,7 @@ export default function MeshFailureRegistry() {
                               </>
                             )}
                             <br />
+                            {r.client && <>{label("reportingClient")} · <code>{r.client}</code><br /></>}
                             {label("job")} · <code>{r.job}</code>
                           </div>
                         </details>
@@ -252,6 +254,11 @@ export default function MeshFailureRegistry() {
                               >
                                 {label("retry")}
                               </button>
+                              {r.source_code && (
+                                <button disabled={disabled} onClick={() => change("retry-source", r)}>
+                                  {label("retrySource")}
+                                </button>
+                              )}
                               <button
                                 disabled={disabled}
                                 onClick={() => change("dismiss", r)}

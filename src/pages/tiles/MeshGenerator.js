@@ -33,6 +33,7 @@ export default class MeshGenerator {
     if (this.run) return;
     if (this.pausedMode !== automate) this.stats = emptyStats();
     this.pausedMode = undefined;
+    delete this.stats.sourceFailure;
     const run = (this.run = { automate, version, started: this.now() });
     this.next(run);
   }
@@ -46,7 +47,7 @@ export default class MeshGenerator {
   stop(stage = "stopped") {
     const r = this.run;
     if (!r) return;
-    this.pausedMode = stage === "paused" ? r.automate : undefined;
+    this.pausedMode = ["paused", "sourceStopped"].includes(stage) ? r.automate : undefined;
     this.run = null;
     clearTimeout(r.timer);
     clearInterval(r.renew);
@@ -132,6 +133,12 @@ export default class MeshGenerator {
       }
       if (this.run !== r) {
         if (task.token) this.release(task.token);
+        return;
+      }
+      if (task.source_failure) {
+        this.stats.sourceFailure = task.source_failure;
+        this.stats.failed++;
+        this.stop("sourceStopped");
         return;
       }
       if (!task.token) {

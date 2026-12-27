@@ -195,3 +195,29 @@ test("pausing a queued claim cancels promptly without waiting for a tile", async
   await tick();
   assert.equal(states.at(-1).stage, "paused");
 });
+
+test("a logged source failure stops only its client until manual resume", async () => {
+  const source_failure = {code:"000",source_code:"001",diagnostic:"source_malformed"};
+  let n = 0;
+  const {g,calls,states} = setup({automate:()=>++n===1 ? {source_failure} : {}});
+  const other = setup({automate:()=>({})});
+  try {
+    other.g.start(true,3);
+    g.start(true,3);
+    await tick();
+    assert.equal(states.at(-1).stage,"sourceStopped");
+    assert.equal(states.at(-1).active,false);
+    assert.deepEqual(states.at(-1).sourceFailure,source_failure);
+    assert.equal(g.run,null);
+    assert.equal(calls.length,1);
+    assert.equal(other.states.at(-1).active,true);
+    g.start(true,3);
+    await tick();
+    assert.equal(states.at(-1).sourceFailure,undefined);
+    assert.equal(states.at(-1).stage,"waiting");
+    assert.equal(calls.length,2);
+  } finally {
+    g.stop();
+    other.g.stop();
+  }
+});
