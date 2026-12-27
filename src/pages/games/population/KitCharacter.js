@@ -31,6 +31,7 @@ import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
 import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
+import { hang_ties, hold_ties, swing_ties } from "./KitTies.js";
 import { SWATCH_VALUES, pose_swatch } from "./KitSwatch.js";
 import {
   inverse,
@@ -582,7 +583,23 @@ export function create_character(
       )
       .invert(),
   );
-  const skeleton = new THREE.Skeleton(bones, rest_inverse);
+  // the ends of the sash have joints that are not the species' but follow from its movement
+  const ties = shape.parts.sash
+      ? hang_ties(kit, shape.parts.sash, bones.length)
+      : [],
+    tie_bones = ties.flatMap(({ line }, which) =>
+      line.slice(1).map((_, k) => {
+        const bone = new THREE.Bone();
+        bone.name = `sash_end_${which + 1}_0${k + 1}`;
+        rest_inverse.push(
+          new THREE.Matrix4().makeTranslation(...line[k].map((x) => -x)),
+        );
+        root.add(bone);
+        return bone;
+      }),
+    ),
+    swinging = ties.length ? swing_ties(body, ties) : null;
+  const skeleton = new THREE.Skeleton([...bones, ...tie_bones], rest_inverse);
   const meshes = [],
     limits = {};
   for (const [name, { count, all }] of Object.entries(kit.strands))
@@ -604,6 +621,8 @@ export function create_character(
     const surfaces = parts
       .filter((part) => kit.parts[part] && limits[part] !== 0)
       .map((part) => surface(kit, part, shape, genome, world, limits[part]));
+    for (const item of surfaces)
+      if (item.name === "sash") hold_ties(ties, item, shape.parts.sash);
     if (name === "cloth") cloth_normal = surfaces[0].shared_normal;
     const made = geometry_of(
       kit,
@@ -810,6 +829,10 @@ export function create_character(
         });
       const placed = place_joints(body, pose);
       lid_edges?.follow(placed);
+      swinging?.follow(placed, alive).forEach(({ p, q }, i) => {
+        tie_bones[i].position.set(...p);
+        tie_bones[i].quaternion.set(...q);
+      });
       here.compose(
         new THREE.Vector3(...placed.p[head]),
         new THREE.Quaternion(...placed.q[head]),
@@ -873,7 +896,10 @@ export function create_character(
     },
     /** Out of sight only its joints move, so that it is known where it is. */
     out_of_sight(value) {
-      if (away && !value) skipped = Infinity;
+      if (away && !value) {
+        skipped = Infinity;
+        swinging?.still();
+      }
       away = value;
     },
     /** The hair exactly as it should be at the next pose. */

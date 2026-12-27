@@ -59,7 +59,7 @@ function ring(pairs, passes, pick) {
 }
 
 /** The pieces a mesh falls into, the largest first, as lists of its shared vertices. */
-function pieces({ count, source, index }) {
+export function pieces({ count, source, index }) {
   const of = Array.from({ length: count }, (_, i) => i),
     top = (i) => {
       while (of[i] !== i) i = of[i] = of[of[i]];
