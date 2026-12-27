@@ -20,18 +20,18 @@ export const CARUNCLES = 2;
 // for an eye as wide as 45 mm between its corners
 const WIDE = 0.045,
   BACK = 0.0052, // it begins so far behind the corner of the lids, under the skin
-  FAR = 0.0056, // and goes so far toward the iris
+  FAR = 0.0043, // and goes so far toward the iris
   HOLLOW = 0.03, // its edge toward the iris is hollow, by this part
-  MIDDLE = 0.0028, // of the mound, from the corner
-  LONG = 0.0024, // half of the mound, toward the iris
+  MIDDLE = 0.0011, // of the mound, from the corner
+  LONG = 0.002, // half of the mound, toward the iris
   ROUND = 1.45, // and up and down, as a multiple, if the lids leave room
-  HIGH = 0.0016, // off the ball
+  HIGH = 0.0012, // off the ball
   FILM = 0.00012, // the crescent
   UNDER = 0.0006, // its rim is in the ball
   BEYOND = 1.25; // it goes on under the lids
 const SHUT = 0.006; // it gives way to a lid that closes, as the ball does
 const PINK = [0.5, 0.125, 0.09], // as light, not as on a screen
-  PALE = [0.52, 0.36, 0.32];
+  PALE = [0.4, 0.29, 0.265];
 
 const minus = (a, b) => a.map((x, k) => x - b[k]),
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],

@@ -84,7 +84,7 @@ test("both eyes have one, in the corner toward the nose, on the ball", () => {
       const n = vertex(out.normal, v);
       assert.ok(n[0] * (x - APART * side) + n[1] * y + n[2] * z > 0);
     }
-    assert.ok(high > 0.0012, "a round mound that stands out");
+    assert.ok(high > 0.0009, "a round mound that stands out");
   }
 });
 
