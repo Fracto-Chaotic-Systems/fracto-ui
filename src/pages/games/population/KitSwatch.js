@@ -116,11 +116,14 @@ function hair_above(points, rows, p, n, near) {
       y = points[i + 1] * (1 - f) + points[i + 4] * f - p[1],
       z = points[i + 2] * (1 - f) + points[i + 5] * f - p[2],
       high = x * n[0] + y * n[1] + z * n[2];
-    if (high < top - 0.02 || high > 0.07) continue;
+    if (high < top - 0.02 || high > 0.075) continue;
     const beside = x * x + y * y + z * z - high * high;
     if (beside > near * near) continue;
-    // a lock is thickest along its middle
-    top = max(top, high + OVER * (1 - beside / (near * near)));
+    // a lock is thickest along its middle; at the limits it fades, as a step would make the
+    // ribbon jump when either of them moves
+    const off = beside / (near * near),
+      counts = (1 - smooth(0.6, 1, off)) * (1 - smooth(0.055, 0.075, high));
+    top = max(top, (high + OVER * (1 - off)) * counts);
   }
   return top;
 }
@@ -339,8 +342,22 @@ export function pose_swatch(swatch, points, normals, values, seconds = 0) {
       ),
     );
     span.push(face);
-    out.push(unit(cross(went, face)));
+    // away from the head, whichever way round the row runs: other hair goes under it by this
+    out.push(unit(cross(went, face)).map((x) => x * swatch.hand));
   });
+  // what it lies over is uneven: it bends over that, and does not crumple; as long as before
+  const even = 0.5 * rides * (1 - ripple);
+  for (let pass = 0; pass < 3 && even > 0.01; pass++) {
+    const between = (list, k) => mix(list[k - 1], list[min(SEGS, k + 1)], 0.5);
+    const [way, faces, sides] = [path, out, span].map((list) => [...list]);
+    for (let s = 1; s < HAIR_POINTS; s++) {
+      if (s < SEGS) path[s] = mix(way[s], between(way, s), even);
+      out[s] = unit(mix(faces[s], between(faces, s), even));
+      span[s] = unit(mix(sides[s], between(sides, s), even));
+    }
+  }
+  const ways = path.slice(1).map((p, k) => unit(minus(p, path[k])));
+  ways.forEach((d, k) => (path[k + 1] = plus(path[k], d, step)));
   for (let row = 0; row < count; row++) {
     const off = (row / (count - 1) - 0.5) * wide;
     for (let s = 0; s < HAIR_POINTS; s++) {

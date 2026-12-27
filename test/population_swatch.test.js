@@ -221,3 +221,50 @@ test("the row begins at the hairline, wherever that is, and runs back from it", 
     );
   }
 });
+
+test("its face is away from the head whichever way its row runs, so that hair goes under it", () => {
+  for (const x of [0.03, -0.03])
+    for (const way of [1, -1]) {
+      const h = head();
+      for (let i = 0; i < h.points.length; i += 3) h.points[i] = x;
+      h.swatch.line = h.swatch.line.map((y) => y * way);
+      pose_swatch(h.swatch, h.points, h.normals, {}, 1);
+      for (let s = 1; s < HAIR_POINTS; s++) {
+        const out = from(at(h.points, 4, s)),
+          n = at(h.normals, 4, s);
+        assert.ok(
+          out.reduce((sum, y, k) => sum + y * n[k], 0) > 0,
+          `${way} ${s}`,
+        );
+      }
+    }
+});
+
+test("at rest it stirs without leaps, over uneven hair too", () => {
+  const h = head(),
+    first = 6,
+    size = HAIR_POINTS * 3,
+    points = new Float32Array(h.points.length + first * size),
+    normals = new Float32Array(points.length);
+  // locks that cross its way, some low, some high
+  for (let row = 0; row < first; row++)
+    for (let s = 0; s < HAIR_POINTS; s++) {
+      const a = 1.1 + row * 0.25,
+        r = RADIUS * (1.05 + 0.09 * (row % 3));
+      points.set(
+        [0.09 - s * 0.015, -Math.cos(a) * r, CENTRE[2] + Math.sin(a) * r],
+        row * size + s * 3,
+      );
+    }
+  h.swatch.first = first;
+  let last = null;
+  for (let t = 4; t < 10; t += 1 / 30) {
+    points.set(h.points, first * size);
+    pose_swatch(h.swatch, points, normals, {}, t);
+    const now = Array.from({ length: HAIR_POINTS }, (_, s) =>
+      at(points, first + 4, s),
+    );
+    last?.forEach((p, s) => assert.ok(far(p, now[s]) < 0.003, `${t} ${s}`));
+    last = now;
+  }
+});

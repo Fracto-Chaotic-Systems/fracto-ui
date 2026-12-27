@@ -87,10 +87,12 @@ const BODY = `
   strandP += across * position.y * wide;
   // other hair goes under the swatch where they cross
   if (strandHigh.y < 0.5 && silkRow >= 0) {
-    float best = 1.0, high = 0.0;
+    // every stretch of the ribbon has its say, by how near it is, and all of it fades out: a
+    // limit or a choice of the nearest would make hairs leap when the ribbon stirs
+    float all_ = 0.0, most = 0.0;
     // at its foot the ribbon stands on edge: there "over it" is away from the skin
     vec3 foot = mat3(guide_(0, 2), guide_(1, 2), guide_(2, 2)) * silkOut;
-    vec3 out_ = vec3(0.0);
+    vec3 under = vec3(0.0);
     for (int s = 0; s < ${RINGS}; s++) {
       vec3 a = guide_(s, 0), b = guide_(s + 1, 0);
       vec3 ab = b - a, v = strandP - a;
@@ -99,9 +101,13 @@ const BODY = `
       n = normalize(mix(foot, n, smoothstep(0.1, 0.45, (float(s) + f) / RINGS)));
       v -= ab * f;
       float h = dot(v, n), aside = length(v - n * h);
-      if (aside < best && h < 0.09) { best = aside; high = h; out_ = n; }
+      float much = (1.0 - smoothstep(0.02, 0.06, aside)) * (1.0 - smoothstep(0.03, 0.1, h));
+      float near = aside * aside + 0.0001, say = much / (near * near);
+      under -= n * max(0.0, h + 0.003) * say;
+      all_ += say;
+      most = max(most, much);
     }
-    strandP += out_ * (min(high, -0.003) - high) * (1.0 - smoothstep(0.026, 0.055, best));
+    if (all_ > 0.0) strandP += under / all_ * most;
   }
 `;
 
