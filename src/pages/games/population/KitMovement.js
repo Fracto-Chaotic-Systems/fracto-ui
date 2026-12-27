@@ -157,10 +157,10 @@ const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
 const RULES = {
   /**
    * Both eyes on a point: `path`, for each frame how far to the docent's left and up it is, in
-   * degrees, at `distance` metres; `near`, for each frame how much they look at the tip of
-   * the nose instead.
+   * degrees, at `distance` metres; `near`, for each frame how much they look instead at
+   * a point `before` metres in front of the tip of the nose.
    */
-  eyes_on(body, turns, { path, distance, near }, f, movement, values) {
+  eyes_on(body, turns, { path, distance, near, before }, f, movement, values) {
     const at = (list) => {
       if (!list) return 0;
       const i = min(list.length - 1, Math.floor(f)),
@@ -170,7 +170,12 @@ const RULES = {
         : list[i] + (next - list[i]) * (f - i);
     };
     const [left, up] = path ? at(path) : [0, 0];
-    look(body, turns, gaze_at(body, left, up, distance, at(near)), values);
+    look(
+      body,
+      turns,
+      gaze_at(body, left, up, distance, at(near), before),
+      values,
+    );
   },
   /** Hands carry on the line of the forearms. */
   hands_follow_arms(body, turns) {

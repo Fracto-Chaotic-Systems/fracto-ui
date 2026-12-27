@@ -14,7 +14,6 @@ export const AHEAD = 5; // metres to what a docent looks at, unless a movement s
 export const REACH = { in: 28, out: 24, up: 15, down: 20 };
 // and how far for the whole of the face shapes that take the lids along
 const LIDS = { in: 28, out: 28, up: 15, down: 20 };
-const NEAR_DOWN = 11; // to something before the nose no further down, or the lids hide it all
 const RAISED = 0.45; // of eyeWide..., when it looks up as far as it can: the lid goes along
 const SIDES = [
   ["eye_l", "Left", 1],
@@ -53,26 +52,36 @@ function eyes_of(body) {
 
 /**
  * How far each eye is to turn to look at a point: [{ left, up }] in degrees, left eye
- * first, `up` from the level look. `near`: how much of the look goes to the tip of the nose
- * instead (0 to 1). Where an eye cannot turn so far, both look at the nearest point that they
+ * first, `up` from the level look. `near`: how much of the look goes to a point `before` metres
+ * in front of the tip of the nose instead (0 to 1). Where an eye cannot turn so far, both look at the nearest point that they
  * can: it moves away along the middle.
  */
-export function gaze_at(body, left, up, distance = AHEAD, near = 0) {
+export function gaze_at(
+  body,
+  left,
+  up,
+  distance = AHEAD,
+  near = 0,
+  before = 0,
+) {
   const eyes = eyes_of(body);
   if (!eyes) return null;
   const way = direction(left, up + eyes.level),
     point = eyes.middle.map((x, k) => x + way[k] * distance);
   return eyes.centres.map((centre, i) => {
     const side = SIDES[i][2],
-      to = (target, down = REACH.down) => {
+      to = (target) => {
         const [l, u] = angles_of(target.map((x, k) => x - centre[k]));
         return [
           side * between(-REACH.in, side * l, REACH.out),
-          between(-down, u - eyes.level, REACH.up),
+          between(-REACH.down, u - eyes.level, REACH.up),
         ];
       };
     const far = to(point),
-      close = near > 0 && body.nose ? to(body.nose, NEAR_DOWN) : far;
+      close =
+        near > 0 && body.nose
+          ? to(body.nose.map((x, k) => (k === 1 ? x - before : x)))
+          : far;
     return {
       left: mix(far[0], close[0], near),
       up: mix(far[1], close[1], near),

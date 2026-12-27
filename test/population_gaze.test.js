@@ -109,6 +109,14 @@ test("eyes on the nose are crossed evenly, as far as they can be", () => {
   assert.equal(values.eyeLookOutLeft, 0);
 });
 
+test("something before the nose is seen by both eyes where it is", () => {
+  const body = body_with(),
+    pose = pose_at(body, movement({ near: [1], before: 0.1 }), 0);
+  sights(body, pose).forEach((way, i) =>
+    assert.ok(miss(body.head[i], way, [0, -0.31, 1.06]) < 0.001),
+  );
+});
+
 test("without a word about the eyes, they are on something ahead", () => {
   const body = body_with([0.06, -1, 0.02]); // set apart
   const pose = pose_at(body, movement(null), 0),
