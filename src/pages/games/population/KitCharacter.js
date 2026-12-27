@@ -21,6 +21,7 @@ import {
 import { caruncle_surface } from "./KitCaruncle.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
+import { nose_of } from "./KitGaze.js";
 import { set_irises, turn_eyes } from "./KitEyes.js";
 import { iris_places, paint_iris } from "./KitIris.js";
 import { STEPS, heights, lid_shade } from "./KitLidShade.js";
@@ -391,6 +392,7 @@ export function create_kit_materials(kit, file_url, on_load) {
   };
 }
 
+const STILL = { frames: 1, fps: 30, turns: [], places: [], values: [] };
 const LEAD = 0.14; // seconds by which the swatch is ahead of the other hair
 const MESHES = [
   { name: "skin", parts: ["body"] },
@@ -563,6 +565,10 @@ export function create_character(
         "iris",
         new THREE.BufferAttribute(iris.places, 4),
       );
+      // where they look at rest, for whatever they are to look at (`KitGaze.js`)
+      body.sight = iris.frames.map(({ ahead }) => ahead);
+      body.nose = nose_of(kit, shape.parts.body);
+      body.eyes = undefined;
       if (skin) lid_edges = lid_shade(kit, body, skin.mesh, skin.source, iris);
       eye_material = materials.eyes(genome, lid_edges);
     }
@@ -751,12 +757,7 @@ export function create_character(
           alive,
           values_at(movement, seconds + LEAD),
         );
-      else
-        this.show(
-          { turns: body.rest_turn, places: body.rest_place, values: {} },
-          extra,
-          alive,
-        );
+      else this.show(pose_at(body, STILL, 0), extra, alive);
     },
     /** Triangles at every level, from full to coarsest, or null while they are worked out. */
     get costs() {

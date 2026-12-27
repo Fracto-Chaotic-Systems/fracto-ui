@@ -3,6 +3,8 @@
  * of joints away from rest, values of face shapes and hair states, 30 times a second.
  * One file serves every docent; what depends on the individual is worked out here.
  */
+import { gaze_at, look } from "./KitGaze.js";
+
 export const MOVEMENT_SCHEMA = "fracto-movement/1";
 const ROOT = "Root"; // moves through the room, in metres, the same for everyone
 const { min, max, hypot, sqrt } = Math;
@@ -122,8 +124,11 @@ export function pose_at(body, movement, seconds) {
   }
   for (const [name, list] of movement.values)
     values[name] = read(list, 1, f)[0];
+  // whatever they do, their eyes are on one thing, not each on its own way
+  if (!movement.turns.some(([name]) => name === "eye_l"))
+    look(body, turns, gaze_at(body, 0, 0));
   for (const rule of movement.rules ?? [])
-    RULES[rule.rule]?.(body, turns, rule, f, movement);
+    RULES[rule.rule]?.(body, turns, rule, f, movement, values);
   return { turns, places, values };
 }
 
@@ -150,6 +155,23 @@ export function chain(body, turns, places, joint) {
 const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
 /** What a species' shared movement must leave to the individual's own measures. */
 const RULES = {
+  /**
+   * Both eyes on a point: `path`, for each frame how far to the docent's left and up it is, in
+   * degrees, at `distance` metres; `near`, for each frame how much they look at the tip of
+   * the nose instead.
+   */
+  eyes_on(body, turns, { path, distance, near }, f, movement, values) {
+    const at = (list) => {
+      if (!list) return 0;
+      const i = min(list.length - 1, Math.floor(f)),
+        next = list[min(list.length - 1, i + 1)];
+      return Array.isArray(list[i])
+        ? list[i].map((x, k) => x + (next[k] - x) * (f - i))
+        : list[i] + (next - list[i]) * (f - i);
+    };
+    const [left, up] = path ? at(path) : [0, 0];
+    look(body, turns, gaze_at(body, left, up, distance, at(near)), values);
+  },
   /** Hands carry on the line of the forearms. */
   hands_follow_arms(body, turns) {
     for (const s of "lr") {
