@@ -221,3 +221,136 @@ test("a logged source failure stops only its client until manual resume", async 
     other.g.stop();
   }
 });
+
+import { TERRAIN_MESH_PROFILE_V3 as v3 } from "@fracto/sdk/terrain/Profile.js";
+test("pipeline browser overlaps one PUT, requests deltas and drains both receipts on pause", async () => {
+  const { g, worker, states } = setup();
+  const requests = [],
+    receipts = [];
+  let count = 0;
+  const sha = "a".repeat(64);
+  const identity = {
+    source_sha256: sha,
+    namespace: "n",
+    source_generation: "test",
+  };
+  g.profile = () => true;
+  g.request = async (path, method) => {
+    requests.push(path);
+    if (method === "GET") return { tiles: {} };
+    if (method === "PUT")
+      return new Promise((resolve) =>
+        receipts.push(() =>
+          resolve({
+            sha256: sha,
+            source_sha256: sha,
+            submitted_bytes: 4,
+            submitted_sha256: sha,
+            bytes: 4,
+            window_sha256: sha,
+          }),
+        ),
+      );
+    const token = String(++count);
+    return {
+      token,
+      pipeline: true,
+      work_version: 3,
+      profile: v3,
+      scope: 2,
+      source_sha256: sha,
+      window_sha256: sha,
+      metadata: {
+        ...identity,
+        profile: v3,
+        short_code: "00" + token,
+        window_sha256: sha,
+        slots: [],
+      },
+    };
+  };
+  const send = (id) =>
+    worker.onmessage({
+      data: {
+        id,
+        work_version: 3,
+        source_sha256: sha,
+        window_sha256: sha,
+        submitted_sha256: sha,
+        compressed: new ArrayBuffer(4),
+        cached: [["002", identity]],
+      },
+    });
+  try {
+    g.start(true, 3);
+    await tick();
+    assert.ok(worker.message.pipeline);
+    send("1");
+    for (let i = 0; i < 50 && worker.message.id !== "2"; i++)
+      await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(requests, [
+      "automate",
+      "1/source",
+      "1/result",
+      "automate",
+      "2/source?omit=002",
+    ]);
+    assert.equal(states.at(-1).completed, 0);
+    g.pause();
+    send("2");
+    await tick();
+    assert.equal(receipts.length, 1);
+    receipts[0]();
+    await tick();
+    assert.equal(receipts.length, 2);
+    assert.equal(states.at(-1).completed, 1);
+    assert.ok(g.run);
+    receipts[1]();
+    await tick();
+    assert.equal(states.at(-1).completed, 2);
+    assert.equal(states.at(-1).stage, "paused");
+    assert.equal(count, 2);
+    assert.ok(!requests.some((p) => p.endsWith("release")));
+  } finally {
+    g.stop();
+  }
+});
+
+test("worker retains numerical samples across preview buffer transfers", async (t) => {
+  const { create_window_reader_v3 } = await import("@fracto/sdk/terrain/Window.js");
+  const { window_source_json, cached_sources } = await import("@fracto/sdk/terrain/WindowWork.js");
+  const { build_browser_mesh } = await import("@fracto/sdk/terrain/BrowserMesh.js");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "self");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "self", previous);
+    else delete globalThis.self;
+  });
+  let result;
+  globalThis.self = {
+    postMessage(value, transfer) {
+      result = structuredClone(value, { transfer });
+    },
+  };
+  await import("../src/pages/tiles/MeshBrowser.worker.js");
+  const read = create_window_reader_v3({
+    source_generation: "test",
+    has: () => true,
+    retain_json: true,
+    read_tile: (code) => Array.from({ length: 256 }, () =>
+      Array(256).fill([parseInt(code, 4) % 3, parseInt(code, 4)])),
+  });
+  for (const [id, count] of [["00330", 25], ["00331", 5], ["00330", 0]]) {
+    const window = await read(id);
+    const { metadata } = window;
+    const omit = cached_sources(metadata, new Map(result?.cached));
+    const tile = JSON.parse(window_source_json(window, omit));
+    assert.equal(Object.keys(tile.tiles).length, count);
+    await globalThis.self.onmessage({
+      data: { id, tile, metadata, pipeline: true, preview: true },
+    });
+    assert.ok(!result.error, result.error);
+    const full = await build_browser_mesh(JSON.parse(window_source_json(window)), metadata);
+    assert.deepEqual(result.compressed, full.compressed);
+    assert.equal(result.geometry.tones.length, 65536);
+  }
+});

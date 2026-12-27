@@ -83,7 +83,8 @@ export class TilesBackend {
         path +
         (["claim", "automate"].includes(path)
           ? "?wait_ms=20000" +
-            (work_version ? `&work_version=${work_version}` : "")
+            (work_version ? `&work_version=${work_version}` : "") +
+            (work_version === 3 ? "&pipeline=1" : "")
           : ""),
       {
         method,

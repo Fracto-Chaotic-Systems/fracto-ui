@@ -1,4 +1,5 @@
 import {
+  cached_sources,
   WINDOW_WORK_VERSION,
   WINDOW_WORK_VERSION_V3,
 } from "@fracto/sdk/terrain/WindowWork.js";
@@ -41,13 +42,23 @@ export default class MeshGenerator {
     const r = this.run;
     if (!r) return;
     r.draining = true;
-    if (r.timer || r.claiming) this.stop("paused");
+    if (r.upload && (r.timer || r.claiming)) {
+      clearTimeout(r.timer);
+      r.controller?.abort();
+      this.finishPause(r);
+    } else if (r.timer || r.claiming) this.stop("paused");
     else this.emit("draining");
+  }
+  async finishPause(r) {
+    await r.upload;
+    if (this.run === r) this.stop("paused");
   }
   stop(stage = "stopped") {
     const r = this.run;
     if (!r) return;
-    this.pausedMode = ["paused", "sourceStopped"].includes(stage) ? r.automate : undefined;
+    this.pausedMode = ["paused", "sourceStopped"].includes(stage)
+      ? r.automate
+      : undefined;
     this.run = null;
     clearTimeout(r.timer);
     clearInterval(r.renew);
@@ -107,6 +118,7 @@ export default class MeshGenerator {
           tile,
           metadata: task.metadata,
           preview: true,
+          pipeline: task.pipeline === true,
         });
       } catch (e) {
         clearTimeout(timer);
@@ -131,11 +143,13 @@ export default class MeshGenerator {
       } finally {
         r.claiming = false;
       }
-      if (this.run !== r) {
+      if (this.run !== r || r.draining) {
         if (task.token) this.release(task.token);
         return;
       }
       if (task.source_failure) {
+        if (r.upload) await r.upload;
+        if (this.run !== r) return;
         this.stats.sourceFailure = task.source_failure;
         this.stats.failed++;
         this.stop("sourceStopped");
@@ -185,15 +199,24 @@ export default class MeshGenerator {
         current: task.metadata.short_code,
         jobId: task.job_id,
       });
-      const tile = await this.call(r, token + "/source", "GET");
+      const omit = task.pipeline
+        ? [...cached_sources(task.metadata, r.cached).keys()]
+        : [];
+      const query = omit.length ? "?omit=" + omit.join(",") : "";
+      const tile = await this.call(r, token + "/source" + query, "GET");
       if (this.run !== r) return;
       const start = this.now();
       const frame = {
-        tile: windowed ? tile.tiles[task.metadata.short_code] : tile,
+        // Window previews draw from geometry. Use the metadata as a fresh
+        // frame identity when the centre is already in the worker.
+        tile: windowed
+          ? (tile.tiles[task.metadata.short_code] ?? task.metadata)
+          : tile,
         metadata: task.metadata,
       };
       this.emit("building", { frame });
       const {
+        cached,
         compressed: bytes,
         geometry,
         submitted_sha256,
@@ -201,47 +224,82 @@ export default class MeshGenerator {
       if (this.run !== r) return;
       const built = this.now();
       this.emit("uploading", { frame: { ...frame, geometry } });
-      let receipt;
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          receipt = await this.call(r, token + "/result", "PUT", bytes);
-          break;
-        } catch (e) {
-          if (attempt || e.status < 500 || this.run !== r) throw e;
-        }
-      }
+      if (r.upload) await r.upload;
       if (this.run !== r) return;
-      if (
-        !receipt?.sha256 ||
-        (windowed
-          ? receipt.submitted_bytes !== bytes.byteLength ||
-            receipt.submitted_sha256 !== submitted_sha256 ||
-            receipt.window_sha256 !== task.window_sha256 ||
-            !Number.isSafeInteger(receipt.bytes) ||
-            receipt.bytes < 1 ||
-            !/^[a-f0-9]{64}$/.test(receipt.sha256)
-          : receipt.bytes !== bytes.byteLength) ||
-        receipt.source_sha256 !== task.source_sha256
-      )
-        throw Error("receipt");
-      r.token = null;
-      const completed = this.stats.completed + 1;
-      this.emit("savedTile", {
-        completed,
-        bytes: this.stats.bytes + bytes.byteLength,
-        build: built - start,
-        upload: this.now() - built,
-        rate:
-          (completed * 60000) /
-          Math.max(1000, this.stats.elapsed + this.now() - r.started),
-        preview: task.metadata.short_code,
-        scope:
-          task.scope || task.metadata.bounds.right - task.metadata.bounds.left,
-        current: null,
-      });
-      wait = 150;
+      const upload = async () => {
+        let receipt;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            receipt = task.pipeline
+              ? await this.request(
+                  token + "/result",
+                  "PUT",
+                  AbortSignal.timeout(90000),
+                  bytes,
+                  task.work_version,
+                )
+              : await this.call(r, token + "/result", "PUT", bytes);
+            break;
+          } catch (e) {
+            if (attempt || e.status < 500 || this.run !== r) throw e;
+          }
+        }
+        if (this.run !== r) return;
+        if (
+          !receipt?.sha256 ||
+          (windowed
+            ? receipt.submitted_bytes !== bytes.byteLength ||
+              receipt.submitted_sha256 !== submitted_sha256 ||
+              receipt.window_sha256 !== task.window_sha256 ||
+              !Number.isSafeInteger(receipt.bytes) ||
+              receipt.bytes < 1 ||
+              !/^[a-f0-9]{64}$/.test(receipt.sha256)
+            : receipt.bytes !== bytes.byteLength) ||
+          receipt.source_sha256 !== task.source_sha256
+        )
+          throw Error("receipt");
+        if (r.token === token) r.token = null;
+        const completed = this.stats.completed + 1;
+        this.emit("savedTile", {
+          completed,
+          bytes: this.stats.bytes + bytes.byteLength,
+          build: built - start,
+          upload: this.now() - built,
+          rate:
+            (completed * 60000) /
+            Math.max(1000, this.stats.elapsed + this.now() - r.started),
+          preview: task.metadata.short_code,
+          scope:
+            task.scope ||
+            task.metadata.bounds.right - task.metadata.bounds.left,
+          ...(r.token ? {} : { current: null }),
+        });
+      };
+      if (task.pipeline) {
+        r.cached = new Map(cached);
+        r.token = null;
+        // Only one unacknowledged PUT per tab. A second build can run while
+        // the server verifies the first, then waits here before submitting.
+        const pending = upload()
+          .catch((error) => {
+            this.release(token);
+            if (this.run !== r) return;
+            this.stats.failed++;
+            if ([401, 403].includes(error.status)) this.stop("forbidden");
+            else this.emit("retry");
+          })
+          .finally(() => {
+            if (r.upload === pending) r.upload = null;
+          });
+        r.upload = pending;
+        wait = 0;
+      } else {
+        await upload();
+        wait = 150;
+      }
     } catch (e) {
       if (this.run !== r) return;
+      if (r.draining && e.name === "AbortError") return;
       if (e.status === 409 && !r.token) {
         this.stop("incompatible");
         return;
@@ -257,6 +315,7 @@ export default class MeshGenerator {
         this.stats.failed++;
         r.worker?.terminate();
         r.worker = null;
+        r.cached = null;
         this.emit("retry", { current: null });
         wait = 5000;
       }
@@ -265,7 +324,7 @@ export default class MeshGenerator {
         clearInterval(r.renew);
         if (r.token) this.release(r.token);
         r.token = null;
-        if (r.draining) this.stop("paused");
+        if (r.draining) await this.finishPause(r);
         else r.timer = setTimeout(() => this.next(r), wait);
       }
     }
