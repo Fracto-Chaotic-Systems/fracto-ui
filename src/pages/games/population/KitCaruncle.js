@@ -9,24 +9,29 @@ import { dense_change } from "./KitFile.js";
 import { random_of } from "./KitHair.js";
 import { smooth } from "./KitMath.js";
 
-const STEPS = 15, // from the corner toward the iris
-  ACROSS = 14, // from the lower lid to the upper one
-  PER = (STEPS + 1) * (ACROSS + 1);
+// a sheet that lines the corner and ends in the fold, and the mound upon it
+const STEPS = 15, // of the sheet, from the corner toward the iris
+  ACROSS = 14, // and from the lower lid to the upper one
+  SHEET = (STEPS + 1) * (ACROSS + 1),
+  RINGS = 8, // of the mound
+  AROUND = 22,
+  PER = SHEET + RINGS * AROUND + 1;
 export const CARUNCLES = 2;
 // for an eye as wide as 45 mm between its corners
 const WIDE = 0.045,
-  BACK = 0.0028, // it begins so far behind the corner of the lids, under the skin
-  FAR = 0.0061, // and goes so far toward the iris
-  HOLLOW = 0.2, // its edge toward the iris is hollow, by this part
-  MIDDLE = 0.0026, // of the mound, from the corner
-  LONG = 0.0025, // half of the mound, toward the iris
-  HIGH = 0.0012, // off the ball
-  FILM = 0.0002, // the crescent
+  BACK = 0.0052, // it begins so far behind the corner of the lids, under the skin
+  FAR = 0.0056, // and goes so far toward the iris
+  HOLLOW = 0.03, // its edge toward the iris is hollow, by this part
+  MIDDLE = 0.0028, // of the mound, from the corner
+  LONG = 0.0024, // half of the mound, toward the iris
+  ROUND = 1.45, // and up and down, as a multiple, if the lids leave room
+  HIGH = 0.0016, // off the ball
+  FILM = 0.00012, // the crescent
   UNDER = 0.0006, // its rim is in the ball
   BEYOND = 1.25; // it goes on under the lids
 const SHUT = 0.006; // it gives way to a lid that closes, as the ball does
 const PINK = [0.5, 0.125, 0.09], // as light, not as on a screen
-  PALE = [0.5, 0.27, 0.23];
+  PALE = [0.52, 0.36, 0.32];
 
 const minus = (a, b) => a.map((x, k) => x - b[k]),
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
@@ -135,8 +140,29 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
     };
     const xm = MIDDLE * own,
       hill = gap(xm),
-      tall = hill.half * (0.74 + 0.12 * rng.next()),
-      ym = hill.mid - hill.half * 0.12; // the upper lid covers more
+      tall = Math.min(
+        hill.half * 0.9,
+        LONG * own * ROUND * (0.92 + 0.16 * rng.next()),
+      ),
+      ym = hill.mid - hill.half * 0.08; // the upper lid covers more
+    // the lids shade it, the upper one more; deep in the corner it is darkest
+    const shade_at = (x, v) =>
+      (1 - 0.4 * dark) *
+      (1 - 0.5 * smooth(0.1, 1, v)) *
+      (1 - 0.2 * smooth(0.4, 1, -v)) *
+      (0.5 + 0.5 * smooth(-0.0002, 0.0026, x / own));
+    const store = (k, p, pale, shade) => {
+      out.position.set(p, k * 3);
+      out.color.set(
+        PINK.map(
+          (c, n) =>
+            ((c + (PALE[n] - c) * pale) * 0.85 + skin[n] * 0.15) * shade,
+        ),
+        k * 3,
+      );
+      for (const key of ["joints", "weights"])
+        out[key].set(part[key].subarray(ends[0] * 4, ends[0] * 4 + 4), k * 4);
+    };
     for (let i = 0; i <= STEPS; i++)
       for (let j = 0; j <= ACROSS; j++) {
         const u = i / STEPS,
@@ -144,42 +170,40 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
           x = (-BACK + u * (BACK + FAR * (1 - HOLLOW * (1 - v * v)))) * own,
           { mid, half } = gap(x),
           y = mid + v * half * BEYOND,
-          far = Math.min(
-            1,
-            Math.hypot((x - xm) / (LONG * own), (y - ym) / tall),
-          ),
-          mound = (1 - far * far) ** 1.4,
-          rim = smooth(0.8, 1, u),
-          // small lumps: it has glands and fine hairs
-          lump = (rng.next() - 0.5) * 0.00012 * own * mound,
-          k = first + i * (ACROSS + 1) + j;
-        out.position.set(
-          place(x, y, HIGH * own * mound + lump + FILM - (FILM + UNDER) * rim),
-          k * 3,
-        );
-        const pale = 0.75 * smooth(0.6, 1, u) * (1 - 0.6 * mound),
-          // the lids shade it, the upper one more; deep in the corner it is darkest
-          shade =
-            (1 - 0.4 * dark) *
-            (1 - 0.5 * smooth(0.1, 1, v)) *
-            (1 - 0.2 * smooth(0.4, 1, -v)) *
-            (0.5 + 0.5 * smooth(0.25, 0.62, u));
-        out.color.set(
-          PINK.map(
-            (c, n) =>
-              ((c + (PALE[n] - c) * pale) * 0.85 + skin[n] * 0.15) * shade,
-          ),
-          k * 3,
-        );
-        out.joints.set(
-          part.joints.subarray(ends[0] * 4, ends[0] * 4 + 4),
-          k * 4,
-        );
-        out.weights.set(
-          part.weights.subarray(ends[0] * 4, ends[0] * 4 + 4),
-          k * 4,
+          far = Math.hypot((x - xm) / (LONG * own), (y - ym) / tall),
+          // the mound throws a little shade about its foot
+          foot = Math.exp(-(((far - 0.95) / 0.3) ** 2)),
+          aside = (x - xm) / (LONG * own); // toward the iris it pales
+        store(
+          first + i * (ACROSS + 1) + j,
+          place(x, y, FILM - (FILM + UNDER) * smooth(0.86, 1, u)),
+          smooth(0.95, 1.6, far) * smooth(-0.5, 0.9, aside),
+          shade_at(x, v) * (1 - 0.25 * foot),
         );
       }
+    const turn = (rng.next() - 0.5) * 0.35, // it leans, each in its own way
+      swell = rng.next() * 6.28;
+    const dome = (ring, k) => {
+      const t = ring / RINGS,
+        angle = (k * 2 * Math.PI) / AROUND,
+        // not quite an oval
+        wide = 1 + 0.05 * Math.sin(2 * angle + swell),
+        a = Math.cos(angle) * t * wide * LONG * own,
+        b = Math.sin(angle) * t * wide * tall,
+        x = xm + a - turn * b,
+        y = ym + b + turn * a,
+        // small lumps: it has glands and fine hairs
+        lump = (rng.next() - 0.5) * 0.00009 * own * (1 - t);
+      store(
+        first + SHEET + (ring ? 1 + (ring - 1) * AROUND + k : 0),
+        place(x, y, HIGH * own * (1 - t * t) ** 0.9 + lump - 0.0001 * t),
+        0,
+        shade_at(x, (y - ym) / hill.half) * (1 - 0.22 * smooth(0.6, 1, t)),
+      );
+    };
+    dome(0, 0);
+    for (let ring = 1; ring <= RINGS; ring++)
+      for (let k = 0; k < AROUND; k++) dome(ring, k);
     const face = (a, b, c) =>
       side === "l" ? out.index.push(a, b, c) : out.index.push(a, c, b);
     for (let i = 0; i < STEPS; i++)
@@ -189,6 +213,17 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
         face(a, b, b + 1);
         face(a, b + 1, a + 1);
       }
+    const top = first + SHEET;
+    for (let k = 0; k < AROUND; k++) {
+      const next = (k + 1) % AROUND;
+      face(top, top + 1 + k, top + 1 + next);
+      for (let ring = 0; ring < RINGS - 1; ring++) {
+        const a = top + 1 + ring * AROUND + k,
+          b = top + 1 + ring * AROUND + next;
+        face(a, a + AROUND, b + AROUND);
+        face(a, b + AROUND, b);
+      }
+    }
     corners.push({ corner: ends[0], back: out_of.map((x) => -x), side });
   });
   // -- its light
