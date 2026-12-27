@@ -7,6 +7,7 @@ import {
   detail_of,
 } from "./KitCharacter.js";
 import { LEVEL_ERRORS } from "./KitDetail.js";
+import { set_light } from "./PopulationEffects.js";
 import { pattern_hue } from "./PopulationReview.js";
 import { create_stage_floor } from "./StageFloor.js";
 import { SPACING, team_lines, team_places, team_width } from "./TeamStage.js";
@@ -78,7 +79,7 @@ export function create_population_scene(
   canvas.tabIndex = 0;
   host.prepend(canvas);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xcfd6d8);
+  scene.background = new THREE.Color();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60),
     controls = new OrbitControls(camera, canvas);
   controls.minDistance = 0.3;
@@ -87,13 +88,16 @@ export function create_population_scene(
   // Soft and even: hard shadows in the cheeks make a kind face look grim. The lamps stand
   // low and the ground gives light back, or the chest, which faces up, looks like another
   // skin than the wide face, whose lower half faces down.
-  const key = new THREE.DirectionalLight(0xfff1dd, 1.2),
-    fill = new THREE.DirectionalLight(0xfff6ec, 0.9),
-    rim = new THREE.DirectionalLight(0xeef2ff, 0.7);
-  key.position.set(1.2, 1, 3);
+  // Their strengths, and where the first one stands, are in PopulationEffects.js.
+  const key = new THREE.DirectionalLight(),
+    fill = new THREE.DirectionalLight(0xfff6ec),
+    rim = new THREE.DirectionalLight(0xeef2ff),
+    sky = new THREE.HemisphereLight(0xffffff, 0xf3e8dc),
+    lighting = { key, fill, rim, sky, backdrop: scene.background };
+  set_light(lighting);
   fill.position.set(-1.8, 0.2, 2.4);
   rim.position.set(-2.5, 2.2, -2);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xf3e8dc, 2.6), key, fill, rim);
+  scene.add(sky, key, fill, rim);
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(14, 64),
     new THREE.MeshStandardMaterial({ color: 0xb9c2c1, roughness: 1 }),
@@ -661,6 +665,11 @@ export function create_population_scene(
     },
     set_values(values) {
       extra = values;
+      wake();
+    },
+    /** `changed`: effects that are not as usual (PopulationEffects.js). */
+    set_effects(changed) {
+      set_light(lighting, changed);
       wake();
     },
     /** `value`: triangles for the whole picture, "auto" as the device allows, or "full". */

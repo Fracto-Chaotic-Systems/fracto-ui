@@ -21,6 +21,7 @@ export const KEY_GAMES_SECTION = `${GAMES_FOLDER}/games_section`;
 export const KEY_GAMES_LAYOUTS_SELECTION = `${GAMES_FOLDER}/layouts_selection`;
 export const KEY_GAMES_POPULATION_SELECTION = `${GAMES_FOLDER}/population_selection`;
 export const KEY_GAMES_POPULATION_DETAIL = `${GAMES_FOLDER}/population_detail`;
+export const KEY_GAMES_POPULATION_EFFECTS = `${GAMES_FOLDER}/population_effects`;
 export const KEY_GAMES_POPULATION_TREE_STATE = `${GAMES_FOLDER}/population_tree_state`;
 export const KEY_GAMES_LAYOUTS_TREE_STATE = `${GAMES_FOLDER}/layouts_tree_state`;
 export const KEY_GAMES_CATALOG_TREE_STATE = `${GAMES_FOLDER}/catalog_tree_state`;
@@ -75,6 +76,13 @@ export const APP_GAMES_SETTINGS = {
     default_value: "auto",
     description:
       "how many triangles the docents page may draw: auto (as the device keeps up), a number, or full",
+    persist: true,
+  },
+  [KEY_GAMES_POPULATION_EFFECTS]: {
+    data_type: TYPE_OBJECT,
+    default_value: {},
+    description:
+      "effects on the docents page (light) that are not as usual, by name",
     persist: true,
   },
   [KEY_GAMES_POPULATION_TREE_STATE]: {

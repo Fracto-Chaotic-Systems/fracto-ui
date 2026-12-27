@@ -3,6 +3,7 @@ import AppText from "../../AppText.jsx";
 import AppSettings from "../../AppSettings.jsx";
 import {
   KEY_GAMES_POPULATION_DETAIL,
+  KEY_GAMES_POPULATION_EFFECTS,
   KEY_GAMES_POPULATION_SELECTION,
   KEY_GAMES_POPULATION_TREE_STATE,
 } from "../../settings/GamesSettings.jsx";
@@ -26,7 +27,12 @@ import {
   save_review,
 } from "./population/PopulationApi.js";
 import { act_label } from "./population/PopulationActs.js";
-import { ActControls, GeneControls } from "./population/PopulationControls.jsx";
+import {
+  ActControls,
+  EffectControls,
+  GeneControls,
+} from "./population/PopulationControls.jsx";
+import { changed_effects } from "./population/PopulationEffects.js";
 import {
   change_gene,
   is_changed,
@@ -67,12 +73,12 @@ const DRAFT_DELAY_MS = 60;
 const BUDGETS = [250000, 500000, 1000000, 2000000]; // triangles; or "auto", or "full"
 const budget_of = (choice) => Number(choice) || choice;
 const SCRIPT = "script:"; // what is chosen to play: "hop", or "script:intro"
-const TABS = ["attributes", "movements", "scripts"];
+const TABS = ["motion", "script", "effects", "design"];
 
 /**
  * Every docent of the game, assembled in the browser from one shared kit, for
  * review and refinement: look, change characteristics, decide, and tell them to do things.
- * The tabs of the right panel are for that: attributes, movements, scripts. The tree is Torch / World / docent; a folder shows its whole team together.
+ * The tabs of the right panel are for that: motion, script, effects (light), design (their attributes). The tree is Torch / World / docent; a folder shows its whole team together.
  */
 export default function GamesPopulation() {
   const [data, set_data] = useState(null),
@@ -89,6 +95,9 @@ export default function GamesPopulation() {
     [playing, set_playing] = useState(true),
     [detail, set_detail] = useState(
       () => AppSettings.get(KEY_GAMES_POPULATION_DETAIL) ?? "auto",
+    ),
+    [effects, set_effects] = useState(() =>
+      changed_effects(AppSettings.get(KEY_GAMES_POPULATION_EFFECTS)),
     ),
     [script, set_script] = useState(null), // the one that plays
     [step, set_step] = useState(null),
@@ -243,6 +252,14 @@ export default function GamesPopulation() {
   useEffect(() => {
     scene.current?.set_budget(budget_of(detail));
   }, [kit, detail]);
+  useEffect(() => {
+    scene.current?.set_effects(effects);
+  }, [kit, effects]);
+  const change_effect = (name, value) => {
+    const next = name ? changed_effects({ ...effects, [name]: value }) : {};
+    set_effects(next);
+    AppSettings.on_settings_changed({ [KEY_GAMES_POPULATION_EFFECTS]: next });
+  };
 
   const choose = (name) => {
     set_act({ movement: name });
@@ -479,6 +496,35 @@ export default function GamesPopulation() {
                   // all stay there, so that open groups are open when one comes back
                   <>
                     <PopulationTab hidden={tab !== 0}>
+                      <ActControls
+                        acts={data.movements}
+                        chosen={movement}
+                        on_choose={choose}
+                        lead={[["", text("rest")]]}
+                      />
+                    </PopulationTab>
+                    <PopulationTab hidden={tab !== 1}>
+                      {data.scripts ? (
+                        <ActControls
+                          acts={data.scripts}
+                          chosen={
+                            movement.startsWith(SCRIPT)
+                              ? movement.slice(SCRIPT.length)
+                              : null
+                          }
+                          on_choose={(name) => choose(SCRIPT + name)}
+                        />
+                      ) : (
+                        <p>{text("scripts_missing")}</p>
+                      )}
+                    </PopulationTab>
+                    <PopulationTab hidden={tab !== 2}>
+                      <EffectControls
+                        values={effects}
+                        on_change={change_effect}
+                      />
+                    </PopulationTab>
+                    <PopulationTab hidden={tab !== 3}>
                       {family ? (
                         <p>
                           {fill("team_counts", {
@@ -553,29 +599,6 @@ export default function GamesPopulation() {
                             }
                           />
                         </>
-                      )}
-                    </PopulationTab>
-                    <PopulationTab hidden={tab !== 1}>
-                      <ActControls
-                        acts={data.movements}
-                        chosen={movement}
-                        on_choose={choose}
-                        lead={[["", text("rest")]]}
-                      />
-                    </PopulationTab>
-                    <PopulationTab hidden={tab !== 2}>
-                      {data.scripts ? (
-                        <ActControls
-                          acts={data.scripts}
-                          chosen={
-                            movement.startsWith(SCRIPT)
-                              ? movement.slice(SCRIPT.length)
-                              : null
-                          }
-                          on_choose={(name) => choose(SCRIPT + name)}
-                        />
-                      ) : (
-                        <p>{text("scripts_missing")}</p>
                       )}
                     </PopulationTab>
                   </>
