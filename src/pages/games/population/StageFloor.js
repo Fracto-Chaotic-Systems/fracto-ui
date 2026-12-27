@@ -1,7 +1,7 @@
 /** The floor a team stands on: stone tiers and strips of carpet (`TeamStage.js`). */
 import * as THREE from "three";
 
-const PILE = 0.006; // metres the carpet stands above the stone
+export const PILE = 0.006; // metres the carpet stands above the stone
 const BEHIND = 0.6; // metres of floor behind the last pedestals, as to the wall
 
 /** Fine tufts, as light and dark; no picture has to be loaded. */

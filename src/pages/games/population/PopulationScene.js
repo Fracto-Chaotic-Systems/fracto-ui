@@ -9,7 +9,8 @@ import {
 import { LEVEL_ERRORS } from "./KitDetail.js";
 import { set_light } from "./PopulationEffects.js";
 import { pattern_hue } from "./PopulationReview.js";
-import { create_stage_floor } from "./StageFloor.js";
+import { PILE, create_stage_floor } from "./StageFloor.js";
+import { create_stage_shadows, rods_of } from "./StageShadows.js";
 import { SPACING, team_lines, team_places, team_width } from "./TeamStage.js";
 import {
   ARRIVAL_MOVEMENT,
@@ -93,7 +94,8 @@ export function create_population_scene(
     fill = new THREE.DirectionalLight(0xfff6ec),
     rim = new THREE.DirectionalLight(0xeef2ff),
     sky = new THREE.HemisphereLight(0xffffff, 0xf3e8dc),
-    lighting = { key, fill, rim, sky, backdrop: scene.background };
+    shadows = create_stage_shadows(),
+    lighting = { key, fill, rim, sky, backdrop: scene.background, shadows };
   set_light(lighting);
   fill.position.set(-1.8, 0.2, 2.4);
   rim.position.set(-2.5, 2.2, -2);
@@ -119,8 +121,10 @@ export function create_population_scene(
       if (disposed) return made.dispose();
       make = made;
       set_stage();
-      for (const { character, place } of present.values())
-        stand(character.root, place);
+      for (const item of present.values()) {
+        stand(item.character.root, item.place);
+        lay_shadow(item);
+      }
       wake();
     },
     (error) => {
@@ -270,6 +274,7 @@ export function create_population_scene(
   });
 
   const remove = (id) => {
+    present.get(id)?.shadow.dispose();
     present.get(id)?.character.dispose();
     present.delete(id);
   };
@@ -306,6 +311,13 @@ export function create_population_scene(
       place.y + (make ? PEDESTAL_HEIGHT : 0),
       place.z - FEET,
     );
+  /** Where its shadow falls: on the pedestal, and on the carpet, as far as its tier goes. */
+  const lay_shadow = ({ shadow, place }) =>
+    shadow.stand(place, {
+      level: place.y + PILE + 0.001,
+      deck: make ? place.y + PEDESTAL_HEIGHT : null,
+      edge: lines[place.row]?.edge ?? null,
+    });
 
   const build = ({ person, place, key: version }) => {
     const character = create_character(kit, materials, person, {
@@ -318,7 +330,13 @@ export function create_population_scene(
     scene.add(character.root);
     const arriving = family && !known && !script ? -Infinity : null; // waiting for its row
     character.root.visible = arriving === null;
-    present.set(person.id, { character, key: version, place, arriving });
+    const shadow = shadows.create(
+        rods_of(kit.joint, character.body, character.height),
+      ),
+      item = { character, shadow, key: version, place, arriving };
+    scene.add(shadow.root);
+    lay_shadow(item);
+    present.set(person.id, item);
     // in a family nobody moves in step
     character.offset = family ? ((person.individual ?? 0) * 0.37) % 3 : 0;
   };
@@ -488,6 +506,12 @@ export function create_population_scene(
     }
     if (dropping() && !playing) arrivals = false; // held where it is
     shine();
+    for (const { character, shadow, sees } of present.values()) {
+      shadow.root.visible = sees && character.root.visible;
+      if (!shadow.root.visible) continue;
+      character.root.updateMatrixWorld();
+      shadow.follow(character.bones);
+    }
     controls.update();
     renderer.render(scene, camera);
     measure(now);
@@ -721,6 +745,7 @@ export function create_population_scene(
       set_stage();
       make?.dispose();
       floor.dispose();
+      shadows.dispose();
       ground.geometry.dispose();
       ground.material.dispose();
       renderer.dispose();

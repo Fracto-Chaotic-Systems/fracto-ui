@@ -28,6 +28,13 @@ export const EFFECT_GROUPS = [
       { name: "backdrop", value: 100, range: [0, 100], step: 5, suffix: "%" },
     ],
   },
+  {
+    title: "shadows",
+    effects: [
+      { name: "shadow", value: 100, range: [0, 200], step: 5, suffix: "%" },
+      { name: "softness", value: 25, range: [0, 100], step: 5, suffix: "%" },
+    ],
+  },
 ];
 const EFFECTS = EFFECT_GROUPS.flatMap(({ effects }) => effects);
 const DISTANCE = 3.4; // metres from the docent to its main light
@@ -65,8 +72,8 @@ const WHITE = new THREE.Color(0xffffff),
   COOL = new THREE.Color(0x9fc2ff), // the moon's, as pictures have it
   BACKDROP = new THREE.Color(0xcfd6d8);
 
-/** Sets the lamps and the backdrop of a scene. */
-export function set_light({ key, fill, rim, sky, backdrop }, changed) {
+/** Sets the lamps, the backdrop and the shadows (`StageShadows.js`) of a scene. */
+export function set_light({ key, fill, rim, sky, backdrop, shadows }, changed) {
   const now = all_effects(changed);
   key.position.set(...light_place(now.direction, now.height));
   key.intensity = now.strength;
@@ -78,4 +85,9 @@ export function set_light({ key, fill, rim, sky, backdrop }, changed) {
   rim.intensity = now.back;
   // as the eye sees it, half is half as light
   backdrop.copy(BACKDROP).multiplyScalar((now.backdrop / 100) ** 2.2);
+  shadows?.set_light(
+    { sky, lamps: [key, fill, rim] },
+    now.shadow / 100,
+    now.softness / 100,
+  );
 }

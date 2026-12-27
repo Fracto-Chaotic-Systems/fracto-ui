@@ -918,6 +918,8 @@ export function create_character(
     refresh() {
       skipped = Infinity;
     },
+    /** Its joints, as they are drawn. */
+    bones,
     /** Where its hips are, in the world, as last drawn. */
     middle: (into) =>
       into.setFromMatrixPosition(bones[kit.joint.pelvis].matrixWorld),
