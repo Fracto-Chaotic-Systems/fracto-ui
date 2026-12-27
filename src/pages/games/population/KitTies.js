@@ -1,9 +1,9 @@
 /**
  * The two ends of the sash that hang from its knot. The skirt carries them; here each gets a few
  * joints of its own and moves by itself: it is held at the knot, swings back by its weight,
- * is slowed by the air and flutters in it, and lies on the skirt but does not go into it. So
- * it answers whatever the body does, a hop most of all, and hangs as it always did when
- * nothing moves. Lengths in metres, z up, all in the character's own space.
+ * is slowed by the air, and lies on the skirt but does not go into it. When the body comes down
+ * the cloth would stay where it is: it lags behind, and so seems to rise, slowly, as it is
+ * stiff. It hangs as it always did when nothing moves. Lengths in metres, z up, all in the character's own space.
  */
 import { inverse, multiply, rotate, swing } from "./KitMovement.js";
 import { smooth } from "./KitMath.js";
@@ -17,16 +17,18 @@ const STEP = 1 / 120; // seconds
 const LONGEST = 0.25; // after a longer gap it hangs still again
 const LEAP = 0.12; // and when the knot is suddenly elsewhere, by so much
 const WEIGHT = 9.81;
-const AIR = 2.2; // how fast the air brings it to rest, 1/s
-const CLOTH = 4.6; // and how fast it comes to rest on the skirt that carries it
-const FLUTTER = { across: 15, off: 6, beat: 15 }; // m/s² at 1 m/s; radians a second
-const FASTEST = 1.6; // m/s, beyond which it flutters no more strongly
+const STOOP = 0.5; // m/s: slower than that is no fall
+const LAG = 0.2; // on the way down it falls by so much less than the body, and lags behind
+// so much of the way of the body it goes along with, being stiff: to the sides, and up
+const ALONG = { flat: 0.75, up: 0.8 };
+const AIR = 3.6; // how fast the air brings it to rest, 1/s
+const CLOTH = 3.2; // and how fast it comes to rest on the skirt that carries it
+const FLUTTER = { across: 3, off: 5, beat: 7 }; // m/s² at 1 m/s of falling; radians a second
+const FASTEST = 1.6; // m/s, of falling, beyond which the air does no more
 const PHASES = [0, 2.1];
-// how far it bends, as [cos, sin]: at the knot, and from one joint to the next
-const BENDS = [62, 30].map((x) => [
-  Math.cos((x * Math.PI) / 180),
-  sin((x * Math.PI) / 180),
-]);
+// how far it bends, in radians: at the knot, there with the air of a fall under it, and from
+// one joint to the next
+const BENDS = { knot: 0.65, falling: 1, on: 0.22 };
 
 const plus = (a, b, t = 1) => a.map((x, k) => x + b[k] * t);
 const minus = (a, b) => a.map((x, k) => x - b[k]);
@@ -162,16 +164,26 @@ export function swing_ties(body, ties) {
 
   /** One step. It runs many times a frame, so it makes no new lists. */
   const fall = (state, was, now, which, seconds, step, t) => {
+    const coming = smooth(0.4, 1.8, -state.rise), // is the body falling, not just stooping?
+      along = ALONG.up * (1 - coming),
+      falls =
+        min(0, max(-WEIGHT, state.lift)) * (1 - LAG * coming) * (1 - along);
     const { x, v, much, gap } = state,
       each = lengths[which],
-      // the wind of the way it goes, not of its own waving, or that would never end
+      // the wind of the fall, not of its own waving, or that would never end
       fast = min(FASTEST, state.wind),
+      most = BENDS.knot + (BENDS.falling - BENDS.knot) * min(1, fast),
       // a falling knot leaves it without weight, one that is stopped makes it heavy
-      heavy = min(2.5, max(0.3, 1 + state.lift / WEIGHT));
+      heavy = min(1.5, max(0.45, 1 + state.lift / WEIGHT));
     for (let k = 0; k <= JOINTS; k++)
       for (let c = 0; c < 3; c++) {
         const a = was[k].place[c];
         at[k][c] = a + (now[k].place[c] - a) * t;
+        if (k)
+          x[k][c] +=
+            ((now[0].place[c] - was[0].place[c]) / gap) *
+            step *
+            (c === 2 ? along : ALONG.flat);
         old[k][c] = x[k][c];
       }
     for (let c = 0; c < 3; c++) x[0][c] = at[0][c];
@@ -183,15 +195,16 @@ export function swing_ties(body, ties) {
         beat = FLUTTER.beat * seconds - k * 0.95 + PHASES[which % 2],
         loose = (k / JOINTS) * fast,
         across = loose * FLUTTER.across * sin(beat),
-        away = loose * FLUTTER.off * (1 + sin(beat * 1.31 + 1));
+        away = loose * FLUTTER.off * (1 + 0.3 * sin(beat * 1.31 + 1));
       for (let c = 0; c < 3; c++) {
         const speed = (now[k].place[c] - was[k].place[c]) / gap,
           side = c === 0 ? -off[1] : c === 1 ? off[0] : 0;
         v[k][c] +=
           step *
           (pull * (at[k][c] - x[k][c]) -
-            AIR * v[k][c] -
-            CLOTH * (v[k][c] - speed) +
+            AIR * v[k][c] * (c === 2 ? 1 : 0.5) -
+            CLOTH * (v[k][c] - speed * (c === 2 ? 1 - along : 1 - ALONG.flat)) +
+            (c === 2 ? falls : 0) +
             across * side +
             away * off[c]);
         x[k][c] += v[k][c] * step;
@@ -203,7 +216,9 @@ export function swing_ties(body, ties) {
         const a = x[k - 1],
           b = x[k],
           [p, q] = k === 1 ? [at[0], at[1]] : [x[k - 2], a],
-          [cos, sine] = BENDS[k === 1 ? 0 : 1],
+          bend = k === 1 ? most : BENDS.on,
+          cos = Math.cos(bend),
+          sine = sin(bend),
           straight = hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1e-9,
           fx = (q[0] - p[0]) / straight,
           fy = (q[1] - p[1]) / straight,
@@ -271,8 +286,7 @@ export function swing_ties(body, ties) {
           state.lift += ((rise - state.rise) / gap - state.lift) * ease;
           state.rise = rise;
           state.wind +=
-            (long(minus(now[0].place, state.now[0].place)) / gap - state.wind) *
-            (1 - Math.exp(-gap / 0.08));
+            (max(0, -rise - STOOP) - state.wind) * (1 - Math.exp(-gap / 0.1));
           state.gap = gap;
           // the skirt draws the cloth out and in a little: so far it gives
           state.much = lengths[which].map((l, k) =>

@@ -31,7 +31,7 @@ function small_kit() {
   ]);
   const end = strip(40, (t, side) => [
     side * 0.03 - 0.015,
-    -0.16,
+    -0.16 - t * 0.05, // on a skirt that widens
     0.7 - t * LONG,
   ]);
   const count = position.length / 3,
@@ -138,3 +138,16 @@ test("a leap in place or time does not fling it", () => {
     );
 });
 const plus_x = ([x, y, z], by) => [x + by, y, z];
+
+test("it hangs while the body rises, and lifts only as it comes down", () => {
+  const { ties, out } = play(hop, 24),
+    { line } = ties[0],
+    lifted = out.map(
+      (joints, f) => joints.at(-1).p[2] - (line[5][2] + hop(f / 30)[2] - 0.7),
+    ),
+    top = Math.round((0.3 + 0.25) * 30);
+  assert.ok(Math.max(...lifted.slice(0, top)) < 0.03);
+  assert.ok(Math.max(...lifted.slice(top)) > 0.05);
+  // and not at once: no more than a few centimetres a frame
+  for (let f = 1; f <= 23; f++) assert.ok(lifted[f] - lifted[f - 1] < 0.06);
+});
