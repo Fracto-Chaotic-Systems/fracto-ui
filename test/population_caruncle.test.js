@@ -110,6 +110,31 @@ test("it gives way to its own lid only, and no two docents have the same", () =>
   assert.deepEqual(make("W3-N1a", false).moves, {});
 });
 
+test("it lets the cornea pass, and the fold goes along when the eye turns out", () => {
+  const body = {
+    ...kit.parts.body,
+    morphs: { eyeLookInLeft: still(), eyeLookOutLeft: still() },
+  };
+  const { moves, count: n } = caruncle_surface(
+      { ...kit, parts: { body } },
+      genome,
+      shape,
+      "x",
+      true,
+    ),
+    far = (list) =>
+      Array.from({ length: n }, (_, v) => Math.hypot(...vertex(list, v)));
+  for (const name of ["eyeLookInLeft", "eyeLookOutLeft"]) {
+    const by = far(moves[name]);
+    assert.ok(Math.max(...by) > 0.0015, name);
+    assert.ok(by[0] < 1e-6, "what is under the skin stays there");
+    assert.ok(
+      by.slice(n / 2).every((x) => x === 0),
+      "the other eye's too",
+    );
+  }
+});
+
 test("a kit without lash lines has none", () => {
   assert.equal(
     caruncle_surface({ ...kit, lash_lines: undefined }, genome, shape, "x"),

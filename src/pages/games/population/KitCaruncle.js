@@ -29,6 +29,8 @@ const WIDE = 0.045,
   FILM = 0.00012, // the crescent
   UNDER = 0.0006, // its rim is in the ball
   BEYOND = 1.25; // it goes on under the lids
+const UNFOLDS = 0.0026; // the fold toward the iris, when the eye turns out
+const PUSHED = 0.0017; // what shows of it rises when the cornea turns in under it
 const SHUT = 0.006; // it gives way to a lid that closes, as the ball does
 const PINK = [0.5, 0.125, 0.09], // as light, not as on a screen
   PALE = [0.4, 0.29, 0.265];
@@ -69,7 +71,9 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
       pieces: CARUNCLES,
       moves: {},
     },
-    corners = [];
+    corners = [],
+    drawn = new Float32Array(n), // how far each place goes along with the ball
+    open = new Float32Array(n); // how free of the lids each place is
   const at = (v) => Array.from(shape.parts.body.subarray(v * 3, v * 3 + 3));
   ["l", "r"].forEach((side, eye) => {
     const joint = kit.joint[`eye_${side}`],
@@ -151,7 +155,9 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
       (1 - 0.5 * smooth(0.1, 1, v)) *
       (1 - 0.2 * smooth(0.4, 1, -v)) *
       (0.5 + 0.5 * smooth(-0.0002, 0.0026, x / own));
-    const store = (k, p, pale, shade) => {
+    const store = (k, p, pale, shade, x, v) => {
+      open[k] =
+        smooth(-0.0006, 0.0016, x / own) * (1 - smooth(0.5, 0.95, Math.abs(v)));
       out.position.set(p, k * 3);
       out.color.set(
         PINK.map(
@@ -179,7 +185,10 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
           place(x, y, FILM - (FILM + UNDER) * smooth(0.86, 1, u)),
           smooth(0.95, 1.6, far) * smooth(-0.5, 0.9, aside),
           shade_at(x, v) * (1 - 0.25 * foot),
+          x,
+          v,
         );
+        drawn[first + i * (ACROSS + 1) + j] = smooth(0.55, 1, u);
       }
     const turn = (rng.next() - 0.5) * 0.35, // it leans, each in its own way
       swell = rng.next() * 6.28;
@@ -199,6 +208,8 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
         place(x, y, HIGH * own * (1 - t * t) ** 0.9 + lump - 0.0001 * t),
         0,
         shade_at(x, (y - ym) / hill.half) * (1 - 0.22 * smooth(0.6, 1, t)),
+        x,
+        (0.5 * (y - ym)) / hill.half, // it rises as one
       );
     };
     dome(0, 0);
@@ -224,7 +235,13 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
         face(a, b + AROUND, b);
       }
     }
-    corners.push({ corner: ends[0], back: out_of.map((x) => -x), side });
+    corners.push({
+      corner: ends[0],
+      back: out_of.map((x) => -x),
+      inward,
+      own,
+      side,
+    });
   });
   // -- its light
   for (let f = 0; f < out.index.length; f += 3) {
@@ -247,7 +264,7 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
     const lift = shape.moves?.[name],
       dense = lift ?? dense_change(change, part.count);
     let list = null;
-    corners.forEach(({ corner, back, side }, eye) => {
+    corners.forEach(({ corner, back, inward, own, side }, eye) => {
       const by = lift ? 1 : shape.gain[corner] * shape.scale,
         far =
           name === `eyeBlink${side === "l" ? "Left" : "Right"}`
@@ -255,10 +272,25 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
             : name === `eyeSquint${side === "l" ? "Left" : "Right"}`
               ? SHUT * 0.2
               : 0,
-        move = [0, 1, 2].map((k) => dense[corner * 3 + k] * by + back[k] * far);
-      if (Math.hypot(...move) < 2e-5) return;
+        move = [0, 1, 2].map((k) => dense[corner * 3 + k] * by + back[k] * far),
+        rise =
+          name === `eyeLookIn${side === "l" ? "Left" : "Right"}` ? -PUSHED : 0,
+        unfold =
+          name === `eyeLookOut${side === "l" ? "Left" : "Right"}`
+            ? UNFOLDS * own
+            : 0;
+      if (Math.hypot(...move) < 2e-5 && !rise && !unfold) return;
       list ??= new Float32Array(n * 3);
-      for (let v = eye * PER; v < (eye + 1) * PER; v++) list.set(move, v * 3);
+      for (let v = eye * PER; v < (eye + 1) * PER; v++)
+        list.set(
+          move.map(
+            (x, k) =>
+              x +
+              back[k] * (rise * open[v] + 0.12 * unfold * drawn[v]) +
+              inward[k] * unfold * drawn[v],
+          ),
+          v * 3,
+        );
     });
     if (list) out.moves[name] = list;
   }
