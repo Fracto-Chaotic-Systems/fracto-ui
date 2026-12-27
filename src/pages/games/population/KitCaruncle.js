@@ -2,11 +2,13 @@
  * The lacrimal caruncle: the small, moist, pink mound in the inner corner of each eye, and the
  * flat crescent of skin beside it (plica semilunaris) that ends on the white. Together they fill
  * the corner between the lids, from where the lines of the lashes meet (`lash_lines`), as wide
- * as the lids leave open there. They belong to the head, not to the ball, which turns under them.
+ * as the lids leave open there. They hang on the ball: when it turns toward the nose they go
+ * with it, in under the corner of the lids, and when it turns away the fold is drawn out.
  */
 import { colour_of } from "./KitGenes.js";
 import { dense_change } from "./KitFile.js";
 import { random_of } from "./KitHair.js";
+import { half_of } from "./KitLids.js";
 import { smooth } from "./KitMath.js";
 
 // a sheet that lines the corner and ends in the fold, and the mound upon it
@@ -30,7 +32,10 @@ const WIDE = 0.045,
   UNDER = 0.0006, // its rim is in the ball
   BEYOND = 1.25; // it goes on under the lids
 const UNFOLDS = 0.0026; // the fold toward the iris, when the eye turns out
-const PUSHED = 0.0017; // what shows of it rises when the cornea turns in under it
+const TUCK = 0.0075, // as far as it goes in with the ball: then all of it is under the skin
+  LOWER = 0.3; // what is left of its height there
+/** The shapes that take it along, by `turned_in` (KitGaze.js), not by a movement's values. */
+export const TUCKS = ["tuckLeft", "tuckRight"];
 const SHUT = 0.006; // it gives way to a lid that closes, as the ball does
 const PINK = [0.5, 0.125, 0.09], // as light, not as on a screen
   PALE = [0.4, 0.29, 0.265];
@@ -73,7 +78,8 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
     },
     corners = [],
     drawn = new Float32Array(n), // how far each place goes along with the ball
-    open = new Float32Array(n); // how free of the lids each place is
+    tucked = [new Float32Array(n * 3), new Float32Array(n * 3)], // half way, and all
+    rates = [];
   const at = (v) => Array.from(shape.parts.body.subarray(v * 3, v * 3 + 3));
   ["l", "r"].forEach((side, eye) => {
     const joint = kit.joint[`eye_${side}`],
@@ -155,9 +161,16 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
       (1 - 0.5 * smooth(0.1, 1, v)) *
       (1 - 0.2 * smooth(0.4, 1, -v)) *
       (0.5 + 0.5 * smooth(-0.0002, 0.0026, x / own));
-    const store = (k, p, pale, shade, x, v) => {
-      open[k] =
-        smooth(-0.0006, 0.0016, x / own) * (1 - smooth(0.5, 0.95, Math.abs(v)));
+    const far_in = TUCK * own;
+    rates.push(ball / far_in);
+    const store = (k, [x, y, high], pale, shade) => {
+      const p = place(x, y, high);
+      [0.5, 1].forEach((t, i) =>
+        tucked[i].set(
+          minus(place(x - far_in * t, y, high * (1 - (1 - LOWER) * t)), p),
+          k * 3,
+        ),
+      );
       out.position.set(p, k * 3);
       out.color.set(
         PINK.map(
@@ -182,11 +195,9 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
           aside = (x - xm) / (LONG * own); // toward the iris it pales
         store(
           first + i * (ACROSS + 1) + j,
-          place(x, y, FILM - (FILM + UNDER) * smooth(0.86, 1, u)),
+          [x, y, FILM - (FILM + UNDER) * smooth(0.86, 1, u)],
           smooth(0.95, 1.6, far) * smooth(-0.5, 0.9, aside),
           shade_at(x, v) * (1 - 0.25 * foot),
-          x,
-          v,
         );
         drawn[first + i * (ACROSS + 1) + j] = smooth(0.55, 1, u);
       }
@@ -205,11 +216,9 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
         lump = (rng.next() - 0.5) * 0.00009 * own * (1 - t);
       store(
         first + SHEET + (ring ? 1 + (ring - 1) * AROUND + k : 0),
-        place(x, y, HIGH * own * (1 - t * t) ** 0.9 + lump - 0.0001 * t),
+        [x, y, HIGH * own * (1 - t * t) ** 0.9 + lump - 0.0001 * t],
         0,
         shade_at(x, (y - ym) / hill.half) * (1 - 0.22 * smooth(0.6, 1, t)),
-        x,
-        (0.5 * (y - ym)) / hill.half, // it rises as one
       );
     };
     dome(0, 0);
@@ -273,20 +282,18 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
               ? SHUT * 0.2
               : 0,
         move = [0, 1, 2].map((k) => dense[corner * 3 + k] * by + back[k] * far),
-        rise =
-          name === `eyeLookIn${side === "l" ? "Left" : "Right"}` ? -PUSHED : 0,
         unfold =
           name === `eyeLookOut${side === "l" ? "Left" : "Right"}`
             ? UNFOLDS * own
             : 0;
-      if (Math.hypot(...move) < 2e-5 && !rise && !unfold) return;
+      if (Math.hypot(...move) < 2e-5 && !unfold) return;
       list ??= new Float32Array(n * 3);
       for (let v = eye * PER; v < (eye + 1) * PER; v++)
         list.set(
           move.map(
             (x, k) =>
               x +
-              back[k] * (rise * open[v] + 0.12 * unfold * drawn[v]) +
+              back[k] * 0.12 * unfold * drawn[v] +
               inward[k] * unfold * drawn[v],
           ),
           v * 3,
@@ -294,5 +301,15 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
     });
     if (list) out.moves[name] = list;
   }
+  // -- and in with the ball, on a curve: the way half way there is a shape of its own
+  TUCKS.forEach((name, eye) => {
+    const [half, all] = tucked.map((list) =>
+      list.map((x, i) => (Math.floor(i / 3 / PER) === eye ? x : 0)),
+    );
+    out.moves[name] = all;
+    out.moves[half_of(name)] = half.map((x, i) => x - all[i] / 2);
+  });
+  /** How much of the tuck a ball asks for that has turned in so far (radians). */
+  out.tuck = (eye, turned) => Math.min(1, Math.max(0, turned * rates[eye]));
   return out;
 }

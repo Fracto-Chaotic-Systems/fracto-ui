@@ -18,10 +18,10 @@ import {
   kit_detail,
   thinned,
 } from "./KitDetail.js";
-import { caruncle_surface } from "./KitCaruncle.js";
+import { TUCKS, caruncle_surface } from "./KitCaruncle.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
-import { nose_of } from "./KitGaze.js";
+import { nose_of, turned_in } from "./KitGaze.js";
 import { set_irises, turn_eyes } from "./KitEyes.js";
 import { iris_places, paint_iris } from "./KitIris.js";
 import { STEPS, heights, lid_shade } from "./KitLidShade.js";
@@ -694,7 +694,9 @@ export function create_character(
     value_names: [
       ...new Set([
         ...meshes.flatMap((mesh) =>
-          mesh.userData.names.filter((name) => !is_half(name)),
+          mesh.userData.names.filter(
+            (name) => !is_half(name) && !TUCKS.includes(name),
+          ),
         ),
         ...Object.keys(hair.moves),
         ...(hair.swatch ? SWATCH_VALUES : []),
@@ -725,6 +727,10 @@ export function create_character(
         if (by > 0)
           bones[joint].position.addScaledVector(back, smoothly(by) * RETREAT);
       }
+      if (caruncles?.tuck)
+        turned_in(body, pose.turns).forEach((by, eye) => {
+          values[TUCKS[eye]] = caruncles.tuck(eye, by);
+        });
       for (const mesh of meshes)
         mesh.userData.names.forEach((name, i) => {
           mesh.morphTargetInfluences[i] = is_half(name)

@@ -111,6 +111,19 @@ export function look(body, turns, gaze, values) {
   });
 }
 
+/** How far the eyes of a pose have turned toward the nose from rest, in radians, left first. */
+export function turned_in(body, turns) {
+  const eyes = eyes_of(body);
+  if (!eyes) return [0, 0];
+  return eyes.joints.map((j, i) => {
+    const own = multiply(inverse(body.rest_turn[j]), turns[j]),
+      turn = multiply(multiply(body.rest[j], own), inverse(body.rest[j])),
+      [now] = angles_of(rotate(turn, eyes.sight[i])),
+      [rest] = angles_of(eyes.sight[i]);
+    return SIDES[i][2] * (rest - now) * DEGREE;
+  });
+}
+
 /** The point of a skin that is the tip of the nose: the foremost in the middle, under the eyes. */
 export function nose_of(kit, skin) {
   const { position, count } = kit.parts.body,

@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CARUNCLES,
+  TUCKS,
   caruncle_surface,
 } from "../src/pages/games/population/KitCaruncle.js";
+
+import { half_of, is_half } from "../src/pages/games/population/KitLids.js";
 
 // two eyes, balls of 30 mm; the lines of the lashes meet at the corners, on the lids
 const BALL = 0.03,
@@ -98,10 +101,10 @@ test("it is pink on every skin", () => {
 
 test("it gives way to its own lid only, and no two docents have the same", () => {
   const { moves, count: n, position } = make();
-  assert.deepEqual(Object.keys(moves).sort(), [
-    "eyeBlinkLeft",
-    "eyeBlinkRight",
-  ]);
+  const names = Object.keys(moves).filter(
+    (name) => !is_half(name) && !TUCKS.includes(name),
+  );
+  assert.deepEqual(names.sort(), ["eyeBlinkLeft", "eyeBlinkRight"]);
   const left = moves.eyeBlinkLeft;
   assert.ok(Math.hypot(...vertex(left, 0)) > 0.004);
   assert.equal(Math.hypot(...vertex(left, n - 1)), 0);
@@ -110,11 +113,8 @@ test("it gives way to its own lid only, and no two docents have the same", () =>
   assert.deepEqual(make("W3-N1a", false).moves, {});
 });
 
-test("it lets the cornea pass, and the fold goes along when the eye turns out", () => {
-  const body = {
-    ...kit.parts.body,
-    morphs: { eyeLookInLeft: still(), eyeLookOutLeft: still() },
-  };
+test("the fold is drawn out when the eye turns away from the nose", () => {
+  const body = { ...kit.parts.body, morphs: { eyeLookOutLeft: still() } };
   const { moves, count: n } = caruncle_surface(
       { ...kit, parts: { body } },
       genome,
@@ -122,16 +122,42 @@ test("it lets the cornea pass, and the fold goes along when the eye turns out", 
       "x",
       true,
     ),
-    far = (list) =>
-      Array.from({ length: n }, (_, v) => Math.hypot(...vertex(list, v)));
-  for (const name of ["eyeLookInLeft", "eyeLookOutLeft"]) {
-    const by = far(moves[name]);
-    assert.ok(Math.max(...by) > 0.0015, name);
-    assert.ok(by[0] < 1e-6, "what is under the skin stays there");
-    assert.ok(
-      by.slice(n / 2).every((x) => x === 0),
-      "the other eye's too",
+    by = Array.from({ length: n }, (_, v) =>
+      Math.hypot(...vertex(moves.eyeLookOutLeft, v)),
     );
+  assert.ok(Math.max(...by) > 0.0015);
+  assert.ok(by[0] < 1e-6, "what is under the skin stays there");
+  assert.ok(
+    by.slice(n / 2).every((x) => x === 0),
+    "the other eye's too",
+  );
+});
+
+test("all of it goes in with a ball that turns toward the nose", () => {
+  const { moves, position, count: n, tuck } = make();
+  assert.equal(tuck(0, 0), 0);
+  assert.equal(tuck(0, -0.3), 0); // away from the nose
+  assert.equal(tuck(1, 0.4), 1);
+  for (const [eye, name] of TUCKS.entries()) {
+    const side = eye ? -1 : 1,
+      turn = 0.15,
+      by = tuck(eye, turn),
+      bow = 4 * by * (1 - by);
+    assert.ok(by > 0.2 && by < 1);
+    for (let v = (eye * n) / 2; v < ((eye + 1) * n) / 2; v++) {
+      const rest = vertex(position, v),
+        all = vertex(moves[name], v),
+        half = vertex(moves[half_of(name)], v),
+        now = rest.map((x, k) => x + all[k] * by + half[k] * bow);
+      const off = ([x, y, z]) => Math.hypot(x - APART * side, y, z) - BALL,
+        angle = ([x, y]) => Math.atan2((x - APART * side) * side, -y);
+      // as far as the ball, and still on it
+      assert.ok(Math.abs(angle(rest) - angle(now) - turn) < 0.03);
+      assert.ok(off(now) > -0.001 && off(now) < 0.002);
+      assert.ok(all[0] * side < 0, "toward the nose");
+      if (v !== (eye * n) / 2) continue;
+      assert.equal(vertex(moves[TUCKS[1 - eye]], v)[0], 0);
+    }
   }
 });
 
