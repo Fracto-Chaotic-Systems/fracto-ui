@@ -14,6 +14,7 @@ import {
   iris_places,
   paint_iris,
   pupil_of,
+  shade_under_lids,
 } from "../src/pages/games/population/KitIris.js";
 
 /** Two balls of 30 mm, the picture laid on each as the kit does; both look 4 degrees outward. */
@@ -240,4 +241,35 @@ test("an eye turns up about its middle", () => {
   assert.ok(Math.abs(x - 0.05) < 1e-7);
   assert.ok(Math.abs(z - 0.015) < 1e-6 && y < 0);
   assert.ok(surface.normal[2] > 0.49);
+});
+
+test("what lies on the balls gets the lids' shade, in the head's terms", () => {
+  const material = {},
+    still = { upper: new Float32Array(2), lower: new Float32Array(2) },
+    frame = { ahead: [0, -1, 0], side: [1, 0, 0], up: [0, 0, 1] };
+  shade_under_lids(
+    material,
+    {
+      centres: [
+        [0.05, 0, 0],
+        [-0.05, 0, 0],
+      ],
+      frames: [frame, frame],
+      wide: 0.47,
+    },
+    still,
+  );
+  const shader = {
+    uniforms: {},
+    vertexShader: "#include <common>\n#include <morphtarget_vertex>",
+    fragmentShader:
+      "#include <common>\n#include <color_fragment>\n#include <lights_fragment_end>",
+  };
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.lidUpper.value, still.upper); // the live list
+  assert.equal(shader.uniforms.irisWide.value, 0.47);
+  assert.equal(shader.uniforms.eyeCentre.value[1].x, -0.05);
+  assert.match(shader.vertexShader, /morphtarget_vertex>[^]*vUnderLid =/);
+  assert.match(shader.fragmentShader, /diffuseColor.rgb \*= underLid/);
+  assert.doesNotMatch(shader.fragmentShader, /LID_/);
 });

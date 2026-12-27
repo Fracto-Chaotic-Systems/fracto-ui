@@ -155,12 +155,9 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
         LONG * own * ROUND * (0.92 + 0.16 * rng.next()),
       ),
       ym = hill.mid - hill.half * 0.08; // the upper lid covers more
-    // the lids shade it, the upper one more; deep in the corner it is darkest
-    const shade_at = (x, v) =>
-      (1 - 0.4 * dark) *
-      (1 - 0.5 * smooth(0.1, 1, v)) *
-      (1 - 0.2 * smooth(0.4, 1, -v)) *
-      (0.5 + 0.5 * smooth(-0.0002, 0.0026, x / own));
+    // deep in the corner it is darkest; the shade of the lids is the material's
+    const shade_at = (x) =>
+      (1 - 0.4 * dark) * (0.8 + 0.2 * smooth(-0.0002, 0.0026, x / own));
     const far_in = TUCK * own;
     rates.push(ball / far_in);
     const store = (k, [x, y, high], pale, shade) => {
@@ -197,7 +194,7 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
           first + i * (ACROSS + 1) + j,
           [x, y, FILM - (FILM + UNDER) * smooth(0.86, 1, u)],
           smooth(0.95, 1.6, far) * smooth(-0.5, 0.9, aside),
-          shade_at(x, v) * (1 - 0.25 * foot),
+          shade_at(x) * (1 - 0.25 * foot),
         );
         drawn[first + i * (ACROSS + 1) + j] = smooth(0.55, 1, u);
       }
@@ -218,7 +215,8 @@ export function caruncle_surface(kit, genome, shape, id, faces) {
         first + SHEET + (ring ? 1 + (ring - 1) * AROUND + k : 0),
         [x, y, HIGH * own * (1 - t * t) ** 0.9 + lump - 0.0001 * t],
         0,
-        shade_at(x, (y - ym) / hill.half) * (1 - 0.22 * smooth(0.6, 1, t)),
+        // it stands out of the shade a little
+        shade_at(x) * 1.4 * (1 - 0.3 * smooth(0.55, 1, t)),
       );
     };
     dome(0, 0);

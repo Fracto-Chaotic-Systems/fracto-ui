@@ -44,7 +44,9 @@ export function lid_shade(kit, body, skin, source, { frames, centres, place }) {
   const lines = kit.lash_lines,
     upper = new Float32Array(STEPS * 2).fill(9),
     lower = new Float32Array(STEPS * 2).fill(-9);
-  if (!lines || frames.length < 2) return { upper, lower, follow() {} };
+  // the same as the head sees them, whichever way the eyes look
+  const still = { upper: upper.slice(), lower: lower.slice() };
+  if (!lines || frames.length < 2) return { upper, lower, still, follow() {} };
   const at = new Map();
   source.forEach((s, i) => at.has(s) || at.set(s, i));
   const rest = skin.geometry.attributes.position.array,
@@ -52,11 +54,12 @@ export function lid_shade(kit, body, skin, source, { frames, centres, place }) {
     head = kit.joint.head;
   const lids = ["l", "r"].flatMap((side, eye) =>
     [
-      [`upper_${side}`, upper],
-      [`lower_${side}`, lower],
-    ].map(([name, out]) => ({
+      [`upper_${side}`, upper, still.upper],
+      [`lower_${side}`, lower, still.lower],
+    ].map(([name, out, out_still]) => ({
       eye,
       out,
+      out_still,
       joint: kit.joint[`eye_${side}`],
       line: lines[name].filter((v) => at.has(v)).map((v) => at.get(v) * 3),
     })),
@@ -74,20 +77,24 @@ export function lid_shade(kit, body, skin, source, { frames, centres, place }) {
         const by = skin.morphTargetInfluences[m];
         return stirs[m] && Math.abs(by) > 1e-4 ? [[array, by]] : [];
       });
-    for (const { eye, out, joint, line } of lids) {
+    for (const { eye, out, out_still, joint, line } of lids) {
       // the eye's turn in the head, undone
       const undo = inverse(multiply(back_from_head, turn(joint))),
         centre = centres[eye];
+      const seen = [];
       const points = line.map((k) => {
         const v = [0, 1, 2].map((c) => {
           let x = rest[k + c] - centre[c];
           for (const [array, by] of active) x += array[k + c] * by;
           return x;
         });
+        seen.push(place(v, eye));
         return place(rotate(undo, v), eye);
       });
-      if (points.length > 1) heights(points, out, eye * STEPS);
+      if (points.length < 2) continue;
+      heights(points, out, eye * STEPS);
+      heights(seen, out_still, eye * STEPS);
     }
   };
-  return { upper, lower, follow };
+  return { upper, lower, still, follow };
 }

@@ -23,7 +23,7 @@ import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
 import { nose_of, turned_in } from "./KitGaze.js";
 import { set_irises, turn_eyes } from "./KitEyes.js";
-import { iris_places, paint_iris } from "./KitIris.js";
+import { iris_places, paint_iris, shade_under_lids } from "./KitIris.js";
 import { STEPS, heights, lid_shade } from "./KitLidShade.js";
 import { grow_hair } from "./KitHair.js";
 import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
@@ -365,17 +365,14 @@ export function create_kit_materials(kit, file_url, on_load) {
       }
       return materials.get(key);
     },
-    /** Of the caruncles: wet flesh, its colour in the vertices. */
-    moist() {
-      if (!materials.has("moist"))
-        materials.set(
-          "moist",
-          new THREE.MeshStandardMaterial({
-            roughness: 0.28,
-            vertexColors: true,
-          }),
-        );
-      return materials.get("moist");
+    /** Of one docent's caruncles: wet flesh, its colour in the vertices, under its lids. */
+    moist(eyes, still) {
+      const own = new THREE.MeshStandardMaterial({
+        roughness: 0.28,
+        vertexColors: true,
+      });
+      if (eyes && still) shade_under_lids(own, eyes, still);
+      return own;
     },
     /** Eyes of one docent, whose lids shade them; whoever asks for it disposes of it. */
     eyes(genome, lids) {
@@ -522,7 +519,7 @@ export function create_character(
       (kit.parts[name].count / kit.parts[name].strand) *
         Math.min(1, genome[count] / all),
     );
-  let cloth_normal, skin, eye_material, lid_edges;
+  let cloth_normal, skin, eye_material, moist, eyes, lid_edges;
   const add_mesh = (name, material, { geometry, names }) => {
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = name;
@@ -571,6 +568,7 @@ export function create_character(
       body.eyes = undefined;
       if (skin) lid_edges = lid_shade(kit, body, skin.mesh, skin.source, iris);
       eye_material = materials.eyes(genome, lid_edges);
+      eyes = iris;
     }
     add_mesh(
       name,
@@ -590,8 +588,10 @@ export function create_character(
       hairs_geometry(lashes),
     );
   const caruncles = caruncle_surface(kit, genome, shape, id, faces);
-  if (caruncles)
-    add_mesh("caruncles", materials.moist(), hairs_geometry(caruncles));
+  if (caruncles) {
+    moist = materials.moist(eyes, lid_edges?.still);
+    add_mesh("caruncles", moist, hairs_geometry(caruncles));
+  }
   if (eyebrows)
     add_mesh(
       "eyebrows",
@@ -830,6 +830,7 @@ export function create_character(
         mesh.geometry.dispose();
       }
       eye_material?.dispose();
+      moist?.dispose();
       drawn.dispose();
       skeleton.dispose();
       root.removeFromParent();

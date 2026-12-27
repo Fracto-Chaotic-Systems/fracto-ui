@@ -106,18 +106,13 @@ export function iris_places(
   return { places: out, frames, centres, place, pupil, wide };
 }
 
-const PAINT = `
-varying vec4 vIris;
-uniform vec3 irisStreakA, irisStreakB, irisRing;
-uniform float irisDark;
+const sized = (code) =>
+  code
+    .replaceAll("LID_ALL", STEPS * 2)
+    .replaceAll("LID_STEPS", STEPS)
+    .replace("LID_REACH", REACH.toFixed(2));
+const LID_SHADE = sized(`
 uniform float lidUpper[LID_ALL], lidLower[LID_ALL];
-float irisRandom(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-// uneven all round, without a seam: \`count\` steps to a turn; finer than a pixel it goes flat
-float irisRound(float turn, float count, float own, float pixel) {
-  float x = turn * count, i = floor(x), t = x - i;
-  float a = irisRandom(vec2(mod(i, count), own)), b = irisRandom(vec2(mod(i + 1.0, count), own));
-  return mix(mix(a, b, t * t * (3.0 - 2.0 * t)), 0.5, smoothstep(0.35, 1.1, count * pixel));
-}
 float lidHeight(float heights[LID_ALL], float x, int eye) {
   float s = clamp((x / LID_REACH + 1.0) * 0.5, 0.0, 0.9999) * float(LID_STEPS - 1);
   int i = int(s) + eye * LID_STEPS;
@@ -129,6 +124,19 @@ float lidShade(vec2 at, int eye) {
   float down = max(0.0, lidHeight(lidUpper, at.x, eye) - at.y - 0.1), up = max(0.0, at.y - lidHeight(lidLower, at.x, eye) - 0.05);
   float under = 1.0 - smoothstep(-0.18, 0.92, down), close = 1.0 - smoothstep(0.0, 0.3, down);
   return (1.0 - 0.64 * under - 0.23 * close) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.32, up)));
+}
+`);
+
+const PAINT = `
+varying vec4 vIris;
+uniform vec3 irisStreakA, irisStreakB, irisRing;
+uniform float irisDark;
+float irisRandom(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// uneven all round, without a seam: \`count\` steps to a turn; finer than a pixel it goes flat
+float irisRound(float turn, float count, float own, float pixel) {
+  float x = turn * count, i = floor(x), t = x - i;
+  float a = irisRandom(vec2(mod(i, count), own)), b = irisRandom(vec2(mod(i + 1.0, count), own));
+  return mix(mix(a, b, t * t * (3.0 - 2.0 * t)), 0.5, smoothstep(0.35, 1.1, count * pixel));
 }
 vec3 irisPicture(vec2 way, float far) {
   return texture2D(map, vec2(MIDDLE) + way * far * IRIS).rgb;
@@ -165,10 +173,57 @@ vec3 irisColour(vec2 at, float own, float pupil) {
   .replace("MIDDLE", MIDDLES[0].join(", "))
   .replace("IRIS;", `${IRIS};`)
   .replace("* IRIS)", `* ${IRIS})`)
-  .replace("PUPIL", PUPIL)
-  .replaceAll("LID_ALL", STEPS * 2)
-  .replaceAll("LID_STEPS", STEPS)
-  .replace("LID_REACH", REACH.toFixed(2));
+  .replace("PUPIL", PUPIL);
+
+/**
+ * Lays the same shade of the lids on what lies on the balls but does not turn with them.
+ * `eyes`: as `iris_places` gives them; `still`: the edges of the lids as the head sees them
+ * (`lid_shade`). The place of each point is found as it is drawn, face shapes and all.
+ */
+export function shade_under_lids(material, { centres, frames, wide }, still) {
+  const list = (key) => frames.map((f) => new THREE.Vector3(...f[key]));
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      lidUpper: { value: still.upper },
+      lidLower: { value: still.lower },
+      eyeCentre: { value: centres.map((c) => new THREE.Vector3(...c)) },
+      eyeAhead: { value: list("ahead") },
+      eyeSide: { value: list("side") },
+      eyeUp: { value: list("up") },
+      irisWide: { value: wide },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform vec3 eyeCentre[2], eyeAhead[2], eyeSide[2], eyeUp[2];
+uniform float irisWide;
+varying vec3 vUnderLid;`,
+      )
+      .replace(
+        "#include <morphtarget_vertex>",
+        `#include <morphtarget_vertex>
+  int eye = position.x > 0.0 ? 0 : 1;
+  vec3 way = transformed - eyeCentre[eye];
+  vec2 off = vec2(dot(way, eyeSide[eye]), dot(way, eyeUp[eye]));
+  vUnderLid = vec3(off / max(length(off), 1e-6) * atan(length(off), dot(way, eyeAhead[eye])) / irisWide, float(eye));`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>\nvarying vec3 vUnderLid;\n${LID_SHADE}`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\n  float underLid = lidShade(vUnderLid.xy, int(vUnderLid.z + 0.5));\n  diffuseColor.rgb *= underLid;",
+      )
+      // in the shade it does not glitter either
+      .replace(
+        "#include <lights_fragment_end>",
+        "#include <lights_fragment_end>\n  reflectedLight.directSpecular *= underLid * underLid;",
+      );
+  };
+}
 
 /**
  * Makes a Three.js material with a picture of eyes paint the iris; `kind`: which picture;
@@ -197,7 +252,7 @@ export function paint_iris(material, kind, { upper, lower } = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <map_pars_fragment>",
-        `#include <map_pars_fragment>\n${PAINT}`,
+        `#include <map_pars_fragment>\n${LID_SHADE}${PAINT}`,
       )
       .replace(
         "#include <map_fragment>",
