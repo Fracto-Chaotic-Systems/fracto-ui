@@ -53,3 +53,78 @@ export function round_eyes(position, centres, lids = false) {
   });
   return shade;
 }
+
+const WHITE_UNDER = 0.13, // of half an iris, from the line of the lashes to the iris
+  LID_OVER = 0.06, // of the pupil at most, by the upper lid
+  SMALLEST = 0.86;
+
+/**
+ * How to set the irises of a docent between its lids, so that a little white shows under them:
+ * turned up by `lifts`, and as much smaller, by `size`, as it takes for the upper lid to
+ * leave the pupil free. `lids`: for each eye { lower, upper }, the heights of the lines of the
+ * lashes at the middle of the iris, in halves of the iris; `pupil`: half of the pupil.
+ */
+export function set_irises(lids, pupil) {
+  const size = Math.max(
+    SMALLEST,
+    Math.min(
+      1,
+      ...lids.map(
+        ({ lower, upper }) =>
+          (upper + LID_OVER - lower - WHITE_UNDER) / (1 + pupil),
+      ),
+    ),
+  );
+  return {
+    size,
+    lifts: lids.map(({ lower, upper }) =>
+      Math.max(
+        0,
+        Math.min(size + lower + WHITE_UNDER, upper + LID_OVER - pupil * size),
+      ),
+    ),
+  };
+}
+
+/**
+ * Turns the eyes of a surface up about their middles, by `angles` (radians), each about the axis
+ * from one side of its iris to the other (`frames` of `iris_places`).
+ */
+export function turn_eyes({ position, normal }, centres, frames, angles) {
+  const turned = (v, { side }, angle) => {
+    const [c, s] = [Math.cos(angle), Math.sin(angle)],
+      d = v[0] * side[0] + v[1] * side[1] + v[2] * side[2],
+      w = [
+        side[1] * v[2] - side[2] * v[1],
+        side[2] * v[0] - side[0] * v[2],
+        side[0] * v[1] - side[1] * v[0],
+      ];
+    return v.map((x, k) => x * c + w[k] * s + side[k] * d * (1 - c));
+  };
+  for (let i = 0; i < position.length; i += 3) {
+    const p = Array.from(position.subarray(i, i + 3)),
+      far = centres.map((c) => Math.hypot(...p.map((x, k) => x - c[k]))),
+      eye = far.indexOf(Math.min(...far));
+    if (!angles[eye]) continue;
+    // up is from ahead toward `up`: against the turn of the hand about `side` or with it
+    const { ahead, up, side } = frames[eye],
+      hand =
+        (side[1] * ahead[2] - side[2] * ahead[1]) * up[0] +
+        (side[2] * ahead[0] - side[0] * ahead[2]) * up[1] +
+        (side[0] * ahead[1] - side[1] * ahead[0]) * up[2],
+      angle = angles[eye] * Math.sign(hand);
+    const v = turned(
+      p.map((x, k) => x - centres[eye][k]),
+      frames[eye],
+      angle,
+    );
+    position.set(
+      v.map((x, k) => x + centres[eye][k]),
+      i,
+    );
+    normal.set(
+      turned(Array.from(normal.subarray(i, i + 3)), frames[eye], angle),
+      i,
+    );
+  }
+}

@@ -5,12 +5,17 @@
  */
 import { inverse, multiply, rotate } from "./KitMovement.js";
 
-export const STEPS = 17; // places from the inner to the outer end of an eye
-export const REACH = 2.4; // how far these go to each side, in halves of an iris
+export const STEPS = 21; // places from the inner to the outer end of an eye
+export const REACH = 3; // how far these go to each side, in halves of an iris
 
 /** Heights of a line at even steps from -REACH to REACH; beyond its ends it stays level. */
 export function heights(points, out, first) {
-  const line = [...points].sort((a, b) => a[0] - b[0]);
+  // a line runs from corner to corner; near these the skin may bulge past them, which would
+  // give the shade a step
+  const [low, high] = [points[0][0], points.at(-1)[0]].sort((a, b) => a - b);
+  const line = points
+    .filter(([x]) => x >= low && x <= high)
+    .sort((a, b) => a[0] - b[0]);
   let k = 0;
   for (let step = 0; step < STEPS; step++) {
     const x = REACH * ((2 * step) / (STEPS - 1) - 1);
@@ -18,6 +23,15 @@ export function heights(points, out, first) {
     const [a, b] = [line[k], line[k + 1]],
       t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0] || 1)));
     out[first + step] = a[1] + (b[1] - a[1]) * t;
+  }
+  // the lids meet steeply at a corner: a step there would draw a line on the white
+  for (let pass = 0; pass < 2; pass++) {
+    let before = out[first];
+    for (let step = 1; step < STEPS - 1; step++) {
+      const now = out[first + step];
+      out[first + step] = (before + 2 * now + out[first + step + 1]) / 4;
+      before = now;
+    }
   }
 }
 

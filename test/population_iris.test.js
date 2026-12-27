@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 import {
+  set_irises,
+  turn_eyes,
+} from "../src/pages/games/population/KitEyes.js";
+import {
   STEPS,
   heights,
   lid_shade,
@@ -186,14 +190,54 @@ test("a lid's edge is level beyond its corners", () => {
   const out = new Float32Array(STEPS);
   heights(
     [
-      [1, 0.2],
       [-1, 0],
       [0, 0.6],
+      [1.2, 0.5], // bulges past the corner
+      [1, 0.2],
     ],
     out,
     0,
   );
   assert.equal(out[0], 0);
   assert.ok(Math.abs(out.at(-1) - 0.2) < 1e-6);
-  assert.ok(Math.abs(out[MIDDLE] - 0.6) < 1e-6);
+  assert.ok(out[MIDDLE] > 0.45 && out[MIDDLE] < 0.6);
+  for (let i = 1; i < STEPS; i++)
+    assert.ok(Math.abs(out[i] - out[i - 1]) < 0.2, "no step");
+});
+
+test("a little white shows under an iris, and the pupil stays free", () => {
+  for (const [lower, upper, pupil] of [
+    [-0.82, 0.68, 0.52],
+    [-0.74, 0.62, 0.5],
+    [-0.99, 0.89, 0.56],
+  ]) {
+    const { size, lifts } = set_irises([{ lower, upper }], pupil);
+    assert.ok(size <= 1 && size > 0.85);
+    assert.ok(lifts[0] > 0);
+    assert.ok(lifts[0] - size > lower + 0.05, "white under it");
+    assert.ok(lifts[0] + pupil * size < upper + 0.08, "not under the lid");
+  }
+  // one size for both eyes, though the lids differ
+  const both = set_irises(
+    [
+      { lower: -0.9, upper: 0.8 },
+      { lower: -0.75, upper: 0.6 },
+    ],
+    0.5,
+  );
+  assert.equal(both.lifts.length, 2);
+  assert.ok(both.size < 1);
+});
+
+test("an eye turns up about its middle", () => {
+  const surface = {
+      position: new Float32Array([0.05, -0.03, 0]),
+      normal: new Float32Array([0, -1, 0]),
+    },
+    frame = { ahead: [0, -1, 0], side: [1, 0, 0], up: [0, 0, 1] };
+  turn_eyes(surface, [[0.05, 0, 0]], [frame], [Math.PI / 6]);
+  const [x, y, z] = surface.position;
+  assert.ok(Math.abs(x - 0.05) < 1e-7);
+  assert.ok(Math.abs(z - 0.015) < 1e-6 && y < 0);
+  assert.ok(surface.normal[2] > 0.49);
 });

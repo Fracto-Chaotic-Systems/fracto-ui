@@ -21,8 +21,9 @@ import {
 import { caruncle_surface } from "./KitCaruncle.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
+import { set_irises, turn_eyes } from "./KitEyes.js";
 import { iris_places, paint_iris } from "./KitIris.js";
-import { lid_shade } from "./KitLidShade.js";
+import { STEPS, heights, lid_shade } from "./KitLidShade.js";
 import { grow_hair } from "./KitHair.js";
 import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
 import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
@@ -406,6 +407,34 @@ const brow_skin = ({ masks }) =>
     (i) => i >= 0,
   );
 
+/** How the irises are set between the lids (`set_irises`), from these as they are at rest. */
+function irises_of(kit, shape, { centres, place, pupil }) {
+  const lines = kit.lash_lines,
+    skin = shape.parts.body;
+  if (!lines || centres.length < 2) return { size: 1, lifts: [] };
+  const height = (name, eye) => {
+    const out = new Float32Array(STEPS);
+    heights(
+      lines[name].map((v) =>
+        place(
+          centres[eye].map((c, k) => skin[v * 3 + k] - c),
+          eye,
+        ),
+      ),
+      out,
+      0,
+    );
+    return out[(STEPS - 1) / 2];
+  };
+  return set_irises(
+    ["l", "r"].map((side, eye) => ({
+      lower: height(`lower_${side}`, eye),
+      upper: height(`upper_${side}`, eye),
+    })),
+    pupil,
+  );
+}
+
 /** Work on the kit's rougher versions; see `kit_detail`. */
 export const detail_of = (kit) => kit_detail(kit, MESHES);
 
@@ -517,7 +546,19 @@ export function create_character(
         .map((eye) => kit.joint[eye])
         .filter((j) => j !== undefined)
         .map((j) => Array.from(shape.joints.subarray(j * 3, j * 3 + 3)));
-      const iris = iris_places(surfaces[0], centres, genome, id);
+      let iris = iris_places(surfaces[0], centres, genome, id);
+      const { size, lifts } = irises_of(kit, shape, iris);
+      if (lifts.some((by) => by > 0)) {
+        turn_eyes(
+          surfaces[0],
+          centres,
+          iris.frames,
+          lifts.map((by) => by * iris.wide),
+        );
+        for (const key of ["position", "normal"])
+          made.geometry.attributes[key].array.set(surfaces[0][key]);
+        iris = iris_places(surfaces[0], centres, genome, id, size);
+      }
       made.geometry.setAttribute(
         "iris",
         new THREE.BufferAttribute(iris.places, 4),

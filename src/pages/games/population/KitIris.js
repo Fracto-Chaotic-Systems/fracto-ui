@@ -40,13 +40,20 @@ export function pupil_of(id, age = 0.7) {
 
 /**
  * Per vertex of the eyes: where it is on the iris (x, y; 1 from the middle is the iris' edge),
- * a number of the docent's own, and the width of the pupil. `centres`: where the eyes turn.
+ * a number of the docent's own, and the width of the pupil. `centres`: where the eyes turn;
+ * `size`: of the iris, beside its gene.
  */
-export function iris_places({ position, uv, count }, centres, genome, id) {
+export function iris_places(
+  { position, uv, count },
+  centres,
+  genome,
+  id,
+  size = 1,
+) {
   const out = new Float32Array(count * 4),
     own = Math.floor(random_of(`${id} iris`).next() * 400),
     pupil = pupil_of(id, genome.age),
-    wide = (WIDE * (genome["iris.scale"] ?? AT_SCALE)) / AT_SCALE,
+    wide = (size * WIDE * (genome["iris.scale"] ?? AT_SCALE)) / AT_SCALE,
     ways = [],
     of = [],
     sight = centres.map(() => [0, 0, 0]);
@@ -96,7 +103,7 @@ export function iris_places({ position, uv, count }, centres, genome, id) {
   ways.forEach((way, i) => {
     out.set([...place(way, of[i]), own + of[i] * 0.5, pupil], i * 4);
   });
-  return { places: out, frames, centres, place };
+  return { places: out, frames, centres, place, pupil, wide };
 }
 
 const PAINT = `
@@ -129,7 +136,7 @@ vec3 irisPicture(vec2 way, float far) {
 vec3 irisColour(vec2 at, float own, float pupil) {
   float far = length(at), w = fwidth(far);
   vec2 way = at / max(far, 1e-4);
-  if (far > 1.25) return irisPicture(way, min(far, 2.35));
+  if (far > 1.25) return irisPicture(way, min(far, 1.75));
   float turn = atan(way.y, way.x) / 6.2831853 + 0.5, pixel = w / max(far, 0.2) / 6.2831853;
   float t = clamp((far - pupil) / (1.0 - pupil), 0.0, 1.0); // 0 at the pupil, 1 at the ring
   vec3 colour = irisPicture(way, mix(PUPIL, 0.94, t));
