@@ -40,6 +40,7 @@ export const FINE = {
   lashes: [1, 0.5, 0, 0, 0],
   eyebrows: [1, 0.6, 0.25, 0, 0],
   strands: [1, 0.35, 0, 0, 0],
+  caruncles: [1, 1, 1, 0, 0],
 };
 /** How often the hair is worked out anew: every so many frames. */
 export const HAIR_EVERY = [1, 1, 2, 4, 6];

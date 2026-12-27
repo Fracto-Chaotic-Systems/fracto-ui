@@ -18,6 +18,7 @@ import {
   kit_detail,
   thinned,
 } from "./KitDetail.js";
+import { caruncle_surface } from "./KitCaruncle.js";
 import { dense_change } from "./KitFile.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
 import { iris_places, paint_iris } from "./KitIris.js";
@@ -362,6 +363,18 @@ export function create_kit_materials(kit, file_url, on_load) {
       }
       return materials.get(key);
     },
+    /** Of the caruncles: wet flesh, its colour in the vertices. */
+    moist() {
+      if (!materials.has("moist"))
+        materials.set(
+          "moist",
+          new THREE.MeshStandardMaterial({
+            roughness: 0.28,
+            vertexColors: true,
+          }),
+        );
+      return materials.get("moist");
+    },
     /** Eyes of one docent, whose lids shade them; whoever asks for it disposes of it. */
     eyes(genome, lids) {
       const shared = this.get("eyes", genome),
@@ -529,6 +542,9 @@ export function create_character(
       materials.get("strands", genome),
       hairs_geometry(lashes),
     );
+  const caruncles = caruncle_surface(kit, genome, shape, id, faces);
+  if (caruncles)
+    add_mesh("caruncles", materials.moist(), hairs_geometry(caruncles));
   if (eyebrows)
     add_mesh(
       "eyebrows",
@@ -583,6 +599,7 @@ export function create_character(
       strands: limits.bodyhair,
       lashes: lashes?.pieces,
       eyebrows: eyebrows?.pieces,
+      caruncles: caruncles?.pieces,
     },
     thin = new Map();
   /** The triangles of one mesh at a level; null: not drawn. */
