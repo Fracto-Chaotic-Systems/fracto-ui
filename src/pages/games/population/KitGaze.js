@@ -6,7 +6,7 @@
  *
  * Directions are the head's own: `left` is the docent's left, `up` is up from its level look.
  */
-import { inverse, multiply, rotate, swing } from "./KitMovement.js";
+import { chain, inverse, multiply, rotate, swing } from "./KitMovement.js";
 
 const DEGREE = Math.PI / 180;
 export const AHEAD = 5; // metres to what a docent looks at, unless a movement says otherwise
@@ -109,6 +109,65 @@ export function look(body, turns, gaze, values) {
     lid("Down", -up, LIDS.down);
     values[`eyeWide${name}`] = RAISED * between(0, up / LIDS.up, 1);
   });
+}
+
+// how a look down is shared: the eyes alone go so far, in degrees, before the head bows
+const EASY = 12;
+const BOWS = [
+  ["neck_01", 0.4],
+  ["head", 0.6],
+];
+
+/**
+ * Bows the head and turns the eyes to a `point` in the docent's own space, such as where it is
+ * to land; `much` (0 to 1) of the way there from what the pose has. The head bows until it is
+ * inclined by `bow` degrees at most, however the pose holds it; the eyes do the rest. Under its chin or behind it, it looks as far down as it can.
+ */
+export function look_at(body, { turns, places }, point, much, bow, values) {
+  const eyes = eyes_of(body),
+    head = body.joint.head;
+  if (!eyes || head === undefined || much <= 0) return;
+  /** Degrees to the left and up from the level look, as the head is now. */
+  const seen = () => {
+    const at = chain(body, turns, places, head),
+      turned = multiply(at.q, inverse(body.rest[head])),
+      from = rotate(
+        turned,
+        eyes.middle.map((x, k) => x - body.head[head][k]),
+      ).map((x, k) => x + at.p[k]),
+      [x, y, z] = rotate(
+        inverse(turned),
+        point.map((v, k) => v - from[k]),
+      );
+    return [
+      Math.atan2(x, Math.hypot(y, z)) / DEGREE,
+      Math.atan2(z, Math.max(1e-3, -y)) / DEGREE - eyes.level,
+      -angles_of(rotate(turned, [0, -1, 0]))[1], // how far the head is inclined
+    ];
+  };
+  const [, high, inclined] = seen(),
+    down = between(0, -high - EASY, Math.max(0, bow - inclined)) * much;
+  for (const [name, share] of BOWS) {
+    const j = body.joint[name];
+    if (j === undefined) continue;
+    const half = (down * share * DEGREE) / 2,
+      nod = [Math.sin(half), 0, 0, Math.cos(half)];
+    turns[j] = multiply(
+      turns[j],
+      multiply(inverse(body.rest[j]), multiply(nod, body.rest[j])),
+    );
+  }
+  const [left, up] = seen();
+  look(
+    body,
+    turns,
+    gaze_at(
+      body,
+      between(-REACH.out, left, REACH.out) * much,
+      between(-REACH.down, up, REACH.up) * much,
+    ),
+    values,
+  );
 }
 
 /** How far the eyes of a pose have turned toward the nose from rest, in radians, left first. */

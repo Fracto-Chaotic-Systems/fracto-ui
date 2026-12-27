@@ -3,7 +3,7 @@
  * of joints away from rest, values of face shapes and hair states, 30 times a second.
  * One file serves every docent; what depends on the individual is worked out here.
  */
-import { gaze_at, look } from "./KitGaze.js";
+import { gaze_at, look, look_at } from "./KitGaze.js";
 
 export const MOVEMENT_SCHEMA = "fracto-movement/1";
 const ROOT = "Root"; // moves through the room, in metres, the same for everyone
@@ -128,7 +128,7 @@ export function pose_at(body, movement, seconds) {
   if (!movement.turns.some(([name]) => name === "eye_l"))
     look(body, turns, gaze_at(body, 0, 0));
   for (const rule of movement.rules ?? [])
-    RULES[rule.rule]?.(body, turns, rule, f, movement, values);
+    RULES[rule.rule]?.(body, turns, rule, f, movement, values, places);
   return { turns, places, values };
 }
 
@@ -174,6 +174,22 @@ const RULES = {
       body,
       turns,
       gaze_at(body, left, up, distance, at(near), before),
+      values,
+    );
+  },
+  /**
+   * Head and eyes on a spot: `point`, in metres from where the movement begins, on the ground there;
+   * `much`, for each frame how far they are on it; `bow`, by how many degrees the head is inclined at most.
+   */
+  look_at(body, turns, { point, much, bow }, f, movement, values, places) {
+    const i = min(much.length - 1, Math.floor(f)),
+      next = much[min(much.length - 1, i + 1)];
+    look_at(
+      body,
+      { turns, places },
+      point,
+      much[i] + (next - much[i]) * (f - i),
+      bow,
       values,
     );
   },

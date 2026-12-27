@@ -6,6 +6,7 @@ import {
   gaze_at,
 } from "../src/pages/games/population/KitGaze.js";
 import {
+  chain,
   multiply,
   open_movement,
   pose_at,
@@ -123,4 +124,76 @@ test("without a word about the eyes, they are on something ahead", () => {
     [l, r] = sights(body, pose);
   assert.ok(l[0] < 0 && r[0] > 0); // now they meet
   assert.deepEqual(pose.values, {});
+});
+
+test("on the way to a spot the head bows and the eyes find it, as far as both can", () => {
+  const STILL = [0, 0, 0, 1],
+    eyes = body_with(),
+    with_head = (lean = 0) => ({
+      ...eyes,
+      joint: { neck_01: 0, head: 1, eye_l: 2, eye_r: 3 },
+      parent: [-1, 0, 1, 1],
+      rest: [STILL, STILL, REST, REST],
+      // the pose may hold the head back already
+      rest_turn: [
+        [Math.sin(lean / 2), 0, 0, Math.cos(lean / 2)],
+        STILL,
+        REST,
+        REST,
+      ],
+      head: [[0, 0, 0.95], [0, 0, 1], ...eyes.head],
+      rest_place: [
+        [0, 0, 0.95],
+        [0, 0, 0.05],
+        [0.05, -0.14, 0.1],
+        [-0.05, -0.14, 0.1],
+      ],
+      reach: [1, 1, 1, 1],
+    });
+  const at = (point, much, body = with_head()) => {
+    const doc = open_movement({
+        schema: "fracto-movement/1",
+        name: "x",
+        fps: 30,
+        frames: 1,
+        rules: [{ rule: "look_at", point, bow: 24, much: [much] }],
+        turns: {},
+        places: {},
+        values: {},
+      }),
+      pose = pose_at(body, doc, 0),
+      { p, q } = chain(body, pose.turns, pose.places, 1),
+      ahead = rotate(q, [0, -1, 0]);
+    return {
+      body,
+      pose,
+      bowed: (-Math.asin(ahead[2]) * 180) / Math.PI,
+      ways: [2, 3].map((j) => {
+        const eye = chain(body, pose.turns, pose.places, j),
+          [x, y, z, w] = REST;
+        return {
+          from: eye.p,
+          way: rotate(multiply(eye.q, [-x, -y, -z, w]), body.sight[j - 2]),
+        };
+      }),
+      p,
+    };
+  };
+  // within reach: both eyes are on it, and the head has done its part
+  const near = at([0, -1.4, 0.2], 1);
+  assert.ok(near.bowed > 15 && near.bowed <= 24.001);
+  for (const { from, way } of near.ways)
+    assert.ok(miss(from, way, [0, -1.4, 0.2]) < 0.09);
+  // at its feet, and behind it: as far down as it can, and straight ahead
+  for (const y of [-0.3, 0, 0.3]) {
+    const { bowed, ways, pose } = at([0, y, 0], 1);
+    assert.ok(Math.abs(bowed - 24) < 0.01);
+    assert.ok(ways.every(({ way }) => Math.abs(way[0]) < 0.1 && way[1] < 0));
+    assert.ok(pose.values.eyeLookDownLeft > 0.99);
+  }
+  // however the pose holds the head
+  assert.ok(Math.abs(at([0, -0.3, 0], 1, with_head(-0.3)).bowed - 24) < 0.01);
+  assert.ok(Math.abs(at([0, -0.3, 0], 0).bowed) < 1e-9);
+  const half = at([0, -0.3, 0], 0.5).bowed;
+  assert.ok(half > 8 && half < 16);
 });
