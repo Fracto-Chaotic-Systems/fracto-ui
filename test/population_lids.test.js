@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { normals_of } from "../src/pages/games/population/KitGenes.js";
 import {
+  even_line,
   half_of,
   half_way,
   hugged,
@@ -51,7 +52,16 @@ function small_kit() {
           index.push(i, i - 1, i - rows, i - 1, i - rows - 1, i - rows);
       }
     lines[`upper_${"lr"[eye]}`] = line;
-    lines[`lower_${"lr"[eye]}`] = line.slice(0, 1);
+    // the lower lid: an uneven line from corner to corner, that stays
+    const lower = [];
+    for (let c = 1; c < columns - 1; c++) {
+      const out = (c - 6) * 5 * DEGREE,
+        up = (-14 - 8 * Math.cos(out * 3) + (c % 2) * 2) * DEGREE;
+      lower.push(position.length / 3);
+      position.push(...point(centre, out, up, R * 1.05));
+      shut.push(0, 0, 0);
+    }
+    lines[`lower_${"lr"[eye]}`] = [line[0], ...lower, line.at(-1)];
     for (let a = 5; a < 70; a += 5)
       for (let b = 0; b < 360; b += 30)
         eyes.push(
@@ -139,4 +149,37 @@ test("wrinkles come with age, and each docent has its own", () => {
   assert.equal(of(0.5, "a") % 1, 0);
   assert.ok(of(0.7, "a") % 1 < of(0.86, "a") % 1);
   assert.notEqual(Math.floor(of(0.86, "a")), Math.floor(of(0.86, "b")));
+});
+
+test("the edges of shut lids meet on one even arc, the upper over the lower", () => {
+  const cubic = (x) => 1 + x - 2 * x ** 2 + 0.5 * x ** 3,
+    line = even_line([-1, -0.4, 0.1, 0.5, 1].map((x) => [x, cubic(x), 1]));
+  for (const x of [-0.7, 0, 0.8])
+    assert.ok(Math.abs(line(x) - cubic(x)) < 1e-9);
+
+  const { kit, shape } = small_kit(),
+    { body } = shape.parts,
+    { index, source } = kit.parts.body,
+    { moves } = lid_shapes(kit, shape, normals_of(body, index, source));
+  for (const [side, name, centre] of [
+    ["l", "eyeBlinkLeft", EYES[0]],
+    ["r", "eyeBlinkRight", EYES[1]],
+  ]) {
+    const heights = (of) =>
+      kit.lash_lines[`${of}_${side}`].map((i) => {
+        const at = [0, 1, 2].map(
+          (c) => body[i * 3 + c] + moves[name][i * 3 + c],
+        );
+        return at[2] / Math.hypot(at[0] - centre, at[1], at[2]);
+      });
+    const upper = heights("upper"),
+      lower = heights("lower");
+    for (let c = 2; c < upper.length - 2; c++) {
+      const over = lower[c] - upper[c];
+      assert.ok(over > 0 && over < 0.03, `${name} ${c}: ${over}`);
+      // no waves: it bends one way only, but for the corners where the lids part
+      if (c < 3 || c > upper.length - 4) continue;
+      assert.ok(upper[c - 1] + upper[c + 1] - 2 * upper[c] > -0.004);
+    }
+  }
 });

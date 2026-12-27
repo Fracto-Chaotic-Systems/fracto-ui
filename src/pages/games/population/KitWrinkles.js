@@ -60,7 +60,7 @@ float wrinkleDepth(vec4 p, float own, float w) {
   // folds along the lids, uneven, broken here and there, finer than the feet
   float side = (1.0 - smoothstep(-0.12, 0.05, p.x)) * smoothstep(-1.85, -1.45, p.x);
   if (side > 0.0) {
-    float x = p.x * 3.0 + own, sway = 0.018 * sin(x * 1.7) + 0.009 * sin(x * 4.1 + 1.0);
+    float x = p.x * 3.0 + own, sway = 0.009 * sin(x * 1.7) + 0.004 * sin(x * 4.1 + 1.0);
     float row = (p.w + sway) / 0.085, k = floor(row), r = wrinkleRandom(own + k * 3.0 + 60.0);
     float off = (row - k - 0.35 - 0.3 * r) * 0.085, wide = 0.0085;
     float line = exp(-off * off / (wide * wide + w * w)) * wide / sqrt(wide * wide + w * w);
@@ -100,6 +100,8 @@ export function draw_wrinkles(shader) {
   if (wrinkleMuch > 0.01 && vWrinkle.z < 1.35) {
     float w = 0.6 * max(length(wrinkleX), length(wrinkleY));
     float much = wrinkleMuch * (1.0 - smoothstep(1.0, 1.3, vWrinkle.z));
+    // a shut lid is drawn smooth over the ball (vLidClean: KitCharacter.js)
+    much *= 1.0 - 0.8 * vLidClean.x * (1.0 - smoothstep(-0.1, 0.05, vWrinkle.x));
     float deep = wrinkleDepth(wrinkleAt, wrinkleOwn, w);
     wrinkleSlope = -much * vec2(
       wrinkleDepth(wrinkleAt + wrinkleX, wrinkleOwn, w) - deep,

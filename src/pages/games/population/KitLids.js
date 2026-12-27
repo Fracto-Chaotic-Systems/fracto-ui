@@ -18,6 +18,13 @@ const REACH = [1.2, 1.7]; // as far as a shut lid may come from
 const EVEN = 8; // passes
 const ON_BALL = 0.85;
 const MOVES = [0.02, 0.14]; // skin that hardly moves with a blink is not lid
+const CORNER = 0.85; // how far a corner goes down to the lower lid beside it
+const OVER = 0.018; // the shut upper lid covers the edge of the lower one so far, in radii
+const FRONT = 1.085; // and lies in front: distances from the middle, in radii
+const BEHIND = 1.05;
+const MEET = [0.1, 1]; // the skin beside the edges goes with them, along the skin in radii
+const BROUGHT = [0.03, 0.2]; // skin that a blink moves so far, in radii, comes out of the crease
+const CLEAR = [35, -48]; // where clear skin is looked up: outward and up, in degrees
 const SIDES = { l: "Left", r: "Right" };
 const HALF = ":half";
 
@@ -128,6 +135,108 @@ function evened(part, skin, { centre, radius }, much) {
     }
 }
 
+/** The cubic that lies closest to points [x, y, weight]; steps at single points even out. */
+export function even_line(points) {
+  const rows = Array.from({ length: 4 }, () => new Array(5).fill(0));
+  for (const [x, y, weight] of points)
+    for (let a = 0; a < 4; a++) {
+      for (let b = 0; b < 4; b++) rows[a][b] += weight * x ** (a + b);
+      rows[a][4] += weight * x ** a * y;
+    }
+  for (let a = 0; a < 4; a++) {
+    const best = rows
+      .slice(a)
+      .reduce(
+        (m, row, i) => (Math.abs(row[a]) > Math.abs(rows[m][a]) ? a + i : m),
+        a,
+      );
+    [rows[a], rows[best]] = [rows[best], rows[a]];
+    for (let b = 0; b < 4; b++) {
+      if (b === a) continue;
+      const by = rows[b][a] / rows[a][a];
+      for (let c = a; c < 5; c++) rows[b][c] -= by * rows[a][c];
+    }
+  }
+  const f = rows.map((row, a) => row[4] / row[a]);
+  return (x) => f[0] + x * (f[1] + x * (f[2] + x * f[3]));
+}
+
+/**
+ * Shuts the lids on one even arc: that of the lower lid, from corner to corner. The model's
+ * upper lid hangs over it in places and falls short of it in others, and drags the outer
+ * corner far down. Changes `skin`; `open` is the same skin with the eye open.
+ */
+function met(lines, side, skin, open, { centre, radius }, far, size) {
+  const out = Math.sign(centre[0]),
+    // to the ear, up, distance in radii; the first two on a ball of radius 1
+    of = (list, i) => {
+      const v = centre.map((c, k) => list[i * 3 + k] - c),
+        r = hypot(...v) || 1e-9;
+      return [(v[0] * out) / r, v[2] / r, r / radius, v[1]];
+    };
+  const upper = lines[`upper_${side}`],
+    lower = lines[`lower_${side}`],
+    corner = lower.at(-1),
+    ends = [lower[0], corner],
+    low = lower.map((i) => of(skin, i)),
+    last = low.at(-1);
+  // the corners give way a little, and stay above the arc
+  for (const [at, beside] of [
+    [0, 1],
+    [low.length - 1, low.length - 2],
+  ])
+    low[at][1] =
+      of(open, lower[at])[1] * (1 - CORNER) + low[beside][1] * CORNER;
+  const arc = even_line(
+      low.map(([x, up], k) => [x, up, k === 0 || k === low.length - 1 ? 4 : 1]),
+    ),
+    [from, to] = [low[0][0], last[0]];
+  const changes = [];
+  for (const [line, over] of [
+    [upper, OVER],
+    [lower, 0],
+  ])
+    for (const i of line) {
+      if (line === lower && ends.includes(i)) continue;
+      const [x, up, r] = of(skin, i),
+        t = Math.min(1, max(0, (x - from) / (to - from))),
+        inside = smooth(0, 0.12, t) * (1 - smooth(0.88, 1, t));
+      changes.push({
+        at: Array.from(open.subarray(i * 3, i * 3 + 3)),
+        up: arc(Math.min(to, max(from, x))) - over * inside - up,
+        // the upper lid lies on the lower one, not in it
+        r: over ? max(0, FRONT - r) * inside : Math.min(0, BEHIND - r) * inside,
+      });
+    }
+  for (let i = 0; i < far.length; i++) {
+    if (open[i * 3] * out <= 0 || far[i] >= size * MEET[1]) continue;
+    const [x, up, r, ahead] = of(skin, i);
+    if (ahead >= 0) continue;
+    let sum = 0,
+      by = 0,
+      back = 0;
+    for (const { at, up: u, r: deep } of changes) {
+      const d = hypot(...at.map((c, k) => open[i * 3 + k] - c)) / size,
+        weight = 1 / (d * d + 1e-5) ** 1.5;
+      sum += weight;
+      by += weight * u;
+      back += weight * deep;
+    }
+    const much = 1 - smooth(...MEET, far[i] / size),
+      high = up + (by / sum) * much,
+      dist = (r + (back / sum) * (1 - smooth(0, 0.25, far[i] / size))) * radius,
+      front = Math.sqrt(max(1e-4, 1 - x * x - high * high));
+    skin.set(
+      [
+        centre[0] + x * out * dist,
+        centre[1] - front * dist,
+        centre[2] + high * dist,
+      ],
+      i * 3,
+    );
+  }
+}
+
 /**
  * Lays the open lids on the balls: changes `body` in place. Returns what `lid_shapes` needs,
  * or null if the kit does not name its lids.
@@ -236,7 +345,10 @@ export function lid_shapes(kit, shape, open_normal, brow = 0) {
               (1 - ON_BALL * much), // the lid itself has its form already
           );
       }
-      if (blink) evened(part, goal, ball, loose);
+      if (blink) {
+        evened(part, goal, ball, loose);
+        met(kit.lash_lines, side, goal, body, ball, far, size);
+      }
       for (let i = 0; i < n; i++) {
         const k = i * 3;
         if (body[k] * ball.centre[0] <= 0 || far[i] / size >= REACH[1])
@@ -298,5 +410,48 @@ export function lid_shapes(kit, shape, open_normal, brow = 0) {
   }
   const normal = normals_of(shut, part.index, part.source);
   for (let k = 0; k < n * 3; k++) normal[k] -= open_normal[k];
-  return { moves, normal, places: { at, near: close, fold, lift } };
+  // what a shut lid brings out, with a soft rim; and the clear skin nearest to it, one place for
+  // each eye: on the cheek below, off the lid
+  const skin = { by: new Float32Array(n), side: new Uint8Array(n) },
+    clear = Object.entries(SIDES).map(([side, name], eye) => {
+      const ball = balls[side],
+        move = moves[`eyeBlink${name}`],
+        corner = kit.lash_lines[`upper_${side}`].at(-1) * 3;
+      let best = [Infinity, 0];
+      for (let i = 0; i < n; i++) {
+        const k = i * 3;
+        if (body[k] * ball.centre[0] <= 0) continue;
+        skin.side[i] = eye;
+        const [out, up, r] = seen(body.subarray(k, k + 3), ball),
+          near = far[i] / size;
+        if (r < 0.98 || r > 2) continue;
+        const off = hypot(out - CLEAR[0], up - CLEAR[1]);
+        if (near > 1 && off < best[0]) best = [off, i];
+        const moved = move ? hypot(...move.subarray(k, k + 3)) / size : 0;
+        // the outer corner is a dark fold too, though it hardly moves
+        const beside =
+          hypot(...[0, 1, 2].map((c) => body[k + c] - body[corner + c])) / size;
+        skin.by[i] = max(
+          smooth(...BROUGHT, moved) * (1 - smooth(1, REACH[1], near)),
+          1 - smooth(0.45, 0.85, beside),
+        );
+      }
+      return best[1];
+    });
+  for (let pass = 0; pass < 3; pass++) {
+    const was = skin.by.slice();
+    was.forEach((x, i) => {
+      if (far[i] / size > REACH[1] || far[i] === 0) return;
+      let sum = x;
+      for (const k of around[i]) sum += was[k];
+      skin.by[i] = sum / (around[i].size + 1);
+    });
+  }
+  return {
+    moves,
+    normal,
+    skin,
+    clear,
+    places: { at, near: close, fold, lift },
+  };
 }

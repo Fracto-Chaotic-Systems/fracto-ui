@@ -245,6 +245,11 @@ function geometry_of(kit, surfaces, shape, faces) {
       "lidTurn",
       new THREE.BufferAttribute(lid_turn(surfaces[0], shape, names, base), 4),
     );
+  if (shape.lid_skin && surfaces[0]?.name === "body")
+    for (const [name, attribute] of Object.entries(
+      lid_skin(surfaces[0], shape, base),
+    ))
+      geometry.setAttribute(name, attribute);
   if (shape.wrinkle && surfaces[0]?.name === "body")
     for (const [name, list] of Object.entries(shape.wrinkle(surfaces[0], base)))
       geometry.setAttribute(
@@ -266,6 +271,69 @@ function lid_turn({ source, position, count }, { lid_normal }, names, total) {
     out[i * 4 + 3] = shape;
   }
   return out;
+}
+
+/**
+ * Skin that a shut lid brings out from its crease is dark and red in the pictures and in the colours,
+ * as it lies in the shade there. `lidClean`: how much of this goes as the lid shuts, and where
+ * on the pictures it looks up clear skin instead; `lidTint`: the colour of that clear skin.
+ */
+function lid_skin(
+  { source, color, uv, count },
+  { lid_skin: much, clear },
+  total,
+) {
+  const clean = new Float32Array(total * 3),
+    tint = new Uint8Array(total * 3),
+    at = clear.map((v) => source.indexOf(v));
+  for (let i = 0; i < count; i++) {
+    const from = at[much.side[source[i]]];
+    clean.set([much.by[source[i]], uv[from * 2], uv[from * 2 + 1]], i * 3);
+    for (let c = 0; c < 3; c++) tint[i * 3 + c] = color[from * 3 + c] * 255;
+  }
+  return {
+    lidClean: new THREE.BufferAttribute(clean, 3),
+    lidTint: new THREE.BufferAttribute(tint, 3, true),
+  };
+}
+
+function clean_lids(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      "#include <common>\nattribute vec3 lidClean;\nattribute vec3 lidTint;\nvarying vec3 vLidClean;\nvarying vec3 vLidTint;",
+    )
+    .replace(
+      "#include <color_vertex>",
+      `#include <color_vertex>
+  vLidClean = lidClean;
+  vLidTint = lidTint;
+#ifdef USE_MORPHTARGETS
+  vLidClean.x *= smoothstep(0.1, 0.7, morphTargetInfluences[int(lidTurn.w)]);
+#else
+  vLidClean.x = 0.0;
+#endif`,
+    );
+  // of the picture only the broad tone of the clear skin; a little warmer to the lashes
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      "#include <common>",
+      "#include <common>\nvarying vec3 vLidClean;\nvarying vec3 vLidTint;",
+    )
+    .replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+#ifdef USE_MAP
+  if (vLidClean.x > 0.002) {
+    vec3 lidTone = diffuse * vLidTint * textureLod(map, vLidClean.yz, 5.0).rgb;
+lidTone *= mix(vec3(0.84, 0.7, 0.67), vec3(1.0), smoothstep(0.0, 0.45, vWrinkle.z));
+    // a ball lies under it: less light reaches its sides and the hollow above
+    float lidSide = length(vec2((vWrinkle.x + 0.85) / 0.95, max(0.0, vWrinkle.z - 0.45) / 0.65));
+    lidTone *= mix(vec3(1.05), vec3(0.8, 0.73, 0.7), smoothstep(0.25, 1.2, lidSide));
+    diffuseColor.rgb = mix(diffuseColor.rgb, lidTone, vLidClean.x);
+  }
+#endif`,
+    );
 }
 
 /** Three.js moves the skin with a face shape, but keeps the light of the skin at rest. */
@@ -360,6 +428,7 @@ export function create_kit_materials(kit, file_url, on_load) {
           material.onBeforeCompile = (shader) => {
             light_lids(shader);
             draw_wrinkles(shader);
+            clean_lids(shader); // last, so that the wrinkles are drawn over it
           };
         materials.set(key, material);
       }
@@ -469,6 +538,8 @@ export function create_character(
         (genome["brow.width"] ?? 0) / 1000,
       );
     shape.lid_normal = lids?.normal;
+    shape.lid_skin = lids?.skin;
+    shape.clear = lids?.clear;
     shape.wrinkle =
       lids &&
       ((skin, total) => wrinkle_places(skin, lids.places, genome, id, total));
