@@ -11,6 +11,7 @@ import {
   KEY_GAMES_POPULATION_TITLE,
   POPULATION_TEXT,
 } from "../../text/GamesText.jsx";
+import CoolTabs from "../../utils/ui/CoolTabs.jsx";
 import CoolTree from "../../utils/ui/CoolTree.jsx";
 import { InventoryLayout } from "./InventoryStyles.jsx";
 import { ARRIVAL_MOVEMENT } from "./pedestal/Arrival.js";
@@ -24,7 +25,8 @@ import {
   load_script,
   save_review,
 } from "./population/PopulationApi.js";
-import { GeneControls } from "./population/PopulationControls.jsx";
+import { act_label } from "./population/PopulationActs.js";
+import { ActControls, GeneControls } from "./population/PopulationControls.jsx";
 import {
   change_gene,
   is_changed,
@@ -46,6 +48,8 @@ import {
   PopulationPanel,
   PopulationStage,
   PopulationSteps,
+  PopulationTab,
+  PopulationTabs,
   PopulationToolbar,
   PopulationTreePane,
   PopulationWorkspace,
@@ -63,11 +67,12 @@ const DRAFT_DELAY_MS = 60;
 const BUDGETS = [250000, 500000, 1000000, 2000000]; // triangles; or "auto", or "full"
 const budget_of = (choice) => Number(choice) || choice;
 const SCRIPT = "script:"; // what is chosen to play: "hop", or "script:intro"
+const TABS = ["attributes", "movements", "scripts"];
 
 /**
  * Every docent of the game, assembled in the browser from one shared kit, for
- * review and refinement: look, play movements, change characteristics, decide. The
- * tree is Torch / World / docent; a folder shows its whole team together.
+ * review and refinement: look, change characteristics, decide, and tell them to do things.
+ * The tabs of the right panel are for that: attributes, movements, scripts. The tree is Torch / World / docent; a folder shows its whole team together.
  */
 export default function GamesPopulation() {
   const [data, set_data] = useState(null),
@@ -79,7 +84,8 @@ export default function GamesPopulation() {
       () => AppSettings.get(KEY_GAMES_POPULATION_TREE_STATE)?.expanded ?? [],
     ),
     [view, set_view] = useState("whole"),
-    [movement, set_movement] = useState("idle"),
+    [tab, set_tab] = useState(0),
+    [act, set_act] = useState({ movement: "idle" }), // a new object starts it again
     [playing, set_playing] = useState(true),
     [detail, set_detail] = useState(
       () => AppSettings.get(KEY_GAMES_POPULATION_DETAIL) ?? "auto",
@@ -88,6 +94,7 @@ export default function GamesPopulation() {
     [step, set_step] = useState(null),
     [status, set_status] = useState("loading"),
     [saving, set_saving] = useState(null);
+  const { movement } = act;
   const host = useRef(null),
     drawn = useRef(null), // where the count of triangles is written, twice a second
     scene = useRef(null);
@@ -205,6 +212,7 @@ export default function GamesPopulation() {
   useEffect(() => {
     if (!kit) return undefined;
     let current = true;
+    const { movement } = act;
     if (!movement) scene.current?.play(null);
     else if (movement.startsWith(SCRIPT))
       load_script(SPECIES, movement.slice(SCRIPT.length), library).then(
@@ -228,13 +236,19 @@ export default function GamesPopulation() {
       set_script(null);
       set_step(null);
     };
-  }, [kit, movement, library]);
+  }, [kit, act, library]);
   useEffect(() => {
     scene.current?.set_playing(playing);
   }, [kit, playing]);
   useEffect(() => {
     scene.current?.set_budget(budget_of(detail));
   }, [kit, detail]);
+
+  const choose = (name) => {
+    set_act({ movement: name });
+    set_playing(true);
+    if (status.endsWith("_failed")) set_status("ready");
+  };
 
   const edit = (next) =>
     set_drafts((current) => ({ ...current, [selected]: next }));
@@ -341,32 +355,13 @@ export default function GamesPopulation() {
           </PopulationList>
           <PopulationStage>
             <PopulationToolbar>
-              <label>
-                {text("movement")}{" "}
-                <select
-                  value={movement}
-                  onChange={(event) => set_movement(event.target.value)}
-                >
-                  <option value="">{text("rest")}</option>
-                  <optgroup label={text("movements")}>
-                    {data.movements.map((name) => (
-                      <option key={name}>{name}</option>
-                    ))}
-                  </optgroup>
-                  {data.scripts?.length !== 0 && (
-                    <optgroup label={text("scripts")}>
-                      {!data.scripts && (
-                        <option disabled>{text("scripts_missing")}</option>
-                      )}
-                      {data.scripts?.map((name) => (
-                        <option key={name} value={SCRIPT + name}>
-                          {name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              </label>
+              <span role="status">
+                {fill("now", {
+                  name: movement
+                    ? act_label(movement.replace(SCRIPT, ""))
+                    : text("rest"),
+                })}
+              </span>
               <label>
                 <input
                   type="checkbox"
@@ -439,99 +434,155 @@ export default function GamesPopulation() {
               {status === "ready" && family && <p>{text("team_help")}</p>}
             </PopulationCanvas>
           </PopulationStage>
-          {family ? (
-            <PopulationPanel aria-label={text("review")}>
+          <PopulationPanel aria-label={text("review")}>
+            {family ? (
               <h2>{fill("team", { name: team_name })}</h2>
-              <p>
-                {fill("team_counts", {
-                  count: selection.people.length,
-                  ...review_counts(population, selection.people),
-                })}
-              </p>
-            </PopulationPanel>
-          ) : (
-            <PopulationPanel aria-label={text("review")}>
-              <h2>{place_name(person)}</h2>
-              <div>
-                {fill("place", {
-                  world: person.world,
-                  number: person.place.number,
-                  kind: person.place.kind,
-                  bailiwick: person.place.bailiwick,
-                })}
-              </div>
-              {person.rank && (
+            ) : (
+              <>
+                <h2>{place_name(person)}</h2>
                 <div>
-                  {fill("rank", {
-                    rank: person.rank,
-                    count: population.individuals.filter(
-                      ({ place }) => place.number === person.place.number,
-                    ).length,
+                  {fill("place", {
+                    world: person.world,
+                    number: person.place.number,
+                    kind: person.place.kind,
+                    bailiwick: person.place.bailiwick,
                   })}
                 </div>
-              )}
-              <PopulationActions role="group" aria-label={text("verdict")}>
-                {["approved", "revise"].map((name) => (
+                {person.rank && (
+                  <div>
+                    {fill("rank", {
+                      rank: person.rank,
+                      count: population.individuals.filter(
+                        ({ place }) => place.number === person.place.number,
+                      ).length,
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+            <PopulationTabs>
+              <CoolTabs
+                fill_height
+                labels={TABS.map((name, i) => (
                   <button
                     key={name}
                     type="button"
-                    aria-pressed={review.verdict === name}
-                    onClick={() =>
-                      edit({
-                        ...review,
-                        verdict: review.verdict === name ? null : name,
-                      })
-                    }
+                    role="tab"
+                    aria-selected={i === tab}
                   >
-                    {text(`verdict_${name}`)}
+                    {text(name)}
                   </button>
                 ))}
-              </PopulationActions>
-              <label>
-                {text("note")}
-                <textarea
-                  rows={3}
-                  maxLength={2000}
-                  value={review.note}
-                  onChange={(event) =>
-                    edit({ ...review, note: event.target.value })
-                  }
-                />
-              </label>
-              <PopulationActions>
-                <button
-                  type="button"
-                  disabled={!changed || saving === "saving"}
-                  onClick={save}
-                >
-                  {text("save")}
-                </button>
-                <button
-                  type="button"
-                  disabled={!changed}
-                  onClick={() => drop_draft(selected)}
-                >
-                  {text("undo")}
-                </button>
-                <button
-                  type="button"
-                  disabled={!Object.keys(review.genes).length}
-                  onClick={() => edit({ ...review, genes: {} })}
-                >
-                  {text("own_genes")}
-                </button>
-              </PopulationActions>
-              {saving && <p role="status">{text(saving)}</p>}
-              <GeneControls
-                kit={kit}
-                person={person}
-                review={review}
-                on_change={(name, value) =>
-                  edit(change_gene(person, review, name, value))
+                tab_index={tab}
+                on_tab_select={set_tab}
+                selected_content={
+                  // all stay there, so that open groups are open when one comes back
+                  <>
+                    <PopulationTab hidden={tab !== 0}>
+                      {family ? (
+                        <p>
+                          {fill("team_counts", {
+                            count: selection.people.length,
+                            ...review_counts(population, selection.people),
+                          })}
+                        </p>
+                      ) : (
+                        <>
+                          <PopulationActions
+                            role="group"
+                            aria-label={text("verdict")}
+                          >
+                            {["approved", "revise"].map((name) => (
+                              <button
+                                key={name}
+                                type="button"
+                                aria-pressed={review.verdict === name}
+                                onClick={() =>
+                                  edit({
+                                    ...review,
+                                    verdict:
+                                      review.verdict === name ? null : name,
+                                  })
+                                }
+                              >
+                                {text(`verdict_${name}`)}
+                              </button>
+                            ))}
+                          </PopulationActions>
+                          <label>
+                            {text("note")}
+                            <textarea
+                              rows={3}
+                              maxLength={2000}
+                              value={review.note}
+                              onChange={(event) =>
+                                edit({ ...review, note: event.target.value })
+                              }
+                            />
+                          </label>
+                          <PopulationActions>
+                            <button
+                              type="button"
+                              disabled={!changed || saving === "saving"}
+                              onClick={save}
+                            >
+                              {text("save")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!changed}
+                              onClick={() => drop_draft(selected)}
+                            >
+                              {text("undo")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!Object.keys(review.genes).length}
+                              onClick={() => edit({ ...review, genes: {} })}
+                            >
+                              {text("own_genes")}
+                            </button>
+                          </PopulationActions>
+                          {saving && <p role="status">{text(saving)}</p>}
+                          <GeneControls
+                            kit={kit}
+                            person={person}
+                            review={review}
+                            on_change={(name, value) =>
+                              edit(change_gene(person, review, name, value))
+                            }
+                          />
+                        </>
+                      )}
+                    </PopulationTab>
+                    <PopulationTab hidden={tab !== 1}>
+                      <ActControls
+                        acts={data.movements}
+                        chosen={movement}
+                        on_choose={choose}
+                        lead={[["", text("rest")]]}
+                      />
+                    </PopulationTab>
+                    <PopulationTab hidden={tab !== 2}>
+                      {data.scripts ? (
+                        <ActControls
+                          acts={data.scripts}
+                          chosen={
+                            movement.startsWith(SCRIPT)
+                              ? movement.slice(SCRIPT.length)
+                              : null
+                          }
+                          on_choose={(name) => choose(SCRIPT + name)}
+                        />
+                      ) : (
+                        <p>{text("scripts_missing")}</p>
+                      )}
+                    </PopulationTab>
+                  </>
                 }
               />
-            </PopulationPanel>
-          )}
+            </PopulationTabs>
+          </PopulationPanel>
         </PopulationWorkspace>
       )}
     </InventoryLayout>

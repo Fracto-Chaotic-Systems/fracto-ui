@@ -5,7 +5,7 @@ export const PopulationWorkspace = styled.div`
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(420px, 1fr);
-  grid-template-columns: 250px minmax(0, 1fr) 270px;
+  grid-template-columns: 250px minmax(0, 1fr) 290px;
   gap: 1rem;
 `;
 export const PopulationList = styled.nav`
@@ -97,7 +97,8 @@ export const PopulationCanvas = styled.div`
 `;
 export const PopulationPanel = styled.aside`
   min-height: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   line-height: 1.4;
   h2 {
     margin: 0 0 0.25rem;
@@ -123,6 +124,64 @@ export const PopulationPanel = styled.aside`
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.35rem;
     align-items: center;
+  }
+`;
+/** Three tabs side by side in a narrow panel; each keeps its own place when it is left. */
+export const PopulationTabs = styled.div`
+  flex: 1;
+  min-height: 0;
+  margin-top: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  > div:first-child > * {
+    padding: 0;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+  }
+  button[role="tab"] {
+    all: unset;
+    padding: 2px 7px;
+    cursor: pointer;
+  }
+  button[role="tab"]:focus-visible {
+    outline: 2px solid #487f9a;
+    outline-offset: -2px;
+  }
+`;
+export const PopulationTab = styled.div`
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 0.5rem;
+  &[hidden] {
+    display: none;
+  }
+`;
+export const ActList = styled.ul`
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  details > & {
+    padding: 0 0 0.35rem 1rem;
+  }
+`;
+export const ActButton = styled.button`
+  display: block;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &:hover {
+    background: #eef3f5;
+  }
+  &[aria-pressed="true"] {
+    background: #dbe8ee;
+    font-weight: 600;
   }
 `;
 export const PopulationActions = styled.div`

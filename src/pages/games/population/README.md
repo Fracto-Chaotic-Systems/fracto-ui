@@ -42,6 +42,10 @@ front to back are those of the torch room's plan (`TeamStage.js`); the worlds of
 light of the torch's colour, with the species' movement "drop"; "Arrive again" repeats it, and choosing "drop" plays it over and over. "hop" ends in the middle of
 the carpet and rests there before it begins again. With "reduced motion" set in the system, arrivals are only the light.
 
+The right panel has three tabs. "Attributes" holds the characteristics in groups, with verdict and note; "Movements" and "Scripts" are what docents can be
+told to do, one or a whole team: a click starts it, another click starts it again. Their groups ("Eyes") come from the species' own `movements/index.json` and `scripts/index.json` (asset server); what is in no
+group is listed under "Not sorted yet" (`PopulationActs.js`).
+
 The light is low and even on purpose: the skin has one tone from brow to chest, but under a high lamp the chest looks much brighter than the wide,
 downward-facing jaw, as if it were another skin. Compare skin tones in even light before changing a colour.
 

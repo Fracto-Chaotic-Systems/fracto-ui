@@ -28,14 +28,22 @@ export const kit_url = (species, base) => (file) =>
 export const load_population = (species, request = fetch, base) =>
   send(request, root(species, base), { cache: "no-store" });
 
-export const list_movements = async (species, request = fetch, base) =>
-  (await send(request, `${root(species, base)}/movements/index.json`))
-    .movements;
+/** A list of names and how they are grouped: { names, groups: [{ title, names }] }. */
+const listed = (kind, { [kind]: names, groups = [] }) => ({
+  names,
+  groups: groups.map(({ title, [kind]: own }) => ({ title, names: own })),
+});
 
-/** Names of the species' scripts; null, where the service does not serve them (yet). */
+export const list_movements = async (species, request = fetch, base) =>
+  listed(
+    "movements",
+    await send(request, `${root(species, base)}/movements/index.json`),
+  );
+
+/** The species' scripts; null, where the service does not serve them (yet). */
 export const list_scripts = (species, request = fetch, base) =>
   send(request, `${root(species, base)}/scripts/index.json`).then(
-    ({ scripts }) => scripts,
+    (index) => listed("scripts", index),
     () => null,
   );
 

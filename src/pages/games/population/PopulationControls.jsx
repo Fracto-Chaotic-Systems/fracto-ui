@@ -2,6 +2,8 @@ import { useState } from "react";
 import AppText from "../../../AppText.jsx";
 import { POPULATION_TEXT } from "../../../text/GamesText.jsx";
 import { PreviewRange } from "../InventoryPreviewControls.jsx";
+import { act_groups, act_label } from "./PopulationActs.js";
+import { ActButton, ActList } from "./PopulationStyles.jsx";
 import { gene_groups, gene_step } from "./PopulationReview.js";
 
 const text = (key) => AppText.get(POPULATION_TEXT[key]);
@@ -58,6 +60,54 @@ function GeneControl({ gene, value, own, on_change }) {
       />
       {back}
     </div>
+  );
+}
+
+/**
+ * Movements or scripts to choose from: each starts at once, and again when it is chosen again.
+ * Their groups come with the species' lists, so a new one needs nothing here. Without groups
+ * it is a plain list. `lead`: choices above them all, [name, label].
+ */
+export function ActControls({ acts, chosen, on_choose, lead = [] }) {
+  const groups = act_groups(acts),
+    [open, set_open] = useState(() => ({
+      [groups.findIndex(({ names }) => names.includes(chosen))]: true,
+    }));
+  const list = (items) => (
+    <ActList>
+      {items.map(([name, label]) => (
+        <li key={name}>
+          <ActButton
+            type="button"
+            aria-pressed={name === chosen}
+            onClick={() => on_choose(name)}
+          >
+            {label}
+          </ActButton>
+        </li>
+      ))}
+    </ActList>
+  );
+  const named = (names) => list(names.map((name) => [name, act_label(name)]));
+  return (
+    <>
+      {lead.length > 0 && list(lead)}
+      {groups.length === 1 && !groups[0].title
+        ? named(groups[0].names)
+        : groups.map(({ title, names }, i) => (
+            <details
+              key={title ?? ""}
+              open={!!open[i]}
+              onToggle={(event) => {
+                const value = event.currentTarget.open;
+                set_open((current) => ({ ...current, [i]: value }));
+              }}
+            >
+              <summary>{title ?? text("unsorted")}</summary>
+              {named(names)}
+            </details>
+          ))}
+    </>
   );
 }
 
