@@ -20,6 +20,7 @@ import {
 } from "./KitDetail.js";
 import { TUCKS, caruncle_surface } from "./KitCaruncle.js";
 import { dense_change } from "./KitFile.js";
+import { jaw_moves } from "./KitJaw.js";
 import { eyebrow_surface } from "./KitEyebrows.js";
 import { nose_of, turned_in } from "./KitGaze.js";
 import { set_irises, turn_eyes } from "./KitEyes.js";
@@ -619,7 +620,7 @@ export function create_character(
       ),
     );
     shape.smile = smile_shapes(kit, shape, shape.body_normal, genome.age);
-    Object.assign(shape.moves, shape.smile?.moves);
+    Object.assign(shape.moves, jaw_moves(kit, shape), shape.smile?.moves);
   }
   const eyebrows = eyebrow_surface(kit, genome, shape, id, faces);
   if (eyebrows) shape.masks = { body: { brow: eyebrows.shade } };

@@ -10,6 +10,7 @@
  */
 import { dense_change } from "./KitFile.js";
 import { normals_of } from "./KitGenes.js";
+import { hold_jaw } from "./KitJaw.js";
 import { neighbours } from "./KitLids.js";
 import { arch_of, lay_lips } from "./KitLipArc.js";
 import { smooth } from "./KitMath.js";
@@ -68,6 +69,11 @@ const SMILES = ["mouthSmileLeft", "mouthSmileRight"];
 // middle (0) and corner (1): that, to this power
 const BEND = 3;
 const CORNERS = ["mouthDimple", "mouthStretch"].flatMap((name) => [
+  `${name}Left`,
+  `${name}Right`,
+]);
+// what else moves in a smile, and would take the skin of the chin along
+const BESIDE = ["mouthLowerDown", "cheekSquint"].flatMap((name) => [
   `${name}Left`,
   `${name}Right`,
 ]);
@@ -548,6 +554,7 @@ export function smile_shapes(kit, shape, normal, age) {
   round_cheeks(smiles.apples, normal, body, all, scale);
   round_mouth(part, normal, body, all, scale);
   raise_lip(part, all, scale);
+  hold_jaw(part, body, all);
   // then the skin sinks into the fold; not where that meets the corner of the mouth, which is round
   const { edge } = about_lips(part),
     ends = [1, -1].map((side) => {
@@ -595,7 +602,16 @@ export function smile_shapes(kit, shape, normal, age) {
     // on from a smile, the way that the teeth go
     for (let k = 0; k < moved.length; k++) moved[k] += spread[k] - body[k];
     lay_lips(part, arch, moved, scale, { before: body });
-    moves[name] = moved.map((x, k) => x - laid[k]);
+    for (let k = 0; k < moved.length; k++) moved[k] += body[k] - laid[k];
+    hold_jaw(part, body, moved);
+    moves[name] = moved.map((x, k) => x - body[k]);
+  }
+  for (const name of BESIDE) {
+    if (!part.morphs[name]) continue;
+    const from = dense_change(part.morphs[name], part.count),
+      moved = body.map((x, k) => x + from[k] * gain[Math.floor(k / 3)] * scale);
+    hold_jaw(part, body, moved);
+    moves[name] = moved.map((x, k) => x - body[k]);
   }
   const turns = normals_of(all, part.index, part.source);
   for (let i = 0; i < turns.length; i++) turns[i] -= normal[i];
