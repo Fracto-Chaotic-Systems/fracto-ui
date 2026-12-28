@@ -35,13 +35,17 @@ const listed = (kind, { [kind]: names, groups = [] }) => ({
   groups: groups.map(({ title, [kind]: own }) => ({ title, names: own })),
 });
 
-/** With `under`: what a movement that is a layer can be laid over. */
+/** With `under`: what a movement that is a layer can be laid over; `postures`: what can lie between the two. */
 export const list_movements = async (species, request = fetch, base) => {
   const index = await send(
     request,
     `${root(species, base)}/movements/index.json`,
   );
-  return { ...listed("movements", index), under: index.under ?? [] };
+  return {
+    ...listed("movements", index),
+    under: index.under ?? [],
+    postures: index.postures ?? [],
+  };
 };
 
 /** The species' scripts; null, where the service does not serve them (yet). */
@@ -62,7 +66,7 @@ export const load_script = (species, name, movement, request = fetch, base) =>
       ),
   });
 
-/** One movement, `library(name, under)`, fetched the first time it is asked for. `under`: what it lies on, if it is a layer (KitLayers.js). */
+/** One movement, `library(name, under)`, fetched the first time it is asked for. `under`: what it lies on, if it is a layer, or a list of that (KitLayers.js). */
 export function create_movement_library(species, request = fetch, base) {
   const known = new Map();
   return stack_movements((name) => {

@@ -73,6 +73,7 @@ const fill = (key, values) =>
 const DRAFT_DELAY_MS = 60;
 const BUDGETS = [250000, 500000, 1000000, 2000000]; // triangles; or "auto", or "full"
 const budget_of = (choice) => Number(choice) || choice;
+const NONE = [];
 const SCRIPT = "script:"; // what is chosen to play: "hop", or "script:intro"
 const TABS = ["motion", "script", "effects", "design"];
 
@@ -103,10 +104,12 @@ export default function GamesPopulation() {
     [script, set_script] = useState(null), // the one that plays
     [step, set_step] = useState(null),
     [under, set_under] = useState("idle"), // what a layer, such as a greeting, lies on
+    [posture, set_posture] = useState(""), // what lies between the two, such as a turned torso
     [lies_on, set_lies_on] = useState(null), // and what the one that plays does; null: it is none
     [status, set_status] = useState("loading"),
     [saving, set_saving] = useState(null);
-  const { movement } = act;
+  const { movement } = act,
+    postures = data?.movements.postures ?? NONE;
   const host = useRef(null),
     drawn = useRef(null), // where the count of triangles is written, twice a second
     scene = useRef(null);
@@ -239,7 +242,10 @@ export default function GamesPopulation() {
         },
       );
     else
-      library(movement, under).then(
+      library(
+        movement,
+        posture && !postures.includes(movement) ? [under, posture] : under,
+      ).then(
         (item) => {
           if (!current) return;
           set_lies_on(item.base ? ground_of(item).name : null);
@@ -253,7 +259,7 @@ export default function GamesPopulation() {
       set_step(null);
       set_lies_on(null);
     };
-  }, [kit, act, under, library]);
+  }, [kit, act, under, posture, postures, library]);
   useEffect(() => {
     scene.current?.set_playing(playing);
   }, [kit, playing]);
@@ -525,6 +531,26 @@ export default function GamesPopulation() {
                           </select>
                         </label>
                       )}
+                      {lies_on &&
+                        postures.length > 0 &&
+                        !postures.includes(movement) && (
+                          <label>
+                            {text("posture")}{" "}
+                            <select
+                              value={posture}
+                              onChange={(event) =>
+                                set_posture(event.target.value)
+                              }
+                            >
+                              <option value="">{text("posture_none")}</option>
+                              {postures.map((name) => (
+                                <option key={name} value={name}>
+                                  {act_label(name)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                     </PopulationTab>
                     <PopulationTab hidden={tab !== 1}>
                       {data.scripts ? (

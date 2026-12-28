@@ -118,15 +118,32 @@ export function moment_of(movement, alive) {
 /**
  * The moment of what lies under a layer: a movement goes on for itself, another layer keeps time
  * with it. `waits`: from the frame `at` that one is held for so many `frames`, so that a
- * raised hand stays up for as long as it is waved.
+ * raised hand stays up for as long as it is waved. `whole`: the moment of the uppermost layer.
  */
-function beneath({ base, waits, fps }, seconds, alive) {
+function beneath({ base, waits, fps }, seconds, alive, whole) {
   if (!base.base) return moment_of(base, alive);
+  if (base.fits) return fitted(base, whole);
   if (!waits) return seconds;
   const at = waits.at / fps,
     long = waits.frames / fps;
   return seconds < at ? seconds : max(at, seconds - long);
 }
+
+const seconds_of = ({ frames, fps }) => (frames - 1) / fps;
+/** A posture lasts as long as all that is laid over it: between the frames of `fits` it is stretched. */
+function fitted(posture, { seconds, long }) {
+  const [a, b] = posture.fits.map((f) => f / posture.fps),
+    rest = seconds_of(posture) - b, // the way back takes its own time
+    c = max(a, long - rest);
+  if (seconds <= a) return seconds;
+  return seconds >= c
+    ? b + seconds - c
+    : a + ((b - a) * (seconds - a)) / (c - a);
+}
+const whole_of = (movement, seconds) => ({
+  seconds,
+  long: seconds_of(movement),
+});
 
 /** What a layer does to the pose of what it lies on. Changes the pose. */
 function lay(body, layer, seconds, pose) {
@@ -159,13 +176,25 @@ function lay(body, layer, seconds, pose) {
  * local rotation per joint, local position per joint, and named values.
  * `alive`: seconds that run on past its end, for what lies under a layer.
  */
-export function pose_at(body, movement, seconds, alive = seconds) {
+export function pose_at(
+  body,
+  movement,
+  seconds,
+  alive = seconds,
+  whole = whole_of(movement, seconds),
+) {
   if (movement.base)
     return lay(
       body,
       movement,
       seconds,
-      pose_at(body, movement.base, beneath(movement, seconds, alive), alive),
+      pose_at(
+        body,
+        movement.base,
+        beneath(movement, seconds, alive, whole),
+        alive,
+        whole,
+      ),
     );
   const f = max(0, min(movement.frames - 1, seconds * movement.fps));
   const turns = body.rest_turn.map((q) => q),
@@ -195,10 +224,20 @@ export function pose_at(body, movement, seconds, alive = seconds) {
 }
 
 /** Only the values of a movement, at any moment of it. */
-export function values_at(movement, seconds, alive = seconds) {
+export function values_at(
+  movement,
+  seconds,
+  alive = seconds,
+  whole = whole_of(movement, seconds),
+) {
   const f = max(0, min(movement.frames - 1, seconds * movement.fps)),
     under = movement.base
-      ? values_at(movement.base, beneath(movement, seconds, alive), alive)
+      ? values_at(
+          movement.base,
+          beneath(movement, seconds, alive, whole),
+          alive,
+          whole,
+        )
       : {};
   for (const [name, list] of movement.values)
     under[name] =

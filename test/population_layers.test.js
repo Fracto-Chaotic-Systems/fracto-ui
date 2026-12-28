@@ -145,6 +145,33 @@ test("a layer can hold the one beneath it for as long as it needs", async () => 
   near(angle(pose_at(body, wave, 4, 4).turns[2]), 20);
 });
 
+test("a posture lies between a movement and a gesture, and lasts as long as that", async () => {
+  const files = {
+      ...FILES,
+      wave: { ...FILES.wave, frames: 9, waits: { at: 2, frames: 3 } },
+      turned: file({
+        name: "turned",
+        over: "idle",
+        frames: 5,
+        fits: [1, 3],
+        turns: { Root: turned(0, 40, 40, 40, 0) },
+        adds: ["Root"],
+      }),
+    },
+    get = library(files),
+    wave = await get("wave", ["walk", "turned"]),
+    root = (t) => angle(pose_at(body, wave, t, 0).turns[0]);
+  // there after a second, as alone; back in the last one, whatever the greeting between them waits for
+  [0, 40, 40, 40, 40, 40, 40, 40, 0].forEach((x, t) => near(root(t), x));
+  near(root(0.5), 20);
+  near(root(7.5), 20);
+  assert.equal(ground_of(wave).name, "walk");
+  near(angle(pose_at(body, wave, 2, 1).turns[2]), 20); // the leg walks on
+  const alone = await get("turned", "walk");
+  near(angle(pose_at(body, alone, 3.5, 0).turns[0]), 20);
+  await assert.rejects(get("wave", ["walk", "idle"]), /movement_is_no_layer/);
+});
+
 test("a movement that lies on itself is refused, a missing one can be tried again", async () => {
   const files = { a: { ...FILES.wave, name: "a", over: "a" } },
     get = library(files);

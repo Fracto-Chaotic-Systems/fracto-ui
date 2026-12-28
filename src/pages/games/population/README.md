@@ -50,7 +50,7 @@ feet of every docent on the floor, whatever its legs are like; the ends of the s
 
 The right panel has four tabs. "Motion" and "script" are what docents can be told to do, one or a whole team: a click starts it, another click starts it again. Their groups
 ("Eyes") come from the species' own `movements/index.json` and `scripts/index.json` (asset server); what is in no group is listed under "Not sorted yet" (`PopulationActs.js`).
-For a movement that is a layer, such as "greet", "during" chooses what it lies on (`under` in `movements/index.json`). "Effects" is what the picture is given besides the docents, for one or a team: light to begin with, in groups of sliders (`PopulationEffects.js`). What is changed there stays in this
+For a movement that is a layer, such as "greet", "during" chooses what it lies on (`under` in `movements/index.json`), and "torso" a posture between the two (`postures`): waving to the left while walking. "Effects" is what the picture is given besides the docents, for one or a team: light to begin with, in groups of sliders (`PopulationEffects.js`). What is changed there stays in this
 browser, not with the docents. "Design" holds the characteristics in groups, with verdict and note.
 
 The light is low and even on purpose: the skin has one tone from brow to chest, but under a high lamp the chest looks much brighter than the wide,
