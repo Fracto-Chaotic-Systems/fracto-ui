@@ -34,6 +34,8 @@ import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
 import {
   draw_mouth,
+  flesh_places,
+  lip_place,
   lip_shade,
   mouth_back,
   mouth_places,
@@ -196,8 +198,12 @@ function geometry_of(kit, surfaces, shape, faces) {
   if (IN_MOUTH.includes(surfaces[0]?.name))
     set(
       "mouthDeep",
-      mouth_places(kit.parts[surfaces[0].name], surfaces[0], base),
-      1,
+      (surfaces[0].name === "body" ? flesh_places : mouth_places)(
+        kit.parts[surfaces[0].name],
+        surfaces[0],
+        base,
+      ),
+      surfaces[0].name === "body" ? 4 : 1,
     );
   if (!faces) return { geometry, names: [] };
   // -- face shapes: the species' own movement, as strong as this face is large
@@ -456,7 +462,11 @@ export function create_kit_materials(kit, file_url, on_load) {
             draw_smile(shader);
             draw_wrinkles(shader);
             clean_lids(shader); // last, so that the wrinkles are drawn over it
-            draw_mouth(shader);
+            const at = lip_place(kit.parts.body) * 2;
+            draw_mouth(
+              shader,
+              at < 0 ? [0, 0] : kit.parts.body.uv.subarray(at, at + 2),
+            );
           };
         materials.set(key, material);
       }

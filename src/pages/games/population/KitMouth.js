@@ -14,7 +14,7 @@ import { smooth } from "./KitMath.js";
 const PALATE = [0, -0.075, 1.105]; // a point inside
 const MIDDLE = -0.06; // y of the middle of the head
 const LINING = [0, 0.004]; // so far behind the lips it begins to be dark; is dark
-const CHEEK = [0.002, 0.011]; // the same at the corners
+const CHEEK = [0.004, 0.024]; // the same at the corners, where the flesh of the cheek shows
 const LOWER = [0.001, 0.007]; // and on the lower lip
 const RIM = [0.001, 0.007]; // on the lips: no shine; as on the face
 // round the row of teeth, from its middle: degrees at which it begins to grow darker; at which it is dark
@@ -22,6 +22,7 @@ const ROW = [15, 115],
   ROW_MIDDLE = -0.115; // well back, as the lower row is narrower than the upper
 const TONGUE = [-0.158, -0.12];
 const SHADE = [0.02, 0.115]; // how far below the lip its shade is whole; ends, in shares of `wide`
+const ON_LIP = 0.005; // so far out from its edge, in the middle, the lower lip has its colour
 const LIP = 0.016; // so far out from the edge the skin is measured
 const AROUND = 0.03; // so far it belongs to the lips at all
 const known = new WeakMap(),
@@ -113,6 +114,10 @@ function find_lining(part) {
   return inside;
 }
 
+const half_width = (part) =>
+  Math.max(...lip_edges(part).upper.map((i) => part.position[i * 3]));
+const at_corner = (x, wide) => smooth(0.7, 0.95, Math.abs(x) / wide);
+
 /** For each vertex of a part of the kit (`body`, `teeth` or `tongue`), how deep in the mouth it is, 0 to 2; null for parts that are not in it. */
 export function mouth_depth(part, name) {
   if (known.has(part)) return known.get(part);
@@ -120,13 +125,12 @@ export function mouth_depth(part, name) {
   const { position, index, source, count } = part;
   if (name === "body") {
     deep = new Float32Array(count);
-    const { upper } = lip_edges(part),
-      lips = lips_of(part),
-      wide = Math.max(...upper.map((i) => position[i * 3]));
+    const lips = lips_of(part),
+      wide = half_width(part);
     for (const [i, d] of lining_of(part)) {
       const x = position[i * 3],
         // the cheek has a thickness: at the corners the light goes a little way round it, and over the lower lip
-        corner = smooth(0.7, 0.95, Math.abs(x) / wide),
+        corner = at_corner(x, wide),
         below = lips.get(i)?.lip === "lower",
         [from, to] = LINING.map((far, k) =>
           Math.max(far, corner * CHEEK[k], below ? LOWER[k] : 0),
@@ -153,6 +157,36 @@ export function mouth_depth(part, name) {
   }
   known.set(part, deep);
   return deep;
+}
+
+/** The vertex of the skin that shows the colour of the lips: in the middle of the lower one; -1 for a face without lips. */
+export function lip_place(part) {
+  let [best, least] = [-1, Infinity];
+  for (const [i, { lip, far }] of lips_of(part)) {
+    if (lip !== "lower" || (lining_of(part).get(i) ?? -1) > 0) continue;
+    const off = Math.hypot(part.position[i * 3], far - ON_LIP);
+    if (off < least) [best, least] = [i, off];
+  }
+  return best;
+}
+
+/** For a surface of skin, per vertex: how deep in the mouth it is, the tint of the lips (red; green and blue in one number), and how near the corners of the mouth. */
+export function flesh_places(part, surface, total) {
+  const deep = mouth_places(part, surface, total),
+    from = surface.source.indexOf(lip_place(part)),
+    tint = [0, 1, 2].map((c) =>
+      Math.round(255 * Math.min(1, from < 0 ? 1 : surface.color[from * 3 + c])),
+    ),
+    wide = half_width(part),
+    corner = (i) => at_corner(part.position[i * 3], wide),
+    out = new Float32Array(total * 4);
+  for (let i = 0; i < total; i++) {
+    out[i * 4] = deep[i];
+    out[i * 4 + 1] = tint[0];
+    out[i * 4 + 2] = tint[1] * 256 + tint[2];
+    out[i * 4 + 3] = i < surface.count ? corner(surface.source[i]) : 0;
+  }
+  return out;
 }
 
 /** The same for the vertices of a surface made from that part; `total` of the whole mesh. */
@@ -314,12 +348,12 @@ float lipShade() {
  */
 export function mouth_back(geometry) {
   const { attributes, morphAttributes, index } = geometry,
-    deep = attributes.mouthDeep.array,
+    { array: places, itemSize: each } = attributes.mouthDeep,
     own = new Map(),
     faces = [];
   for (let i = 0; i < index.count; i += 3) {
     const face = [0, 1, 2].map((k) => index.array[i + k]);
-    if (face.some((v) => deep[v] < 1)) continue;
+    if (face.some((v) => places[v * each] < 1)) continue;
     for (const v of face) {
       if (!own.has(v)) own.set(v, own.size);
       faces.push(own.get(v));
@@ -345,17 +379,42 @@ export function mouth_back(geometry) {
   return made;
 }
 
-/** Takes the light away in there, shine and all, for a shader of Three.js. */
-export function draw_mouth(shader) {
+/**
+ * Takes the light away in there, shine and all, for a shader of Three.js. `flesh`: for the skin, where on its picture the lips are ([u, v]): what
+ * shows of the inside has their colour, and darkens inward through red.
+ */
+export function draw_mouth(shader, flesh) {
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <common>",
-      "#include <common>\nattribute float mouthDeep;\nvarying float vMouthDeep;",
+      flesh
+        ? "#include <common>\nattribute vec4 mouthDeep;\nvarying float vMouthDeep;\nvarying vec3 vLipTint;\nvarying float vMouthCorner;"
+        : "#include <common>\nattribute float mouthDeep;\nvarying float vMouthDeep;",
     )
     .replace(
       "#include <begin_vertex>",
-      "#include <begin_vertex>\n  vMouthDeep = mouthDeep;",
+      flesh
+        ? "#include <begin_vertex>\n  vMouthDeep = mouthDeep.x;\n  vLipTint = vec3(mouthDeep.y, floor(mouthDeep.z / 256.0), mod(mouthDeep.z, 256.0)) / 255.0;\n  vMouthCorner = mouthDeep.w;"
+        : "#include <begin_vertex>\n  vMouthDeep = mouthDeep;",
     );
+  if (flesh) {
+    shader.uniforms.lipPlace = { value: new THREE.Vector2(...flesh) };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vLipTint;\nvarying float vMouthCorner;\nuniform vec2 lipPlace;",
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+#ifdef USE_MAP
+  // at rest only inside; a smile turns the edge of the corners outward
+  float lipFlesh = max(smoothstep(0.95, 1.15, vMouthDeep), smoothstep(0.3 - 0.2 * vMouthCorner, 1.0 - 0.3 * vMouthCorner, vMouthDeep) * clamp(vSmile.w, 0.0, 1.0));
+  if (lipFlesh > 0.002)
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.86, 0.86) * diffuse * vLipTint * textureLod(map, lipPlace, 4.0).rgb, lipFlesh);
+#endif`,
+      );
+  }
   shader.fragmentShader = shader.fragmentShader
     .replace(
       "#include <common>",
@@ -367,6 +426,14 @@ export function draw_mouth(shader) {
     )
     .replace(
       "#include <opaque_fragment>",
-      "outgoingLight *= mix(vec3(1.0), vec3(0.05, 0.018, 0.016), clamp(vMouthDeep - 1.0, 0.0, 1.0));\n#include <opaque_fragment>",
+      flesh
+        ? `float mouthIn = clamp(vMouthDeep - 1.0, 0.0, 1.0),
+    mouthTurns = vMouthCorner * clamp(vSmile.w, 0.0, 1.0) * smoothstep(0.55, 1.05, vMouthDeep);
+  outgoingLight *= mix(
+    mix(vec3(1.0), vec3(0.5, 0.26, 0.26), max(smoothstep(0.0, 0.5, mouthIn), 0.62 * mouthTurns)),
+    mix(vec3(0.05, 0.018, 0.016), vec3(0.17, 0.05, 0.05), vMouthCorner),
+    smoothstep(0.3, 1.0, mouthIn));
+#include <opaque_fragment>`
+        : "outgoingLight *= mix(vec3(1.0), vec3(0.05, 0.018, 0.016), clamp(vMouthDeep - 1.0, 0.0, 1.0));\n#include <opaque_fragment>",
     );
 }

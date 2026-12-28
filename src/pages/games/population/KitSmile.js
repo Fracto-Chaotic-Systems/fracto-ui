@@ -50,6 +50,12 @@ const FOLD = curve([
 const FOLD_FROM = [0.008, 0.024]; // from the corner of the mouth: no fold yet; all of it
 const REACH = 0.055; // so far from the fold the cheek takes part
 const BULGE = 0.013; // how far the cheek comes out
+// the cheek gathers into a round ball beside the wing of the nose: its middle on the left, and how far it reaches sideways and upward
+const APPLE = [0.06, -0.165, 1.084];
+const APPLE_REACH = [0.021, 0.021];
+const APPLE_HIGH = 0.0195; // how far it stands out at least from the cheek about it (at rest some 5 mm, as faces are round),
+const APPLE_GAINS = 0.0125; // how much more than at rest,
+const APPLE_MOST = 0.015; // and the most that is added to get there
 const SINKS = 0.0022; // how far the fold goes in
 const AGES = [0.55, 0.95]; // of the gene `age`: a fold only beside the mouth; all of it
 const SOFTENS = 40; // passes over a ledge
@@ -248,6 +254,63 @@ export function curve_lips(part, body, moved) {
   }
 }
 
+/** The ball of the cheek on each side: vertices with how much they belong to it (over 0), or to what lies about it (0). */
+function apples_of(part, off, outside) {
+  return [1, -1].map((side) => {
+    const out = [];
+    for (let i = 0; i < part.count; i++) {
+      const [x, y, z] = part.position.subarray(i * 3, i * 3 + 3);
+      if (!outside[i] || x * side <= 0 || off[i] <= 0 || y > -0.1) continue;
+      const r = hypot(
+        hypot(x * side - APPLE[0], y - APPLE[1]) / APPLE_REACH[0],
+        (z - APPLE[2]) / APPLE_REACH[1],
+      );
+      if (r < 2.2)
+        out.push([
+          i,
+          exp(-r * r) * (1 - smooth(1.5, 2.2, r)) * (1 - exp(-off[i] / 0.005)),
+          r,
+        ]);
+    }
+    return out;
+  });
+}
+
+/** Rounds the cheeks of a smile, each docent's as much as it lacks. Changes `moved`, the skin in the smile; `body`, `normal`: at rest. */
+export function round_cheeks(apples, normal, body, moved, scale) {
+  for (const apple of apples) {
+    const way = [0, 0, 0];
+    for (const [i, much] of apple)
+      for (let c = 0; c < 3; c++) way[c] += normal[i * 3 + c] * much;
+    const long = hypot(...way);
+    if (!long) continue;
+    // how far the ball stands out from what lies about it
+    const proud = (skin) => {
+        const mean = (list) => {
+          let [sum, all] = [0, 0];
+          for (const [i, by] of list) {
+            for (let c = 0; c < 3; c++)
+              sum += (skin[i * 3 + c] * way[c] * by) / long;
+            all += by;
+          }
+          return all ? sum / all : 0;
+        };
+        return (
+          mean(apple.filter(([, , r]) => r < 0.6)) -
+          mean(apple.filter(([, , r]) => r > 1.4).map(([i]) => [i, 1]))
+        );
+      },
+      rest = proud(body),
+      smiling = proud(moved),
+      wanted = max(APPLE_HIGH * scale, rest + APPLE_GAINS * scale),
+      adds = min(APPLE_MOST * scale, max(0, wanted - smiling));
+    for (const [i, much] of apple)
+      for (let c = 0; c < 3; c++)
+        moved[i * 3 + c] +=
+          ((0.6 * way[c]) / long + 0.4 * normal[i * 3 + c]) * much * adds;
+  }
+}
+
 /** For each vertex of the skin: how far off the fold it is (over 0: cheek) and where along it. */
 function places(part) {
   const { position, source, index } = part,
@@ -355,7 +418,14 @@ function smiles_of(kit) {
         (1 - smooth(2, 2.6, along[i]));
       return outside[i] && much > 0.01 ? [[i, much]] : [];
     });
-    made = { off, along, outside, moves, soft };
+    made = {
+      off,
+      along,
+      outside,
+      moves,
+      soft,
+      apples: apples_of(part, off, outside),
+    };
   }
   known.set(kit, made);
   return made;
@@ -467,6 +537,7 @@ export function smile_shapes(kit, shape, normal, age) {
     }
   });
   round_ledges(part, near, smiles.soft, all);
+  round_cheeks(smiles.apples, normal, body, all, scale);
   curve_lips(part, body, all);
   round_mouth(part, normal, body, all, scale);
   raise_lip(part, all, scale);

@@ -3,8 +3,10 @@ import test from "node:test";
 import * as THREE from "three";
 import {
   draw_mouth,
+  flesh_places,
   lip_edges,
   lining_of,
+  lip_place,
   lip_shade,
   lips_of,
   mouth_back,
@@ -14,6 +16,7 @@ import {
 } from "../src/pages/games/population/KitMouth.js";
 import {
   curve_lips,
+  round_cheeks,
   round_mouth,
 } from "../src/pages/games/population/KitSmile.js";
 
@@ -56,7 +59,10 @@ test("the inside of the mouth is dark, the face is not", () => {
   const deep = mouth_depth(part, "body");
   for (const i of all) {
     const y = part.position[i * 3 + 1];
-    if (radius(i) < 0.029 && y > -0.165) assert.equal(deep[i], 2, `${y}`);
+    // at the corners the flesh of the cheek shows first, and darkens more slowly
+    const corner = Math.abs(part.position[i * 3]) > 0.01;
+    if (radius(i) < 0.029 && y > (corner ? -0.15 : -0.165))
+      assert.equal(deep[i], 2, `${y}`);
     if (radius(i) > 0.055 && y > -0.165) assert.equal(deep[i], 0, `${y}`);
   }
   // behind the lips it only grows darker
@@ -244,4 +250,67 @@ test("the dark reverse of the mouth holds the inside only, and moves with it", (
   assert.ok(count <= deep.filter((d) => d >= 1).length);
   assert.equal(moved.name, "smile");
   array.forEach((x, k) => assert.equal(moved.array[k], x * 2));
+});
+
+test("the flesh in the mouth has the colour of the lips, and knows its corners", () => {
+  const place = lip_place(part);
+  assert.equal(lips_of(part).get(place).lip, "lower");
+  assert.ok(Math.abs(part.position[place * 3]) < 0.01);
+  const color = new Float32Array(part.count * 3).fill(0.5);
+  color.set([1, 0.4, 0.2], place * 3);
+  const out = flesh_places(part, { ...part, name: "body", color }, part.count),
+    deep = mouth_depth(part, "body"),
+    wide = Math.max(...lip_edges(part).upper.map((i) => part.position[i * 3]));
+  for (const i of all) {
+    const [own, red, rest, corner] = out.subarray(i * 4, i * 4 + 4);
+    assert.equal(own, deep[i]);
+    assert.deepEqual([red, Math.floor(rest / 256), rest % 256], [255, 102, 51]);
+    const x = Math.abs(part.position[i * 3]);
+    if (x < 0.7 * wide) assert.equal(corner, 0);
+    if (x > 0.96 * wide) assert.equal(corner, 1);
+  }
+  const shader = {
+    uniforms: {},
+    vertexShader: "#include <common>\n#include <begin_vertex>",
+    fragmentShader:
+      "#include <common>\n#include <color_fragment>\nvec3 outgoingLight = totalSpecular;\n#include <opaque_fragment>",
+  };
+  draw_mouth(shader, [0.25, 0.75]);
+  assert.deepEqual(shader.uniforms.lipPlace.value.toArray(), [0.25, 0.75]);
+  assert.match(shader.fragmentShader, /textureLod\(map, lipPlace/);
+});
+
+test("a smile gathers flat cheeks into a ball, full ones less", () => {
+  // a patch of cheek that looks to the front, its middle out by `high`
+  const patch = [];
+  for (let x = -4; x <= 4; x++)
+    for (let z = -4; z <= 4; z++) patch.push([x / 2, z / 2]);
+  const apple = patch.flatMap(([x, z], i) => {
+      const r = Math.hypot(x, z);
+      return r < 2.2 ? [[i, Math.exp(-r * r), r]] : [];
+    }),
+    normal = Float32Array.from(patch.flatMap(() => [0, -1, 0])),
+    skin = (high) =>
+      Float32Array.from(
+        patch.flatMap(([x, z]) => [
+          x * 0.02,
+          -high * Math.exp(-x * x - z * z),
+          z * 0.02,
+        ]),
+      ),
+    middle = patch.findIndex(([x, z]) => !x && !z),
+    gain = (high) => {
+      const body = skin(0.004),
+        moved = skin(high),
+        was = moved.slice();
+      round_cheeks([apple], normal, body, moved, 1);
+      patch.forEach(([x, z], i) => {
+        if (Math.hypot(x, z) > 2.2)
+          assert.equal(moved[i * 3 + 1], was[i * 3 + 1]);
+      });
+      return was[middle * 3 + 1] - moved[middle * 3 + 1];
+    };
+  assert.ok(gain(0) > 0.01, `${gain(0)}`);
+  assert.ok(gain(0.015) < gain(0) && gain(0.015) > 0);
+  assert.equal(gain(0.05), 0);
 });
