@@ -76,7 +76,7 @@ export class TilesBackend {
       signal,
       headers: meshHeaders,
     });
-  static mesh_work = (path, method, signal, body, work_version) =>
+  static mesh_work = (path, method, signal, body, work_version, timings) =>
     request_json(
       service_origin("tiles") +
         "/mesh-work/" +
@@ -85,7 +85,9 @@ export class TilesBackend {
           ? "?wait_ms=20000" +
             (work_version ? `&work_version=${work_version}` : "") +
             (work_version === 3 ? "&pipeline=1" : "")
-          : ""),
+          : method === "PUT" && work_version === 3 && timings
+            ? "?timings=" + encodeURIComponent(timings.map(Math.round).join(","))
+            : ""),
       {
         method,
         signal,

@@ -203,6 +203,7 @@ export default class MeshGenerator {
         ? [...cached_sources(task.metadata, r.cached).keys()]
         : [];
       const query = omit.length ? "?omit=" + omit.join(",") : "";
+      const sourceStarted = this.now();
       const tile = await this.call(r, token + "/source" + query, "GET");
       if (this.run !== r) return;
       const start = this.now();
@@ -217,6 +218,7 @@ export default class MeshGenerator {
       this.emit("building", { frame });
       const {
         cached,
+        buildMs,
         compressed: bytes,
         geometry,
         submitted_sha256,
@@ -224,8 +226,18 @@ export default class MeshGenerator {
       if (this.run !== r) return;
       const built = this.now();
       this.emit("uploading", { frame: { ...frame, geometry } });
+      const waiting = this.now();
       if (r.upload) await r.upload;
       if (this.run !== r) return;
+      // Include the previous acknowledgement on this PUT. Waiting for
+      // it is distinct from transferring this result and awaiting its receipt.
+      const sending = this.now();
+      const build =
+        Number.isFinite(buildMs) && buildMs >= 0 ? buildMs : built - start;
+      const timings = [start - sourceStarted, build, sending - waiting];
+      if (r.ack?.level === task.metadata.short_code.length)
+        timings.push(r.ack.ms);
+      r.ack = null;
       const upload = async () => {
         let receipt;
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -237,6 +249,7 @@ export default class MeshGenerator {
                   AbortSignal.timeout(90000),
                   bytes,
                   task.work_version,
+                  timings,
                 )
               : await this.call(r, token + "/result", "PUT", bytes);
             break;
@@ -259,11 +272,16 @@ export default class MeshGenerator {
         )
           throw Error("receipt");
         if (r.token === token) r.token = null;
+        if (task.pipeline)
+          r.ack = {
+            level: task.metadata.short_code.length,
+            ms: this.now() - sending,
+          };
         const completed = this.stats.completed + 1;
         this.emit("savedTile", {
           completed,
           bytes: this.stats.bytes + bytes.byteLength,
-          build: built - start,
+          build,
           upload: this.now() - built,
           rate:
             (completed * 60000) /

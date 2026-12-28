@@ -91,6 +91,14 @@ it does not depend on secure-context Web Crypto. `MeshBrowserSupport.js` checks
 worker, gzip and timeout capabilities. Server authorization, assigned levels,
 leases and source validation still control all accepted work.
 
+Pipelined v3 clients send optional rounded millisecond samples on the existing
+result PUT. `browser_source_ms` measures source retrieval, `browser_build_ms`
+measures computation inside the worker, and `browser_previous_wait_ms` measures
+the remaining wait for the prior upload after this build. `browser_result_ack_ms`
+includes transfer, retries and server processing through receipt validation.
+It travels on the next same-level PUT, so the final receipt may have no sample.
+These stages overlap across tiles. Avoid adding them to estimate cycle time.
+
 Mesh generators wait for fair server admission instead of racing for browser
 slots. The panel shows queued browsers separately from working leases. A queued
 HTTP response reconnects promptly with the same worker ID; pause/stop aborts an

@@ -69,6 +69,11 @@ test("HTTP lab mesh requests carry one valid worker identity per document withou
     undefined,
     new Uint8Array([1]),
   );
+  const payload = new Uint8Array([3, 2, 1]);
+  await Backend.mesh_work("lease/result", "PUT", undefined, payload, 3, [12, 4, 0, 41]);
+  const upload = calls.at(-1);
+  assert.equal(new URL(upload.url).searchParams.get("timings"), "12,4,0,41");
+  assert.equal(upload.options.body, payload);
   await Backend.mesh_work("lease/release", "POST");
   await Backend.mesh_failure_action({ action: "retry" });
   await Backend.mesh_targets({ level: 12 });

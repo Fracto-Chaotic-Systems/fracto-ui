@@ -226,7 +226,10 @@ import { TERRAIN_MESH_PROFILE_V3 as v3 } from "@fracto/sdk/terrain/Profile.js";
 test("pipeline browser overlaps one PUT, requests deltas and drains both receipts on pause", async () => {
   const { g, worker, states } = setup();
   const requests = [],
+    reports = [],
     receipts = [];
+  let clock = 100;
+  g.now = () => clock;
   let count = 0;
   const sha = "a".repeat(64);
   const identity = {
@@ -235,9 +238,13 @@ test("pipeline browser overlaps one PUT, requests deltas and drains both receipt
     source_generation: "test",
   };
   g.profile = () => true;
-  g.request = async (path, method) => {
+  g.request = async (path, method, signal, body, version, timings) => {
     requests.push(path);
-    if (method === "GET") return { tiles: {} };
+    if (method === "GET") {
+      clock += 9;
+      return { tiles: {} };
+    }
+    if (method === "PUT") reports.push(timings);
     if (method === "PUT")
       return new Promise((resolve) =>
         receipts.push(() =>
@@ -278,6 +285,7 @@ test("pipeline browser overlaps one PUT, requests deltas and drains both receipt
         window_sha256: sha,
         submitted_sha256: sha,
         compressed: new ArrayBuffer(4),
+        buildMs: id === "1" ? 17 : undefined,
         cached: [["002", identity]],
       },
     });
@@ -285,6 +293,7 @@ test("pipeline browser overlaps one PUT, requests deltas and drains both receipt
     g.start(true, 3);
     await tick();
     assert.ok(worker.message.pipeline);
+    clock += 31;
     send("1");
     for (let i = 0; i < 50 && worker.message.id !== "2"; i++)
       await new Promise((r) => setTimeout(r, 5));
@@ -297,12 +306,15 @@ test("pipeline browser overlaps one PUT, requests deltas and drains both receipt
     ]);
     assert.equal(states.at(-1).completed, 0);
     g.pause();
+    clock += 11;
     send("2");
     await tick();
     assert.equal(receipts.length, 1);
+    clock += 80;
     receipts[0]();
     await tick();
     assert.equal(receipts.length, 2);
+    assert.deepEqual(reports, [[9, 17, 0], [9, 11, 80, 100]]);
     assert.equal(states.at(-1).completed, 1);
     assert.ok(g.run);
     receipts[1]();
@@ -349,6 +361,7 @@ test("worker retains numerical samples across preview buffer transfers", async (
       data: { id, tile, metadata, pipeline: true, preview: true },
     });
     assert.ok(!result.error, result.error);
+    assert.ok(Number.isFinite(result.buildMs) && result.buildMs >= 0);
     const full = await build_browser_mesh(JSON.parse(window_source_json(window)), metadata);
     assert.deepEqual(result.compressed, full.compressed);
     assert.equal(result.geometry.tones.length, 65536);

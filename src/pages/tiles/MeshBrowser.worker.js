@@ -8,12 +8,14 @@ self.onmessage = async ({
   data: { id, tile, metadata, preview, pipeline },
 }) => {
   try {
+    const started = pipeline ? globalThis.performance?.now() : undefined;
     const result = await build_browser_mesh(tile, metadata, {
       preview,
       workCache: pipeline ? cache : undefined,
       digest: sha256,
     });
-    if (pipeline)
+    if (pipeline) {
+      if (started !== undefined) result.buildMs = performance.now() - started;
       result.cached = Array.from(
         cache,
         ([code, { namespace, source_generation, source_sha256 }]) => [
@@ -21,6 +23,7 @@ self.onmessage = async ({
           { namespace, source_generation, source_sha256 },
         ],
       );
+    }
     const transfer = [result.compressed];
     if (result.geometry) {
       const { positions, uvs, indices } = result.geometry;
