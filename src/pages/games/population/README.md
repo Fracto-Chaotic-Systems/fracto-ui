@@ -43,7 +43,9 @@ A docent is called by the code of its torch room, `W5-N2b` (`@fracto/sdk/game/Ro
 Everyone stands on the pedestal of their torch room (`../pedestal/`), with a strip of carpet in front. A team stands in straight lines whose heights and distances from
 front to back are those of the torch room's plan (`TeamStage.js`); the worlds of one torch have a line each, as their rings. A team arrives line by line, in the
 light of the torch's colour, with the species' movement "drop"; "Arrive again" repeats it, and choosing "drop" plays it over and over. "hop" ends in the middle of
-the carpet and rests there before it begins again. With "reduced motion" set in the system, arrivals are only the light.
+the carpet and rests there before it begins again. With "reduced motion" set in the system, arrivals are only the light. "walk" and "run" are shown on the carpet, along it,
+without going anywhere: a movement's `stage` says where (from the pedestal), `cycle` that it goes on without a stop. Their rule `soles_on_floor` (`KitMovement.js`) keeps the
+feet of every docent on the floor, whatever its legs are like; the ends of the sash cling to the skirt then (`KitTies.js`).
 
 The right panel has four tabs. "Motion" and "script" are what docents can be told to do, one or a whole team: a click starts it, another click starts it again. Their groups
 ("Eyes") come from the species' own `movements/index.json` and `scripts/index.json` (asset server); what is in no group is listed under "Not sorted yet" (`PopulationActs.js`).

@@ -22,6 +22,9 @@ const LAG = 0.2; // on the way down it falls by so much less than the body, and 
 // so much of the way of the body it goes along with, being stiff: to the sides, and up
 const ALONG = { flat: 0.75, up: 0.8 };
 const AIR = 3.6; // how fast the air brings it to rest, 1/s
+// in a walk or a run the skirt swings all the time, and would throw them ever higher: there they cling
+// to it, and only trail behind, the tip by so many seconds
+const TRAILS = 0.11;
 const CLOTH = 3.2; // and how fast it comes to rest on the skirt that carries it
 const FLUTTER = { across: 3, off: 5, beat: 7 }; // m/s² at 1 m/s of falling; radians a second
 const FASTEST = 1.6; // m/s, of falling, beyond which the air does no more
@@ -258,7 +261,8 @@ export function swing_ties(body, ties) {
     still() {
       states.fill(null);
     },
-    follow(placed, seconds) {
+    /** `clings`: they stay on the skirt as it swings to and fro. */
+    follow(placed, seconds, clings = false) {
       const gap = before === null ? -1 : seconds - before;
       before = seconds;
       const turned = new Map();
@@ -278,7 +282,19 @@ export function swing_ties(body, ties) {
             wind: 0,
             now,
           };
-        else if (gap > 0) {
+        else if (gap > 0 && clings) {
+          for (let k = 0; k <= JOINTS; k++) {
+            const by = k ? 1 - Math.exp((-gap * JOINTS) / (TRAILS * k)) : 1;
+            for (let c = 0; c < 3; c++) {
+              // up and down they go with the knot at once
+              if (k && c === 2)
+                state.x[k][c] += now[0].place[c] - state.now[0].place[c];
+              state.x[k][c] += (now[k].place[c] - state.x[k][c]) * by;
+              state.v[k][c] = 0;
+            }
+          }
+          state.rise = state.lift = state.wind = 0;
+        } else if (gap > 0) {
           const rise = (now[0].place[2] - state.now[0].place[2]) / gap,
             steps = Math.ceil(gap / STEP);
           // how fast the knot is speeding up or slowing down, without the jitter of frames

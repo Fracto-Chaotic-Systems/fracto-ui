@@ -152,6 +152,33 @@ export function chain(body, turns, places, joint) {
   };
 }
 
+/** The soles of a body: under the heel, the ball and the toes, as their joints see them. */
+function soles_of(body) {
+  if (body.soles !== undefined) return body.soles;
+  const from = (joint, [x, y]) =>
+    rotate(
+      inverse(body.rest[joint]),
+      [x, y, 0].map((v, k) => v - body.head[joint][k]),
+    );
+  const soles = ["l", "r"].map((s) => {
+    const [foot, ball, tip] = ["foot", "ball", "toe_middle_02"].map(
+      (name) => body.joint[`${name}_${s}`],
+    );
+    if ([foot, ball, tip].includes(undefined)) return null;
+    const a = body.head[foot],
+      b = body.head[ball],
+      c = body.head[tip],
+      size = (a[1] - b[1]) / 0.127; // of the foot, to that of the kit's own body
+    return {
+      foot,
+      ball,
+      points: [from(foot, [a[0], a[1] + 0.038 * size]), from(foot, b)],
+      toe: from(ball, [c[0], c[1] - 0.018 * size]),
+    };
+  });
+  return (body.soles = soles.includes(null) ? null : soles);
+}
+
 const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
 /** What a species' shared movement must leave to the individual's own measures. */
 const RULES = {
@@ -192,6 +219,30 @@ const RULES = {
       bow,
       values,
     );
+  },
+  /**
+   * The lowest sole is as high above the floor as `high` says for each frame: the hips go
+   * up or down for it. The same turns bring feet to other heights on longer or shorter legs.
+   */
+  soles_on_floor(body, turns, { high }, f, movement, values, places) {
+    const pelvis = body.joint.pelvis,
+      up = body.parent[pelvis],
+      soles = soles_of(body);
+    if (!soles) return;
+    const i = min(high.length - 1, Math.floor(f)),
+      wanted =
+        high[i] + (high[min(high.length - 1, i + 1)] - high[i]) * (f - i);
+    let low = Infinity;
+    for (const { foot, ball, points, toe } of soles) {
+      const at = chain(body, turns, places, foot);
+      for (const point of points)
+        low = min(low, at.p[2] + rotate(at.q, point)[2]);
+      const front = chain(body, turns, places, ball);
+      low = min(low, front.p[2] + rotate(front.q, toe)[2]);
+    }
+    const lift = wanted * body.reach[pelvis] - low,
+      move = rotate(inverse(up < 0 ? [0, 0, 0, 1] : turns[up]), [0, 0, lift]);
+    places[pelvis] = places[pelvis].map((x, k) => x + move[k]);
   },
   /** Hands carry on the line of the forearms. */
   hands_follow_arms(body, turns) {

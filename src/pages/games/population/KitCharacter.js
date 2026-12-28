@@ -809,8 +809,9 @@ export function create_character(
      * `extra` is added to them: what a conversation asks of the face and the swatch.
      * `soon`: the values a moment from now, which the swatch already answers to.
      * `alive`: seconds that run on past the end of a movement, for the swatch.
+     * `clings`: the ends of the sash stay on the skirt (`KitTies.js`).
      */
-    show(pose, extra = {}, alive = 0, soon = pose.values) {
+    show(pose, extra = {}, alive = 0, soon = pose.values, clings = false) {
       const with_extra = (given) => {
         const values = { ...given };
         for (const [name, value] of Object.entries(extra))
@@ -841,7 +842,7 @@ export function create_character(
         });
       const placed = place_joints(body, pose);
       lid_edges?.follow(placed);
-      swinging?.follow(placed, alive).forEach(({ p, q }, i) => {
+      swinging?.follow(placed, alive, clings).forEach(({ p, q }, i) => {
         tie_bones[i].position.set(...p);
         tie_bones[i].quaternion.set(...q);
       });
@@ -868,6 +869,7 @@ export function create_character(
           extra,
           alive,
           values_at(movement, seconds + LEAD),
+          movement.cycle,
         );
       else this.show(pose_at(body, STILL, 0), extra, alive);
     },

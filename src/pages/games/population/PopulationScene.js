@@ -39,8 +39,14 @@ const device = () => ({
   memory: navigator.deviceMemory,
 });
 
+const PEDESTAL = { at: [0, 0, 0], turn: 0 };
+/** Where a movement is to be looked at, from the pedestal: { at, turn }, in the kit's axes. */
+export const stage_of = (movement) => movement?.stage ?? PEDESTAL;
+
 /** Seconds into a movement that is played over and over; one that ends elsewhere rests there. */
 export function moment_of(movement, alive) {
+  // the last frame of a cycle is its first again
+  if (movement.cycle) return alive % ((movement.frames - 1) / movement.fps);
   const long = movement.frames / movement.fps;
   if (!movement.travels) return alive % long;
   const t = alive % (long + 1.5 * REST_SECONDS);
@@ -305,12 +311,20 @@ export function create_population_scene(
     }
   };
   /** Where a docent stands: with its feet in the middle of the deck. */
-  const stand = (root, place) =>
+  const stand = (root, place) => {
+    const { at, turn } = stage_of(movement),
+      way = THREE.MathUtils.degToRad(turn);
+    root.rotation.z = way;
     root.position.set(
-      place.x,
-      place.y + (make ? PEDESTAL_HEIGHT : 0),
-      place.z - FEET,
+      place.x + at[0] - FEET * Math.sin(way),
+      place.y + (make ? PEDESTAL_HEIGHT + at[2] : 0),
+      place.z - at[1] - FEET * Math.cos(way),
     );
+  };
+  const take_places = () => {
+    for (const { character, place } of present.values())
+      stand(character.root, place);
+  };
   /** Where its shadow falls: on the pedestal, and on the carpet, as far as its tier goes. */
   const lay_shadow = ({ shadow, place }) =>
     shadow.stand(place, {
@@ -328,7 +342,9 @@ export function create_population_scene(
     stand(character.root, place);
     character.root.userData.id = person.id;
     scene.add(character.root);
-    const arriving = family && !known && !script ? -Infinity : null; // waiting for its row
+    // waiting for its row; nobody drops onto a pedestal to be seen beside it
+    const arriving =
+      family && !known && !script && !movement?.stage ? -Infinity : null;
     character.root.visible = arriving === null;
     const shadow = shadows.create(
         rods_of(kit.joint, character.body, character.height),
@@ -545,6 +561,17 @@ export function create_population_scene(
       const middle = tall * 0.45 - 0.05;
       controls.target.set(0, middle, z * 0.35);
       camera.position.set(0, middle + far * slope, z * 0.1 + far);
+    } else if (movement?.stage && !script) {
+      // away from the pedestal, and half from the side
+      const { at } = movement.stage,
+        [x, z, y] = [at[0], -at[1], PEDESTAL_HEIGHT + at[2]],
+        head = view === "head";
+      controls.target.set(x, y + tall * (head ? 0.86 : 0.5), z);
+      camera.position.set(
+        x + (head ? 1 : 1.9),
+        y + tall * (head ? 0.9 : 0.72),
+        z + (head ? 1 : 2.8),
+      );
     } else if (view === "head") {
       controls.target.set(0, tall * 0.86 + PEDESTAL_HEIGHT, 0);
       camera.position.set(0.45, tall * 0.9 + PEDESTAL_HEIGHT, 1.35);
@@ -652,7 +679,7 @@ export function create_population_scene(
     /** Whoever is there drops onto the pedestals once more. */
     arrive() {
       if (queue.length) return;
-      if (script) clock = 0;
+      if (script || movement?.stage) clock = 0;
       else again();
       last = null;
       wake();
@@ -661,11 +688,17 @@ export function create_population_scene(
       const was = dropping() || script,
         scripted = !!script;
       script = step = null;
+      const before = stage_of(movement);
       movement = next;
+      const moves = stage_of(movement) !== before;
+      if (moves) {
+        settle(true);
+        take_places();
+      }
       clock = 0;
       rested = REPEAT_SECONDS; // a drop that is chosen starts at once
       if (was && !dropping()) settle();
-      if (scripted) look(seen);
+      if (scripted || (moves && !family)) look(seen);
       wake();
     },
     /** Plays a script (`prepare_script`) over and over, from its beginning. */
@@ -673,6 +706,7 @@ export function create_population_scene(
       settle(true);
       script = next;
       movement = step = null;
+      take_places();
       clock = 0;
       look(seen);
       wake();

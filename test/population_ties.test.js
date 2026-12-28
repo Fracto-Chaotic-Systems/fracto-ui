@@ -151,3 +151,27 @@ test("it hangs while the body rises, and lifts only as it comes down", () => {
   // and not at once: no more than a few centimetres a frame
   for (let f = 1; f <= 23; f++) assert.ok(lifted[f] - lifted[f - 1] < 0.06);
 });
+
+test("in a walk it stays on the skirt and does not swing up", () => {
+  const { kit, body } = small_kit(),
+    ties = hang_ties(kit, kit.parts.sash.position, 1),
+    [free, clings] = [false, true].map((held) => {
+      const swinging = swing_ties(body, ties);
+      let most = 0;
+      for (let f = 0; f <= 120; f++) {
+        // the hips sway and turn with every step, for four seconds
+        const t = (f / 30) * 2 * Math.PI,
+          half = 0.12 * Math.sin(t),
+          pose = {
+            p: [[0.03 * Math.sin(t), 0, 0.7 + 0.012 * Math.cos(2 * t)]],
+            q: [[0, 0, Math.sin(half), Math.cos(half)]],
+          };
+        const tip = swinging.follow(pose, f / 30, held).at(-1).p,
+          still = swing_ties(body, ties).follow(pose, 0).at(-1).p;
+        most = Math.max(most, far(tip, still));
+      }
+      return most;
+    });
+  assert.ok(clings < 0.05 && clings < free, `${clings}, ${free}`);
+  assert.ok(clings > 0.002, "but it trails behind");
+});

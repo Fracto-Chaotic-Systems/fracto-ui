@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WORLD_LAYOUTS } from "@fracto/sdk/game/WorldLayouts.js";
-import { moment_of } from "../src/pages/games/population/PopulationScene.js";
+import {
+  moment_of,
+  stage_of,
+} from "../src/pages/games/population/PopulationScene.js";
 import {
   SPACING,
   team_lines,
@@ -72,4 +75,16 @@ test("a movement that ends elsewhere rests there before it begins again", () => 
   assert.equal(moment_of(hop, 0.1), 0, "still on the pedestal");
   assert.ok(moment_of(hop, 1.7) > 1, "past its end: held at the last frame");
   near(moment_of(hop, 2.8), 0);
+});
+
+test("a cycle goes on without a stop: its last frame is its first", () => {
+  const walk = { frames: 31, fps: 30, cycle: true };
+  near(moment_of(walk, 0.99), 0.99);
+  near(moment_of(walk, 1.25), 0.25);
+});
+
+test("a movement can be looked at beside the pedestal; others stay on it", () => {
+  const stage = { at: [0, -0.975, -0.1], turn: 90 };
+  assert.equal(stage_of({ stage }), stage);
+  assert.equal(stage_of({}), stage_of(null)); // one and the same: nobody has to move
 });
