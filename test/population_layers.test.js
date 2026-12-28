@@ -130,6 +130,21 @@ test("a layer lies on another, in time with it, and on whatever is asked for", a
   assert.equal((await get("walk", "idle")).base, undefined);
 });
 
+test("a layer can hold the one beneath it for as long as it needs", async () => {
+  const files = {
+      ...FILES,
+      wave: { ...FILES.wave, frames: 9, waits: { at: 2, frames: 3 } },
+    },
+    wave = await library(files)("wave", "walk"),
+    arm = (t) => angle(pose_at(body, wave.base, t, 0).turns[1]),
+    head = (t) => angle(pose_at(body, wave, t, 0).turns[3]);
+  near(arm(2), 100);
+  for (const t of [2, 3.5, 5]) near(head(t), 5); // the greeting stands still
+  near(head(7), 0); // and ends three seconds later
+  // what they both lie on does not wait
+  near(angle(pose_at(body, wave, 4, 4).turns[2]), 20);
+});
+
 test("a movement that lies on itself is refused, a missing one can be tried again", async () => {
   const files = { a: { ...FILES.wave, name: "a", over: "a" } },
     get = library(files);

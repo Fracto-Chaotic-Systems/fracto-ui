@@ -115,9 +115,18 @@ export function moment_of(movement, alive) {
   return Math.max(0, t - REST_SECONDS / 2); // held at its first and last frames
 }
 
-/** The moment of what lies under a layer: another layer keeps time with it, a movement goes on for itself. */
-const beneath = ({ base }, seconds, alive) =>
-  base.base ? seconds : moment_of(base, alive);
+/**
+ * The moment of what lies under a layer: a movement goes on for itself, another layer keeps time
+ * with it. `waits`: from the frame `at` that one is held for so many `frames`, so that a
+ * raised hand stays up for as long as it is waved.
+ */
+function beneath({ base, waits, fps }, seconds, alive) {
+  if (!base.base) return moment_of(base, alive);
+  if (!waits) return seconds;
+  const at = waits.at / fps,
+    long = waits.frames / fps;
+  return seconds < at ? seconds : max(at, seconds - long);
+}
 
 /** What a layer does to the pose of what it lies on. Changes the pose. */
 function lay(body, layer, seconds, pose) {
