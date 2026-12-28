@@ -3,6 +3,7 @@ import { round_lobes } from "./KitEars.js";
 import { arch_of, lay_lips } from "./KitLipArc.js";
 import { free_lip } from "./KitNose.js";
 import { soften_cheeks } from "./KitSmile.js";
+import { raise_teeth } from "./KitTeeth.js";
 import { round_eyes } from "./KitEyes.js";
 import { round_lids } from "./KitLids.js";
 import { tie_sash } from "./KitSash.js";
@@ -101,6 +102,7 @@ export function shape_of(kit, genome, id = "") {
   }
   round_lobes(kit, parts.body);
   free_lip(kit, parts.body);
+  raise_teeth(kit, parts);
   lay_lips(kit.parts.body, arch_of(parts.teeth), parts.body, 1, {
     much: AT_REST,
   });
