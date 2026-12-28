@@ -16,7 +16,10 @@ import {
   pose_at,
   rotate,
 } from "../src/pages/games/population/KitMovement.js";
-import { body_of } from "../src/pages/games/population/KitCharacter.js";
+import {
+  body_of,
+  soften_shine,
+} from "../src/pages/games/population/KitCharacter.js";
 
 const TYPES = {
   f32: Float32Array,
@@ -228,4 +231,17 @@ test("turning by a quaternion follows the right-hand rule", () => {
   rotate([0, 0, h, h], [1, 0, 0]).forEach((x, i) =>
     assert.ok(Math.abs(x - [0, 1, 0][i]) < 1e-9),
   );
+});
+
+test("the shine of the skin is limited before the light is summed up", () => {
+  const shader = {
+    fragmentShader:
+      "vec3 totalSpecular = a;\nvec3 outgoingLight = totalSpecular;",
+  };
+  soften_shine(shader);
+  assert.match(
+    shader.fragmentShader,
+    /vec3 totalSpecular = a;[\s\S]*shineMost[\s\S]*totalSpecular \*=[\s\S]*vec3 outgoingLight = totalSpecular;/,
+  );
+  assert.equal(shader.fragmentShader.match(/vec3 outgoingLight =/g).length, 1);
 });

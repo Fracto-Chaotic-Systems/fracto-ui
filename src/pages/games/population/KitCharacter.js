@@ -368,6 +368,20 @@ lidTone *= mix(vec3(0.84, 0.7, 0.67), vec3(1.0), smoothstep(0.0, 0.45, vWrinkle.
     );
 }
 
+/**
+ * Skin is not lacquer: where a lamp behind it strikes a ridge at a low angle (a collar bone, the bridge of the nose), the shine grows as bright as
+ * the skin itself and looks like a pale stain, most of all on dark skin. It stays below a share of the skin's own light, and takes some of its colour.
+ */
+export function soften_shine(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "vec3 outgoingLight =",
+    `float shineMost = 0.02 + 0.16 * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)),
+    shineIs = max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b));
+  totalSpecular *= shineMost / (shineMost + shineIs) * mix(vec3(1.0), diffuseColor.rgb / max(0.001, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))), 0.45);
+  vec3 outgoingLight =`,
+  );
+}
+
 /** Three.js moves the skin with a face shape, but keeps the light of the skin at rest. */
 function light_lids(shader) {
   shader.vertexShader = shader.vertexShader
@@ -458,6 +472,7 @@ export function create_kit_materials(kit, file_url, on_load) {
           };
         if (name === "skin")
           material.onBeforeCompile = (shader) => {
+            soften_shine(shader);
             light_lids(shader);
             draw_smile(shader);
             draw_wrinkles(shader);
