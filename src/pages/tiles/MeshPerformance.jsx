@@ -30,7 +30,8 @@ export default function MeshPerformance({ data, workers, job, label }) {
       {workers && (
         <div className="line">
           <span>
-            {label("activeSlots")} {workers.active} / {workers.capacity}
+            {label("activeSlots")} {workers.active}
+            {workers.capacity == null ? null : ` / ${workers.capacity}`}
           </span>
           <span>
             {label("queuedClients")} {workers.waiting}

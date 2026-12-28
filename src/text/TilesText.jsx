@@ -436,7 +436,7 @@ export const APP_TILES_TEXT = {
   [MESH_OPERATION_TEXT.activeJob]: "Running",
   [MESH_OPERATION_TEXT.scopeNote]:
     "Pause job stops new assignments. Current tiles can finish.",
-  [MESH_OPERATION_TEXT.activeSlots]: "Browser slots in use",
+  [MESH_OPERATION_TEXT.activeSlots]: "Active browsers",
   [MESH_OPERATION_TEXT.mixedBatch]: "Mixed levels",
   [MESH_OPERATION_TEXT.performanceLink]: "performance",
   [MESH_OPERATION_TEXT.rollingRate]: "New meshes per minute",

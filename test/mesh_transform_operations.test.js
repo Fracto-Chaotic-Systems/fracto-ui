@@ -91,6 +91,11 @@ test("performance panel supports old servers, missing forecasts and stage timing
   const data={rate_1m:4,rate_15m:8,bytes_per_hour:100,hours_to_reserve:null,
     resources:{free:5,reserve:10,cache:{requests:0}},coverage:[{level:3,total:20,ready:10,minutes:null}],
     streams:[{worker:"local",level:3,timings:{compute_wait_ms:{n:5,median:2,p95:7,max:7}}}]};
+  const usage = capacity => sandbox.render({
+    data, label:key=>key, workers:{active:3, waiting:1, capacity},
+  }).children[2].children[0].children.join("");
+  assert.equal(usage(null), "activeSlots 3");
+  assert.equal(usage(4), "activeSlots 3 / 4");
   const output=JSON.stringify(sandbox.render({data,label:key=>key}));
   for(const text of ["50.0","localLane","lowDisk","compute wait","7.0"]) assert.ok(output.includes(text));
   assert.doesNotMatch(output,/NaN|Infinity/);
