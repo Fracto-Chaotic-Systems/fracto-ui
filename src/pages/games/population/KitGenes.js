@@ -1,10 +1,13 @@
 import { add_change } from "./KitFile.js";
 import { round_lobes } from "./KitEars.js";
+import { arch_of, lay_lips } from "./KitLipArc.js";
 import { free_lip } from "./KitNose.js";
 import { soften_cheeks } from "./KitSmile.js";
 import { round_eyes } from "./KitEyes.js";
 import { round_lids } from "./KitLids.js";
 import { tie_sash } from "./KitSash.js";
+
+const AT_REST = 0.35; // so far the lips at rest lie along the arch of the teeth; in a smile they do wholly
 
 /** The torch world a number belongs to: factors of two removed (12 → 3). */
 export function world_base(number) {
@@ -98,6 +101,7 @@ export function shape_of(kit, genome, id = "") {
   }
   round_lobes(kit, parts.body);
   free_lip(kit, parts.body);
+  lay_lips(kit.parts.body, arch_of(parts.teeth), parts.body, 1, AT_REST);
   soften_cheeks(kit, parts.body);
   const lids = parts.eyes && round_lids(kit, parts.body, parts.eyes, joints);
   // Stand on the ground, at this individual's height.

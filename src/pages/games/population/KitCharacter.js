@@ -720,7 +720,7 @@ export function create_character(
       skin = { mesh: meshes.at(-1), source: surfaces[0].source };
     if (skin && !lips) {
       lips = lip_shade(kit, skin.mesh, skin.source);
-      const back = mouth_back(made.geometry);
+      const back = mouth_back(made.geometry, kit.parts.body, skin.source);
       if (back.index.count) {
         in_mouth.push(
           new THREE.MeshBasicMaterial({

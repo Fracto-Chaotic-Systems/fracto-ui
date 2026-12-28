@@ -243,7 +243,7 @@ test("the dark reverse of the mouth holds the inside only, and moves with it", (
   geometry.setIndex(new THREE.BufferAttribute(part.index, 1));
   morph.name = "smile";
   geometry.morphAttributes.position = [morph];
-  const back = mouth_back(geometry),
+  const back = mouth_back(geometry, part, part.source),
     { array, count } = back.attributes.position,
     [moved] = back.morphAttributes.position;
   assert.ok(count > 0 && count < part.count);

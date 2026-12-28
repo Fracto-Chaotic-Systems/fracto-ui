@@ -11,8 +11,10 @@
 import { dense_change } from "./KitFile.js";
 import { normals_of } from "./KitGenes.js";
 import { neighbours } from "./KitLids.js";
+import { arch_of, lay_lips } from "./KitLipArc.js";
 import { smooth } from "./KitMath.js";
 import { lining_of, lip_edges, lips_of } from "./KitMouth.js";
+import { keep_room } from "./KitNose.js";
 
 const { hypot, max, min, exp } = Math;
 
@@ -537,8 +539,13 @@ export function smile_shapes(kit, shape, normal, age) {
     }
   });
   round_ledges(part, near, smiles.soft, all);
-  round_cheeks(smiles.apples, normal, body, all, scale);
   curve_lips(part, body, all);
+  keep_room(part, body, all);
+  const spread = all.slice(),
+    arch = arch_of(shape.parts.teeth);
+  lay_lips(part, arch, all, scale);
+  const laid = all.slice();
+  round_cheeks(smiles.apples, normal, body, all, scale);
   round_mouth(part, normal, body, all, scale);
   raise_lip(part, all, scale);
   // then the skin sinks into the fold; not where that meets the corner of the mouth, which is round
@@ -585,7 +592,10 @@ export function smile_shapes(kit, shape, normal, age) {
     const from = dense_change(part.morphs[name], part.count),
       moved = body.map((x, k) => x + from[k] * gain[Math.floor(k / 3)] * scale);
     curve_lips(part, body, moved);
-    moves[name] = moved.map((x, k) => x - body[k]);
+    // on from a smile, the way that the teeth go
+    for (let k = 0; k < moved.length; k++) moved[k] += spread[k] - body[k];
+    lay_lips(part, arch, moved, scale);
+    moves[name] = moved.map((x, k) => x - laid[k]);
   }
   const turns = normals_of(all, part.index, part.source);
   for (let i = 0; i < turns.length; i++) turns[i] -= normal[i];

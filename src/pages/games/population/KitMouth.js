@@ -344,16 +344,19 @@ float lipShade() {
 
 /**
  * The reverse of the lining and of the lips, dark: where it turns over in a wide mouth, one would else look through the head. Only the vertices of these: a small
- * mesh, with their joints and face shapes. `geometry`: of the skin, with its `mouthDeep`.
+ * mesh, with their joints and face shapes. `geometry`: of the skin, with its `mouthDeep`; `part` and `source`: whose skin it is. Not of
+ * the lower lip: nothing is seen through that, and where it is thin its reverse would come out in front.
  */
-export function mouth_back(geometry) {
+export function mouth_back(geometry, part, source) {
   const { attributes, morphAttributes, index } = geometry,
     { array: places, itemSize: each } = attributes.mouthDeep,
     own = new Map(),
     faces = [];
+  const lips = lips_of(part),
+    lower = (v) => lips.get(source[v])?.lip === "lower";
   for (let i = 0; i < index.count; i += 3) {
     const face = [0, 1, 2].map((k) => index.array[i + k]);
-    if (face.some((v) => places[v * each] < 1)) continue;
+    if (face.some((v) => places[v * each] < 1) || face.every(lower)) continue;
     for (const v of face) {
       if (!own.has(v)) own.set(v, own.size);
       faces.push(own.get(v));

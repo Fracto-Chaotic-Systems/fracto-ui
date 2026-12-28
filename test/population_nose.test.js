@@ -35,7 +35,7 @@ test("a nose close to the lip goes up; the mouth, the chin and the cheek stay", 
   const { own, body } = face(0.0045),
     was = body.slice();
   free_lip(own, body);
-  assert.ok(lip_room(own.parts.body, body) > 0.0112);
+  assert.ok(lip_room(own.parts.body, body) > 0.0144);
   assert.ok(body[1 * 3 + 2] > was[1 * 3 + 2]);
   for (const i of [0, 3, 4, 5, 6])
     assert.ok(near(body[i * 3 + 2], was[i * 3 + 2]), `${i}`);
