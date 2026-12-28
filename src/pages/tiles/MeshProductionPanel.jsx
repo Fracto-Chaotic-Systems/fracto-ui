@@ -236,6 +236,7 @@ export default class MeshProductionPanel extends Component {
   state = { client: { stage: "idle" }, status: null };
   generator = new MeshGenerator({
     request: TilesBackend.mesh_work,
+    blockRequest: TilesBackend.mesh_block,
     worker: () => new MeshWorker(),
     profile: (profile) =>
       stable_json(profile) ===
@@ -388,7 +389,16 @@ export default class MeshProductionPanel extends Component {
                     disabled={
                       offline || (!j && auto && (!first || queue?.paused))
                     }
-                    onClick={() => this.generator.start(auto, s.fresh?.profile?.version)}
+                    onClick={() =>
+                      this.generator.start(
+                        auto,
+                        s.fresh?.profile?.version,
+                        s.blocks?.version === 1 &&
+                          typeof DecompressionStream !== "undefined" &&
+                          typeof AbortSignal.any === "function" &&
+                          !new URLSearchParams(window.location.search).has("singleMesh"),
+                      )
+                    }
                   >
                     {label(
                       ["paused", "sourceStopped"].includes(c.stage)
@@ -579,7 +589,9 @@ export default class MeshProductionPanel extends Component {
               {showBrowserStats && (
                 <div className="run-stats">
                   <p className="count">{label("meshStats")}</p>
+                  {c.accepted != null && metric("accepted", c.accepted)}
                   {metric("built", c.completed)}
+                  {c.accepted != null && metric("replicatedTotal", s.replication?.stats?.stored ?? 0)}
                   {batch}
                   {metric("failures", c.failed)}
                   {metric(

@@ -1,3 +1,4 @@
+import { MeshBlocks } from "./MeshBlocks.js";
 import {
   cached_sources,
   WINDOW_WORK_VERSION,
@@ -14,7 +15,15 @@ import {
 const emptyStats = () => ({ completed: 0, failed: 0, bytes: 0, elapsed: 0 });
 
 export default class MeshGenerator {
-  constructor({ request, worker, notify, profile, now = Date.now }) {
+  constructor({
+    request,
+    blockRequest,
+    worker,
+    notify,
+    profile,
+    now = Date.now,
+  }) {
+    this.blockRequest = blockRequest;
     Object.assign(this, { request, worker, notify, profile, now });
     this.stats = emptyStats();
   }
@@ -30,13 +39,15 @@ export default class MeshGenerator {
       draining: !!this.run?.draining,
     });
   }
-  start(automate = false, version = 2) {
+  start(automate = false, version = 2, blocks = false) {
     if (this.run) return;
     if (this.pausedMode !== automate) this.stats = emptyStats();
     this.pausedMode = undefined;
     delete this.stats.sourceFailure;
     const run = (this.run = { automate, version, started: this.now() });
-    this.next(run);
+    if (blocks && automate && version === 3 && this.blockRequest)
+      this.nextBlock(run);
+    else this.next(run);
   }
   pause() {
     const r = this.run;
@@ -60,6 +71,7 @@ export default class MeshGenerator {
       ? r.automate
       : undefined;
     this.run = null;
+    r.block?.release();
     clearTimeout(r.timer);
     clearInterval(r.renew);
     r.controller?.abort();
@@ -113,13 +125,16 @@ export default class MeshGenerator {
       };
       w.onerror = () => reject(Error("worker"));
       try {
-        w.postMessage({
-          id: task.token,
-          tile,
-          metadata: task.metadata,
-          preview: true,
-          pipeline: task.pipeline === true,
-        });
+        w.postMessage(
+          {
+            id: task.token,
+            tile,
+            metadata: task.metadata,
+            preview: true,
+            pipeline: task.pipeline === true,
+          },
+          tile.block?.map(([, bytes]) => bytes.buffer) ?? [],
+        );
       } catch (e) {
         clearTimeout(timer);
         reject(e);
@@ -129,6 +144,49 @@ export default class MeshGenerator {
       clearTimeout(r.buildTimer);
       r.cancel = null;
     });
+  }
+  async nextBlock(r) {
+    if (this.run !== r) return;
+    const block = (r.block = new MeshBlocks(this, r));
+    let result;
+    try {
+      this.emit("claiming");
+      result = await block.run();
+    } catch (e) {
+      if (this.run !== r) return;
+      if (e.status === 403 || e.status === 401) {
+        this.stop("forbidden");
+        return;
+      }
+      if (e.status === 404) result = "legacy";
+      else {
+        this.stats.failed++;
+        this.emit("retry", { current: null });
+        r.worker?.terminate();
+        r.worker = null;
+        r.cached = null;
+      }
+    } finally {
+      block.release();
+      r.block = null;
+    }
+    if (this.run !== r) return;
+    if (result === "sourceStopped" || r.draining) {
+      this.stop(result === "sourceStopped" ? result : "paused");
+      return;
+    }
+    if (result === "legacy") {
+      this.next(r);
+      return;
+    }
+    if (result === "waiting") this.emit("waiting", { current: null });
+    r.timer = setTimeout(
+      () => {
+        r.timer = null;
+        this.nextBlock(r);
+      },
+      result === "done" ? 0 : result === "waiting" ? 1000 : 2000,
+    );
   }
   async next(r) {
     if (this.run !== r) return;

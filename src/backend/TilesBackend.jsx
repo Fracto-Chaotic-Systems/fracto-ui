@@ -76,6 +76,28 @@ export class TilesBackend {
       signal,
       headers: meshHeaders,
     });
+  static mesh_block = async (path, method, signal, body) => {
+    const binary = body instanceof Uint8Array;
+    const url = service_origin("tiles") + "/mesh-work/" + path;
+    const options = {
+      method,
+      signal,
+      headers: {
+        ...meshHeaders,
+        "Content-Type": binary
+          ? "application/octet-stream"
+          : "application/json",
+      },
+      body: binary ? body : JSON.stringify(body),
+    };
+    if (!path.endsWith("/sources")) return request_json(url, options);
+    const response = await fetch(url, { credentials: "include", ...options });
+    if (!response.ok)
+      throw Object.assign(Error("Mesh source request failed"), {
+        status: response.status,
+      });
+    return response.arrayBuffer();
+  };
   static mesh_work = (path, method, signal, body, work_version, timings) =>
     request_json(
       service_origin("tiles") +

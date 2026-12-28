@@ -367,3 +367,173 @@ test("worker retains numerical samples across preview buffer transfers", async (
     assert.equal(result.geometry.tones.length, 65536);
   }
 });
+
+import {
+  BlockSources,
+  frame as blockFrame,
+  unframe as blockRead,
+  dictionary as blockMap,
+} from "@fracto/sdk/terrain/BlockFrames.js";
+import { gzipSync as zipSource } from "node:zlib";
+
+test("block tab prefetches shared input, matches the worker, retries a lost reply and drains on pause", async (t) => {
+  const { create_window_reader_v3 } =
+    await import("@fracto/sdk/terrain/Window.js");
+  const { build_browser_mesh } =
+    await import("@fracto/sdk/terrain/BrowserMesh.js");
+  const { window_source_json } =
+    await import("@fracto/sdk/terrain/WindowWork.js");
+  const codes = ["010", "011", "012"];
+  const read = create_window_reader_v3({
+    source_generation: "test",
+    retain_json: true,
+    has: (c) => codes.includes(c),
+    read_tile: (c) =>
+      Array.from({ length: 256 }, () => Array(256).fill([1, Number(c)])),
+  });
+  const windows = await Promise.all(codes.map(read));
+  const expected = await Promise.all(
+    windows.map((w) =>
+      build_browser_mesh(JSON.parse(window_source_json(w)), w.metadata),
+    ),
+  );
+  const source = windows[0].tiles;
+  const cache = new Map(),
+    states = [],
+    pages = [],
+    bodies = [];
+  let done, received, resolveReceipt;
+  const finished = new Promise((r) => (done = r));
+  const pending = new Promise((r) => (resolveReceipt = r));
+  const g = new MeshGenerator({
+    profile: (p) => p.version === 3,
+    notify: (s) => {
+      states.push(s);
+      if (s.stage === "paused") done();
+    },
+    worker: () => ({
+      terminate() {},
+      async postMessage({ id, tile, metadata }) {
+        const result = await build_browser_mesh(tile, metadata, {
+          preview: true,
+          workCache: cache,
+        });
+        this.onmessage({ data: { ...result, id, cached: [...cache] } });
+      },
+    }),
+    async blockRequest(path, method, signal, body) {
+      if (path.endsWith("claim"))
+        return {
+          codes,
+          id: "a",
+          generation: "g",
+          lease_ms: 60000,
+          namespace: windows[0].metadata.namespace,
+          source_generation: "test",
+          profile: v3,
+        };
+      if (path.endsWith("sources")) {
+        pages.push(body.cursor);
+        const dict = blockMap(
+          windows
+            .slice(body.cursor * 2, body.cursor * 2 + 2)
+            .map((w) => w.metadata),
+        );
+        return blockFrame(
+          {
+            ...dict,
+            id: "a",
+            cursor: body.cursor,
+            next: body.cursor + 1,
+            offset: 0,
+            done: body.cursor === 1,
+          },
+          dict.sources.map(([code]) =>
+            body.cursor ? new Uint8Array(0) : zipSource(source.get(code).json),
+          ),
+        );
+      }
+      if (path.endsWith("results")) {
+        bodies.push(body);
+        if (bodies.length === 1) throw Error("lost receipt");
+        received = true;
+        g.pause();
+        await pending;
+        return {
+          sequence: 0,
+          credits: 32e6,
+          states: codes.map(() => "accepted"),
+        };
+      }
+      if (path.endsWith("progress"))
+        return {
+          events: body.cursor
+            ? []
+            : codes.map((code) => ({ code, status: "ready", bytes: 100 })),
+          cursor: 3,
+          pending: 0,
+          credits: 32e6,
+        };
+      throw Error("unexpected route");
+    },
+  });
+  t.after(() => g.stop());
+  g.start(true, 3, true);
+  for (let i = 0; i < 300 && !received; i++)
+    await new Promise((r) => setTimeout(r, 10));
+  assert.ok(received, states.at(-1)?.stage);
+  assert.deepEqual(pages, [0, 1]);
+  assert.deepEqual(bodies[0], bodies[1]);
+  assert.equal(g.stats.completed, 0);
+  const packet = blockRead(bodies[0]);
+  assert.equal(packet.parts.length, 3);
+  for (const [i, b] of packet.parts.entries())
+    assert.deepEqual(b, new Uint8Array(expected[i].compressed));
+  assert.equal(states.filter((s) => s.stage === "building").length, 3);
+  resolveReceipt();
+  await finished;
+  assert.equal(g.stats.accepted, 3);
+  assert.equal(g.stats.completed, 3);
+  assert.equal(g.stats.bytes, 300);
+  assert.equal(g.run, null);
+});
+
+test("block cache resolves hits before eviction and refetches changed identities", () => {
+  const cache = new BlockSources(3);
+  const original = new Uint8Array([1, 2]);
+  cache.remember({ sources: [["010", "old"]] }, new Map([["010", original]]));
+  original.fill(0);
+  assert.deepEqual(cache.hints(["011"]), [["010", "old"]]);
+  const page = new Map([["012", new Uint8Array(3)]]);
+  cache.remember(
+    {
+      sources: [
+        ["012", "other"],
+        ["010", "old"],
+      ],
+    },
+    page,
+  );
+  assert.deepEqual([...page.get("010")], [1, 2]);
+  assert.equal(cache.bytes, 2);
+  assert.equal(cache.entries.size, 1);
+  const miss = new Map();
+  cache.remember({ sources: [["010", "new"]] }, miss);
+  assert.equal(miss.size, 0);
+});
+
+test("block frames reject trailing bytes, truncated lengths and mixed source identities", () => {
+  const wire = blockFrame({}, [new Uint8Array(7)]);
+  assert.throws(() => blockRead(wire.subarray(0, -1)));
+  assert.throws(() => blockRead(new Uint8Array([...wire, 1])));
+  assert.throws(() => blockRead(wire, 5));
+  assert.throws(() =>
+    blockMap([
+      {
+        short_code: "010",
+        source_sha256: "a",
+        slots: [{ short_code: "010", source_sha256: "b" }],
+      },
+    ]),
+  );
+});

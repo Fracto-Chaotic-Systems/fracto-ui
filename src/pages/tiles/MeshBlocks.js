@@ -1,0 +1,323 @@
+import {
+  BlockSources,
+  BLOCK_PATH,
+  GROUP,
+  frame,
+  expand,
+  unframe,
+} from "@fracto/sdk/terrain/BlockFrames.js";
+import { cached_sources } from "@fracto/sdk/terrain/WindowWork.js";
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const key = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+const settled = (promise) => promise.catch((error) => ({ error }));
+function unwrap(result) {
+  if (result.error) throw result.error;
+  return result;
+}
+
+// Own the source cursor and receipt cursor separately. A claim covers a
+// square, while only the current and next source pages live in the tab.
+export class MeshBlocks {
+  constructor(generator, run) {
+    this.g = generator;
+    this.r = run;
+    this.seq = 0;
+    this.cursor = 0;
+    this.group = [];
+    this.bytes = 0;
+    this.sending = new Set();
+    this.pending = 0;
+    this.credits = 2 * GROUP;
+    this.sources = new BlockSources();
+    this.controller = new AbortController();
+  }
+  async send(action, body) {
+    const signal = this.controller.signal;
+    for (let i = 0; ; i++) {
+      try {
+        const reply = await this.g.blockRequest(
+          BLOCK_PATH + action,
+          action === "results" ? "PUT" : "POST",
+          AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+          body,
+        );
+        return reply;
+      } catch (e) {
+        if (
+          signal.aborted ||
+          i >= 5 ||
+          (e.status && e.status < 500 && e.status !== 429)
+        )
+          throw e;
+        await delay(Math.min(2000, 150 * 2 ** i));
+      }
+    }
+  }
+  release() {
+    clearTimeout(this.timer);
+    clearInterval(this.heartbeat);
+    this.controller.abort();
+    if (this.released) return;
+    this.released = true;
+    if (this.id)
+      this.g
+        .blockRequest(
+          BLOCK_PATH + "progress",
+          "POST",
+          AbortSignal.timeout(5000),
+          { ...this.id, release: true },
+        )
+        .catch(() => {});
+  }
+  async progress() {
+    if (this.poll) return this.poll;
+    this.poll = this.readProgress().finally(() => {
+      this.poll = null;
+    });
+    return this.poll;
+  }
+  async readProgress() {
+    const q = await this.send("progress", { ...this.id, cursor: this.cursor });
+    if (this.g.run !== this.r) return;
+    if (q.gap) this.gap = q.gap;
+    this.cursor = q.cursor;
+    this.credits = q.credits;
+    this.pending = q.pending;
+    for (const event of q.events) {
+      if (event.status === "ready") {
+        const stats = this.g.stats;
+        stats.completed++;
+        stats.bytes += event.bytes;
+        stats.rate =
+          (stats.completed * 60000) /
+          Math.max(1000, stats.elapsed + this.g.now() - this.r.started);
+      } else this.g.stats.failed++;
+    }
+    if (q.events.length)
+      this.g.emit("savedTile", { current: this.g.stats.current });
+  }
+  async page(cursor, cache) {
+    let offset = 0,
+      header;
+    const frames = new Map(),
+      start = this.g.now();
+    do {
+      const bytes = await this.send("sources", {
+        ...this.id,
+        cursor,
+        cache,
+        offset,
+      });
+      const packet = unframe(bytes);
+      header = packet.header;
+      if (
+        header.id !== this.id.id ||
+        header.cursor !== cursor ||
+        header.offset !== offset ||
+        header.next !== cursor + 1 ||
+        header.sources.length > 64 ||
+        (!packet.parts.length && header.sources.length)
+      )
+        throw Error("bad block cursor");
+      for (const part of packet.parts) {
+        const [code] = header.sources[offset++];
+        if (part.length) frames.set(code, part);
+      }
+    } while (offset < header.sources.length);
+    this.sources.remember(header, frames);
+    return {
+      header,
+      frames,
+      metadata: expand(header),
+      source: this.g.now() - start,
+    };
+  }
+  async upload(batch) {
+    const sequence = this.seq++;
+    const body = frame(
+      {
+        ...this.id,
+        sequence,
+        ack: this.ack,
+        results: batch.map((x) => x.info),
+      },
+      batch.map((x) => x.data),
+    );
+    const start = this.g.now();
+    const reply = await this.send("results", body);
+    if (this.g.run !== this.r) return;
+    if (reply.sequence !== sequence || reply.states.length !== batch.length)
+      throw Error("invalid block receipt");
+    this.ack = Math.round(this.g.now() - start);
+    this.credits = reply.credits;
+    for (const status of reply.states) {
+      if (status === "accepted" || status === "duplicate")
+        this.g.stats.accepted++;
+      else this.g.stats.failed++;
+    }
+    this.g.emit("uploading", { upload: this.ack });
+    await this.progress();
+  }
+  async flush() {
+    clearTimeout(this.timer);
+    if (!this.group.length) return;
+    const batch = this.group;
+    this.group = [];
+    this.bytes = 0;
+    const promise = settled(this.upload(batch)).then((reply) => {
+      this.sending.delete(promise);
+      if (reply?.error) this.error = reply.error;
+    });
+    this.sending.add(promise);
+  }
+  async room() {
+    const start = this.g.now();
+    while (!this.error && (this.sending.size >= 2 || this.credits < GROUP)) {
+      if (this.sending.size) await Promise.race(this.sending);
+      else {
+        await delay(200);
+        await this.progress();
+      }
+    }
+    if (this.error) throw this.error;
+    return this.g.now() - start;
+  }
+  async run() {
+    const g = this.g,
+      r = this.r;
+    const offer = await this.send("claim", {
+      request_id: key(),
+      build: "v3-blocks-1",
+    });
+    if (!offer?.id) return offer?.legacy ? "legacy" : "waiting";
+    const { id, generation } = offer;
+    this.id = { id, generation };
+    if (g.run !== r) {
+      this.release();
+      return;
+    }
+    if (
+      !g.profile(offer.profile) ||
+      offer.profile.version !== 3 ||
+      offer.codes.length > 625
+    )
+      throw Error("incompatible block");
+    const codes = new Set(offer.codes);
+    g.stats.accepted ??= 0;
+    this.heartbeat = setInterval(
+      () =>
+        this.progress().catch((e) => {
+          this.error = e;
+        }),
+      Math.max(100, Math.floor(offer.lease_ms / 3)),
+    );
+    const hints = () =>
+      Array.from(r.cached ?? [], ([c, s]) => [c, s.source_sha256]);
+    let index = 0;
+    let next = settled(
+      this.page(0, this.sources.hints(offer.codes.slice(0, 6), hints())),
+    );
+    while (!r.draining && g.run === r) {
+      let page = unwrap(await next);
+      const { header } = page;
+      // The next strip can omit this strip's halo before the current
+      // computation finishes. Refill evicted inputs on demand.
+      index += page.metadata.length;
+      const expected = this.sources.hints(offer.codes.slice(index, index + 6), [
+        ...hints(),
+        ...header.sources,
+      ]);
+      next =
+        header.done || r.draining
+          ? null
+          : settled(this.page(header.next, expected));
+      for (const m of page.metadata) {
+        if (g.run !== r || r.draining) break;
+        if (
+          !codes.delete(m.short_code) ||
+          m.namespace !== offer.namespace ||
+          m.source_generation !== offer.source_generation
+        )
+          throw Error("wrong centre");
+        const start = g.now();
+        const known = cached_sources(m, r.cached);
+        const need = [
+          ...new Set([m, ...m.slots].filter(Boolean).map((x) => x.short_code)),
+        ].filter((c) => !known.has(c));
+        if (need.some((c) => !page.frames.has(c))) {
+          const retry = await this.page(
+            header.cursor,
+            header.sources.filter(([c]) => page.frames.has(c) || known.has(c)),
+          );
+          for (const [code, data] of retry.frames) page.frames.set(code, data);
+        }
+        const block = need.map((c) => [c, page.frames.get(c).slice()]);
+        g.emit("loadingSource", { current: m.short_code, jobId: generation });
+        const result = await g.build(
+          r,
+          {
+            token: m.short_code,
+            metadata: m,
+            work_version: 3,
+            source_sha256: m.source_sha256,
+            window_sha256: m.window_sha256,
+            pipeline: true,
+          },
+          { block },
+        );
+        if (g.run !== r) return;
+        r.cached = new Map(result.cached);
+        const build = result.buildMs ?? g.now() - start;
+        g.emit("building", {
+          frame: { metadata: m, tile: m, geometry: result.geometry },
+          build,
+          preview: m.short_code,
+          scope: offer.scope,
+        });
+        if (this.bytes + result.compressed.byteLength > GROUP)
+          await this.flush();
+        const waited = await this.room();
+        if (!this.group.length)
+          this.timer = setTimeout(() => this.flush(), 2000);
+        this.group.push({
+          data: result.compressed,
+          info: {
+            code: m.short_code,
+            window: m.window_sha256,
+            sha: result.submitted_sha256,
+            timings: [page.source / page.metadata.length, build, waited]
+              .map(Math.round)
+              .join(","),
+          },
+        });
+        this.bytes += result.compressed.byteLength;
+        if (this.group.length >= 16 || this.bytes >= GROUP) await this.flush();
+        await this.room();
+      }
+      if (header.gap) {
+        g.stats.sourceFailure = header.gap;
+        g.stats.failed++;
+        break;
+      }
+      if (!next) break;
+    }
+    if (g.run !== r) return;
+    await this.flush();
+    await Promise.all(this.sending);
+    if (this.poll) await this.poll;
+    if (this.error) throw this.error;
+    do {
+      await this.progress();
+      if (this.pending) await delay(250);
+    } while (this.pending && g.run === r);
+    if (this.gap && !g.stats.sourceFailure) {
+      g.stats.sourceFailure = this.gap;
+      g.stats.failed++;
+    }
+    return g.stats.sourceFailure ? "sourceStopped" : "done";
+  }
+}

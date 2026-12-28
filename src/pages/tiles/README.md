@@ -105,3 +105,7 @@ HTTP response reconnects promptly with the same worker ID; pause/stop aborts an
 outstanding claim immediately. Existing tile builds still drain on pause. Per-tab
 rates remain that browser's contribution, including time sharing server capacity;
 adding clients does not promise unlimited aggregate CPU or disk throughput.
+
+## Operator mesh blocks
+
+MeshBlocks.js owns the Automate block lease, source prefetch, grouped uploads and completion cursor. Pause drains accepted work. Stop returns unused reservations. Open with ?singleMesh to compare the individual path. Existing previews use worker geometry in both modes.
