@@ -4,6 +4,7 @@
  * Numbers are in Blender's axes (x left, -y front, z up) and metres.
  */
 import { prepare_sash } from "./KitSash.js";
+import { bend_teeth } from "./KitTeeth.js";
 
 const TYPES = {
   f32: Float32Array,
@@ -98,13 +99,14 @@ export function open_kit(doc, buffer) {
       joints: sample.joints ? read_change(buffer, sample.joints) : null,
     })),
   );
-  return prepare_sash({
+  const kit = prepare_sash({
     ...doc,
     parts,
     changes,
     gene: Object.fromEntries(doc.genes.map((gene) => [gene.name, gene])),
     joint: Object.fromEntries(doc.skeleton.map((item, i) => [item.name, i])),
   });
+  return bend_teeth(kit);
 }
 
 export async function load_kit(file_url, request = fetch) {
