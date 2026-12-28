@@ -1,6 +1,6 @@
 /**
  * The lips lie on the teeth, and these stand in an arch. The model's face is almost a plane under the nose, and its smile
- * draws the corners of the mouth out to the sides within that plane. Here the lips keep their length, but
+ * draws the corners of the mouth out to the sides within that plane, as if the skin were rubber. Here the lips stretch only a little, and
  * run along an arch before the teeth, each docent's own: so in a smile the corners go back toward the ears more than apart, and the
  * skin about the mouth goes with them. Lengths are those of the kit's own face, in metres, x to the docent's left, y to the back, z up.
  */
@@ -16,6 +16,8 @@ const UP = [1.07, 1.108],
   DOWN = [1.05, 1.0],
   OUT = [0.034, 0.09],
   BACK = [-0.145, -0.095];
+const FORWARD = 0.012; // the most that the corners come forward again for that
+const GIVES = 0.4; // skin is elastic: of what a movement would lengthen the lips, so much remains
 // the skin over the teeth and gums is at least so thick; not on the lips themselves, that part before them
 const THICK = 0.0025;
 const LIPS = [0.003, 0.009];
@@ -117,35 +119,49 @@ export function cover_teeth(part, arch, skin, scale) {
 
 /**
  * Lays the lips on the arch of the teeth. Changes `skin`; `arch`: of the same docent, as large as that. `much`: 1 is all the way there.
+ * `before`: the skin at rest, from which this one has moved; the lips do not get much longer than they are there.
  */
-export function lay_lips(part, arch, skin, scale, much = 1) {
+export function lay_lips(part, arch, skin, scale, { much = 1, before } = {}) {
   const { upper } = lip_edges(part);
   if (!arch || upper.length < 3) return;
   const rest = part.position,
     front = min(...upper.map((i) => skin[i * 3 + 1])),
     gap = SIDE * scale,
     along = way_round(arch.half + gap, arch.half * DEEP + gap);
-  const sides = [1, -1].map((side) => {
-    // from the middle to the corner: place on the kit's face, and what lacks there
-    const row = upper
-        .filter((i) => rest[i * 3] * side > -1e-6)
-        .sort((a, b) => (rest[a * 3] - rest[b * 3]) * side),
-      out = [];
+  // from the middle to the corner: how far along each vertex is
+  const ways = (row, side, of) => {
+    const first = min(...upper.map((i) => of[i * 3 + 1]));
     let way = 0,
       last = null;
-    for (const i of row) {
-      const p = [skin[i * 3] * side, max(front, skin[i * 3 + 1])];
+    return row.map((i) => {
+      const p = [of[i * 3] * side, max(first, of[i * 3 + 1])];
       // the middle of the lip is drawn in a little: no way of its own
       way += last ? hypot(p[0] - last[0], p[1] - last[1]) : p[0];
       last = p;
-      const [x, y] = along(way);
-      out.push([
-        rest[i * 3] * side,
-        min(0, x - p[0]) * side,
-        max(0, front + y - skin[i * 3 + 1]),
-      ]);
-    }
-    return out;
+      return way;
+    });
+  };
+  const sides = [1, -1].map((side) => {
+    const row = upper
+        .filter((i) => rest[i * 3] * side > -1e-6)
+        .sort((a, b) => (rest[a * 3] - rest[b * 3]) * side),
+      way = ways(row, side, skin),
+      own = before ? ways(row, side, before).at(-1) : way.at(-1),
+      longer = max(0, way.at(-1) / own - 1),
+      by = (1 + GIVES * longer) / (1 + longer),
+      end = rest[row.at(-1) * 3] * side;
+    // place on the kit's face, and what lacks there
+    return row.map((i, k) => {
+      const [x, y] = along(way[k] * by),
+        at = rest[i * 3] * side,
+        // a shorter mouth lies further forward; its middle stays
+        least = by < 1 ? -FORWARD * scale * smooth(0.3, 0.8, at / end) : 0;
+      return [
+        at,
+        min(0, x - skin[i * 3] * side) * side,
+        max(least, front + y - skin[i * 3 + 1]),
+      ];
+    });
   });
   const lacks = (x) => {
     const list = sides[x < 0 ? 1 : 0],

@@ -543,7 +543,7 @@ export function smile_shapes(kit, shape, normal, age) {
   keep_room(part, body, all);
   const spread = all.slice(),
     arch = arch_of(shape.parts.teeth);
-  lay_lips(part, arch, all, scale);
+  lay_lips(part, arch, all, scale, { before: body });
   const laid = all.slice();
   round_cheeks(smiles.apples, normal, body, all, scale);
   round_mouth(part, normal, body, all, scale);
@@ -594,7 +594,7 @@ export function smile_shapes(kit, shape, normal, age) {
     curve_lips(part, body, moved);
     // on from a smile, the way that the teeth go
     for (let k = 0; k < moved.length; k++) moved[k] += spread[k] - body[k];
-    lay_lips(part, arch, moved, scale);
+    lay_lips(part, arch, moved, scale, { before: body });
     moves[name] = moved.map((x, k) => x - laid[k]);
   }
   const turns = normals_of(all, part.index, part.source);

@@ -101,7 +101,9 @@ export function shape_of(kit, genome, id = "") {
   }
   round_lobes(kit, parts.body);
   free_lip(kit, parts.body);
-  lay_lips(kit.parts.body, arch_of(parts.teeth), parts.body, 1, AT_REST);
+  lay_lips(kit.parts.body, arch_of(parts.teeth), parts.body, 1, {
+    much: AT_REST,
+  });
   soften_cheeks(kit, parts.body);
   const lids = parts.eyes && round_lids(kit, parts.body, parts.eyes, joints);
   // Stand on the ground, at this individual's height.

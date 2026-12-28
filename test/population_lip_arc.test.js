@@ -77,7 +77,7 @@ test("the corners of a wide mouth go back along the teeth, not apart", () => {
   // half of it is on the way there; without teeth nothing happens
   const half = smile.slice(),
     none = smile.slice();
-  lay_lips(part, arch_of(teeth), half, 1, 0.5);
+  lay_lips(part, arch_of(teeth), half, 1, { much: 0.5 });
   assert.ok(half[corner * 3 + 1] < laid[corner * 3 + 1]);
   assert.ok(half[corner * 3 + 1] > smile[corner * 3 + 1]);
   lay_lips(part, arch_of(undefined), none, 1);
@@ -121,4 +121,25 @@ test("a smile leaves room under the nose", () => {
   const calm = body.slice();
   keep_room(own, body, calm);
   assert.deepEqual(calm, body);
+});
+
+test("a smile stretches the lips only a little", () => {
+  const rest = part.position.slice(),
+    smile = rest.map((x, k) => (k % 3 ? x : x * 1.5)),
+    free = smile.slice(),
+    laid = smile.slice(),
+    calm = rest.slice(),
+    same = rest.slice(),
+    arch = arch_of(teeth);
+  lay_lips(part, arch, free, 1);
+  lay_lips(part, arch, laid, 1, { before: rest });
+  // narrower than it would be, and its corners less far back
+  assert.ok(wide(laid) < wide(free) - 0.003);
+  assert.ok(laid[corner * 3 + 1] < free[corner * 3 + 1] - 0.003);
+  // but still wider than the same mouth at rest
+  lay_lips(part, arch, calm, 1, { before: rest });
+  assert.ok(wide(laid) > wide(calm) + 0.001);
+  // and what does not stretch is laid as ever
+  lay_lips(part, arch, same, 1);
+  assert.deepEqual(calm, same);
 });
