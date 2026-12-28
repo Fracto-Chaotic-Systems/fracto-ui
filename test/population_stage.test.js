@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { WORLD_LAYOUTS } from "@fracto/sdk/game/WorldLayouts.js";
-import {
-  moment_of,
-  stage_of,
-} from "../src/pages/games/population/PopulationScene.js";
+import { moment_of } from "../src/pages/games/population/KitMovement.js";
+import { stage_of } from "../src/pages/games/population/PopulationScene.js";
 import {
   SPACING,
   team_lines,

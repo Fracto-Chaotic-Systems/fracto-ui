@@ -17,6 +17,7 @@ import CoolTree from "../../utils/ui/CoolTree.jsx";
 import { InventoryLayout } from "./InventoryStyles.jsx";
 import { ARRIVAL_MOVEMENT } from "./pedestal/Arrival.js";
 import { load_kit } from "./population/KitFile.js";
+import { ground_of } from "./population/KitLayers.js";
 import {
   create_movement_library,
   kit_url,
@@ -101,6 +102,8 @@ export default function GamesPopulation() {
     ),
     [script, set_script] = useState(null), // the one that plays
     [step, set_step] = useState(null),
+    [under, set_under] = useState("idle"), // what a layer, such as a greeting, lies on
+    [lies_on, set_lies_on] = useState(null), // and what the one that plays does; null: it is none
     [status, set_status] = useState("loading"),
     [saving, set_saving] = useState(null);
   const { movement } = act;
@@ -236,16 +239,21 @@ export default function GamesPopulation() {
         },
       );
     else
-      library(movement).then(
-        (item) => current && scene.current?.play(item),
+      library(movement, under).then(
+        (item) => {
+          if (!current) return;
+          set_lies_on(item.base ? ground_of(item).name : null);
+          scene.current?.play(item);
+        },
         () => current && set_status("movement_failed"),
       );
     return () => {
       current = false;
       set_script(null);
       set_step(null);
+      set_lies_on(null);
     };
-  }, [kit, act, library]);
+  }, [kit, act, under, library]);
   useEffect(() => {
     scene.current?.set_playing(playing);
   }, [kit, playing]);
@@ -502,6 +510,21 @@ export default function GamesPopulation() {
                         on_choose={choose}
                         lead={[["", text("rest")]]}
                       />
+                      {lies_on && data.movements.under.length > 0 && (
+                        <label>
+                          {text("under")}{" "}
+                          <select
+                            value={lies_on}
+                            onChange={(event) => set_under(event.target.value)}
+                          >
+                            {data.movements.under.map((name) => (
+                              <option key={name} value={name}>
+                                {act_label(name)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     </PopulationTab>
                     <PopulationTab hidden={tab !== 1}>
                       {data.scripts ? (

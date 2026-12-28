@@ -43,12 +43,14 @@ test("the lists are read with their groups, or without", async () => {
       answer({
         movements: ["idle", "eye_roll"],
         groups: [{ title: "Eyes", movements: ["eye_roll"] }],
+        under: ["idle"],
       }),
       "/",
     ),
     {
       names: ["idle", "eye_roll"],
       groups: [{ title: "Eyes", names: ["eye_roll"] }],
+      under: ["idle"],
     },
   );
   assert.deepEqual(

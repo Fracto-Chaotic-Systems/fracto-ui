@@ -7,6 +7,7 @@ import {
   detail_of,
 } from "./KitCharacter.js";
 import { LEVEL_ERRORS } from "./KitDetail.js";
+import { moment_of } from "./KitMovement.js";
 import { set_light } from "./PopulationEffects.js";
 import { pattern_hue } from "./PopulationReview.js";
 import { PILE, create_stage_floor } from "./StageFloor.js";
@@ -26,7 +27,6 @@ const FEET = 0.09; // metres by which a docent's feet are ahead of its middle
 const STAGGER = 0.13; // seconds between one arrival and the next
 const STEP_BEFORE = 0.6; // seconds of the step before, when one is chosen
 const SCRIPT_REST = 2; // seconds after a script, before it begins again
-const REST_SECONDS = 1.2; // on the carpet, before a hop begins again from the pedestal
 
 const TELL_MS = 500;
 const ROUND = 1.1; // metres about the hips that hold all of a docent, hair and hop
@@ -42,16 +42,6 @@ const device = () => ({
 const PEDESTAL = { at: [0, 0, 0], turn: 0 };
 /** Where a movement is to be looked at, from the pedestal: { at, turn }, in the kit's axes. */
 export const stage_of = (movement) => movement?.stage ?? PEDESTAL;
-
-/** Seconds into a movement that is played over and over; one that ends elsewhere rests there. */
-export function moment_of(movement, alive) {
-  // the last frame of a cycle is its first again
-  if (movement.cycle) return alive % ((movement.frames - 1) / movement.fps);
-  const long = movement.frames / movement.fps;
-  if (!movement.travels) return alive % long;
-  const t = alive % (long + 1.5 * REST_SECONDS);
-  return Math.max(0, t - REST_SECONDS / 2); // held at its first and last frames
-}
 
 /**
  * Shows one individual, or a whole team, assembled live from the kit.

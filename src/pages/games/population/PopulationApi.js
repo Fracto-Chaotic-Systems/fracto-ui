@@ -1,3 +1,4 @@
+import { stack_movements } from "./KitLayers.js";
 import { open_movement } from "./KitMovement.js";
 import { prepare_script } from "./KitScript.js";
 
@@ -34,11 +35,14 @@ const listed = (kind, { [kind]: names, groups = [] }) => ({
   groups: groups.map(({ title, [kind]: own }) => ({ title, names: own })),
 });
 
-export const list_movements = async (species, request = fetch, base) =>
-  listed(
-    "movements",
-    await send(request, `${root(species, base)}/movements/index.json`),
+/** With `under`: what a movement that is a layer can be laid over. */
+export const list_movements = async (species, request = fetch, base) => {
+  const index = await send(
+    request,
+    `${root(species, base)}/movements/index.json`,
   );
+  return { ...listed("movements", index), under: index.under ?? [] };
+};
 
 /** The species' scripts; null, where the service does not serve them (yet). */
 export const list_scripts = (species, request = fetch, base) =>
@@ -58,10 +62,10 @@ export const load_script = (species, name, movement, request = fetch, base) =>
       ),
   });
 
-/** One movement, fetched the first time it is asked for. */
+/** One movement, `library(name, under)`, fetched the first time it is asked for. `under`: what it lies on, if it is a layer (KitLayers.js). */
 export function create_movement_library(species, request = fetch, base) {
   const known = new Map();
-  return (name) => {
+  return stack_movements((name) => {
     if (!known.has(name)) {
       const loading = send(
         request,
@@ -71,7 +75,7 @@ export function create_movement_library(species, request = fetch, base) {
       known.set(name, loading);
     }
     return known.get(name);
-  };
+  });
 }
 
 export const save_review = (

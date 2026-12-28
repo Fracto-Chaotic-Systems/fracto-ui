@@ -32,6 +32,10 @@ export function open_movement(doc) {
       hypot(...root.slice(-3)) > 0.05 &&
       hypot(...root.slice(0, 3)) < 0.05,
     values: each(doc.values, (text) => decode(text, 1 / 10000)),
+    // of a layer: how far each joint is taken over, frame by frame
+    ...(doc.over
+      ? { much: new Map(each(doc.much, (text) => decode(text, 1 / 10000))) }
+      : {}),
   };
 }
 
@@ -100,11 +104,60 @@ const ease = (t) => {
   return x * x * (3 - 2 * x);
 };
 
+const REST_SECONDS = 1.2; // before and after a movement that ends elsewhere
+/** Seconds into a movement that is played over and over; one that ends elsewhere rests there. */
+export function moment_of(movement, alive) {
+  // the last frame of a cycle is its first again
+  if (movement.cycle) return alive % ((movement.frames - 1) / movement.fps);
+  const long = movement.frames / movement.fps;
+  if (!movement.travels) return alive % long;
+  const t = alive % (long + 1.5 * REST_SECONDS);
+  return Math.max(0, t - REST_SECONDS / 2); // held at its first and last frames
+}
+
+/** The moment of what lies under a layer: another layer keeps time with it, a movement goes on for itself. */
+const beneath = ({ base }, seconds, alive) =>
+  base.base ? seconds : moment_of(base, alive);
+
+/** What a layer does to the pose of what it lies on. Changes the pose. */
+function lay(body, layer, seconds, pose) {
+  const f = max(0, min(layer.frames - 1, seconds * layer.fps)),
+    { turns, places, values } = pose;
+  for (const [name, list] of layer.turns) {
+    const j = body.joint[name];
+    if (j === undefined) continue;
+    const own = read(list, 4, f);
+    if (layer.adds?.includes(name)) {
+      turns[j] = multiply(turns[j], own);
+      continue;
+    }
+    const track = layer.much.get(name),
+      by = track ? read(track, 1, f)[0] : 1,
+      to = multiply(body.rest_turn[j], own);
+    // the shortest way there from wherever it is
+    turns[j] = multiply(turns[j], partly(multiply(inverse(turns[j]), to), by));
+  }
+  for (const [name, list] of layer.values)
+    values[name] =
+      (values[name] ?? 0) + read(list, 1, f)[0] * (1 - (values[name] ?? 0));
+  for (const rule of layer.rules ?? [])
+    RULES[rule.rule]?.(body, turns, rule, f, layer, values, places);
+  return pose;
+}
+
 /**
  * The pose of one individual at a moment of a movement:
  * local rotation per joint, local position per joint, and named values.
+ * `alive`: seconds that run on past its end, for what lies under a layer.
  */
-export function pose_at(body, movement, seconds) {
+export function pose_at(body, movement, seconds, alive = seconds) {
+  if (movement.base)
+    return lay(
+      body,
+      movement,
+      seconds,
+      pose_at(body, movement.base, beneath(movement, seconds, alive), alive),
+    );
   const f = max(0, min(movement.frames - 1, seconds * movement.fps));
   const turns = body.rest_turn.map((q) => q),
     places = body.rest_place.map((p) => p),
@@ -133,11 +186,15 @@ export function pose_at(body, movement, seconds) {
 }
 
 /** Only the values of a movement, at any moment of it. */
-export function values_at(movement, seconds) {
-  const f = max(0, min(movement.frames - 1, seconds * movement.fps));
-  return Object.fromEntries(
-    movement.values.map(([name, list]) => [name, read(list, 1, f)[0]]),
-  );
+export function values_at(movement, seconds, alive = seconds) {
+  const f = max(0, min(movement.frames - 1, seconds * movement.fps)),
+    under = movement.base
+      ? values_at(movement.base, beneath(movement, seconds, alive), alive)
+      : {};
+  for (const [name, list] of movement.values)
+    under[name] =
+      (under[name] ?? 0) + read(list, 1, f)[0] * (1 - (under[name] ?? 0));
+  return under;
 }
 
 /** Joint positions and turns in the character's space, for some joints. */

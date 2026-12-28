@@ -865,11 +865,11 @@ export function create_character(
     play(movement, seconds, extra, alive = seconds) {
       if (movement)
         this.show(
-          pose_at(body, movement, seconds),
+          pose_at(body, movement, seconds, alive),
           extra,
           alive,
-          values_at(movement, seconds + LEAD),
-          movement.cycle,
+          values_at(movement, seconds + LEAD, alive + LEAD),
+          movement.cycle || movement.clings,
         );
       else this.show(pose_at(body, STILL, 0), extra, alive);
     },
