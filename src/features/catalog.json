@@ -2739,6 +2739,10 @@
           "source": "src/settings/GamesSettings.jsx"
         },
         {
+          "key": "games/population_effects",
+          "source": "src/settings/GamesSettings.jsx"
+        },
+        {
           "key": "games/population_selection",
           "source": "src/settings/GamesSettings.jsx"
         },
@@ -2751,7 +2755,7 @@
       "purpose": "Review and refine every docent of the game, assembled in the browser from one shared kit and a genome: look, play movements and scripts (movements in a row), change characteristics, see a torch's or world's docents together, and record a verdict and a note.",
       "inputs": [
         "Selection in the tree Torch / World / docent, and a filter by verdict",
-        "Tabs of the right panel: attributes, movements, scripts; a movement or script to start, a script's step, whole-figure or head view (view only, not saved)",
+        "Motion, script, effects and design tabs with saved lighting settings, movement and script playback, and whole-figure or head view",
         "Characteristics, verdict and note per docent (saved)"
       ],
       "access": "service-api",
