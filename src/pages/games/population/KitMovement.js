@@ -3,6 +3,7 @@
  * of joints away from rest, values of face shapes and hair states, 30 times a second.
  * One file serves every docent; what depends on the individual is worked out here.
  */
+import { joined, wear } from "./KitExpressions.js";
 import { gaze_at, look, look_at } from "./KitGaze.js";
 import { shape_hand } from "./KitHand.js";
 
@@ -16,7 +17,8 @@ const decode = (text, scale) => {
   return Float32Array.from(raw, (x) => x * scale);
 };
 
-export function open_movement(doc) {
+/** `expressions`: what the names of the faces it wears stand for (KitExpressions.js). */
+export function open_movement(doc, expressions = null) {
   if (doc?.schema !== MOVEMENT_SCHEMA) throw new Error("movement_schema");
   const each = (object, change) =>
     Object.entries(object ?? {}).map(([name, value]) => [name, change(value)]);
@@ -32,7 +34,11 @@ export function open_movement(doc) {
       root.length > 3 &&
       hypot(...root.slice(-3)) > 0.05 &&
       hypot(...root.slice(0, 3)) < 0.05,
-    values: each(doc.values, (text) => decode(text, 1 / 10000)),
+    values: wear(
+      each(doc.values, (text) => decode(text, 1 / 10000)),
+      each(doc.expressions, (text) => decode(text, 1 / 10000)),
+      expressions,
+    ),
     // of a layer: how far each joint is taken over, frame by frame
     ...(doc.over
       ? { much: new Map(each(doc.much, (text) => decode(text, 1 / 10000))) }
@@ -165,8 +171,7 @@ function lay(body, layer, seconds, pose) {
     turns[j] = multiply(turns[j], partly(multiply(inverse(turns[j]), to), by));
   }
   for (const [name, list] of layer.values)
-    values[name] =
-      (values[name] ?? 0) + read(list, 1, f)[0] * (1 - (values[name] ?? 0));
+    values[name] = joined(values[name] ?? 0, read(list, 1, f)[0]);
   for (const rule of layer.rules ?? [])
     RULES[rule.rule]?.(body, turns, rule, f, layer, values, places);
   return pose;
@@ -241,8 +246,7 @@ export function values_at(
         )
       : {};
   for (const [name, list] of movement.values)
-    under[name] =
-      (under[name] ?? 0) + read(list, 1, f)[0] * (1 - (under[name] ?? 0));
+    under[name] = joined(under[name] ?? 0, read(list, 1, f)[0]);
   return under;
 }
 

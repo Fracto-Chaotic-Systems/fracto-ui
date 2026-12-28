@@ -1,3 +1,4 @@
+import { open_expressions } from "./KitExpressions.js";
 import { stack_movements } from "./KitLayers.js";
 import { open_movement } from "./KitMovement.js";
 import { prepare_script } from "./KitScript.js";
@@ -69,17 +70,26 @@ export const load_script = (species, name, movement, request = fetch, base) =>
 /** One movement, `library(name, under)`, fetched the first time it is asked for. `under`: what it lies on, if it is a layer, or a list of that (KitLayers.js). */
 export function create_movement_library(species, request = fetch, base) {
   const known = new Map();
-  return stack_movements((name) => {
+  const once = (name, open) => {
     if (!known.has(name)) {
       const loading = send(
         request,
         `${root(species, base)}/movements/${encodeURIComponent(name)}.json`,
-      ).then(open_movement);
+      ).then(open);
       loading.catch(() => known.delete(name)); // so that it can be tried again
       known.set(name, loading);
     }
     return known.get(name);
-  });
+  };
+  // what the faces of all movements look like is in one file, beside them
+  return stack_movements((name) =>
+    once(name, async (doc) =>
+      open_movement(
+        doc,
+        doc.expressions ? await once("expressions", open_expressions) : null,
+      ),
+    ),
+  );
 }
 
 export const save_review = (
