@@ -35,6 +35,7 @@ import { create_hair_mesh } from "./KitHairMaterial.js";
 import {
   draw_mouth,
   lip_shade,
+  mouth_back,
   mouth_places,
   shade_mouth,
 } from "./KitMouth.js";
@@ -707,7 +708,22 @@ export function create_character(
     );
     if (surfaces[0]?.name === "body")
       skin = { mesh: meshes.at(-1), source: surfaces[0].source };
-    if (skin && !lips) lips = lip_shade(kit, skin.mesh, skin.source);
+    if (skin && !lips) {
+      lips = lip_shade(kit, skin.mesh, skin.source);
+      const back = mouth_back(made.geometry);
+      if (back.index.count) {
+        in_mouth.push(
+          new THREE.MeshBasicMaterial({
+            color: 0x120403,
+            side: THREE.BackSide,
+          }),
+        );
+        add_mesh("mouth", in_mouth.at(-1), {
+          geometry: back,
+          names: made.names,
+        });
+      }
+    }
   }
   const lashes = lash_surface(kit, genome, shape, id, faces);
   if (lashes)

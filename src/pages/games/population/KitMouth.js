@@ -5,6 +5,7 @@
  * rim of the lips, which would else mirror the sky), 2 deep inside, where it is dark. Besides, the upper lip throws a
  * shade on the teeth, or on the gums when they show, wherever it is at the moment. Lengths are those of the kit's own face, in metres, y to the back, z up.
  */
+import * as THREE from "three";
 import { normals_of } from "./KitGenes.js";
 import { neighbours } from "./KitLids.js";
 import { REACH, STEPS, heights } from "./KitLidShade.js";
@@ -13,17 +14,28 @@ import { smooth } from "./KitMath.js";
 const PALATE = [0, -0.075, 1.105]; // a point inside
 const MIDDLE = -0.06; // y of the middle of the head
 const LINING = [0, 0.004]; // so far behind the lips it begins to be dark; is dark
+const CHEEK = [0.002, 0.011]; // the same at the corners
+const LOWER = [0.001, 0.007]; // and on the lower lip
 const RIM = [0.001, 0.007]; // on the lips: no shine; as on the face
 // round the row of teeth, from its middle: degrees at which it begins to grow darker; at which it is dark
 const ROW = [15, 115],
   ROW_MIDDLE = -0.115; // well back, as the lower row is narrower than the upper
 const TONGUE = [-0.158, -0.12];
 const SHADE = [0.02, 0.115]; // how far below the lip its shade is whole; ends, in shares of `wide`
+const LIP = 0.016; // so far out from the edge the skin is measured
+const AROUND = 0.03; // so far it belongs to the lips at all
 const known = new WeakMap(),
+  linings = new WeakMap(),
+  sides = new WeakMap(),
   edges = new WeakMap();
 
 /** The skin inside the mouth, from the palate out to the lips: vertex -> metres behind them; on the lips themselves, less than 0. */
 export function lining_of(part) {
+  if (!linings.has(part)) linings.set(part, find_lining(part));
+  return linings.get(part);
+}
+
+function find_lining(part) {
   const { position, index, source, count } = part,
     normal = normals_of(position, index, source),
     near = neighbours(part),
@@ -90,7 +102,7 @@ export function lining_of(part) {
     for (const i of last)
       for (const k of near[i]) {
         const d = out.get(i) + apart(i, k);
-        if (!inside.has(k) && d < RIM[1] && d < (out.get(k) ?? Infinity)) {
+        if (!inside.has(k) && d < LIP && d < (out.get(k) ?? Infinity)) {
           out.set(k, d);
           next.add(k);
         }
@@ -108,8 +120,19 @@ export function mouth_depth(part, name) {
   const { position, index, source, count } = part;
   if (name === "body") {
     deep = new Float32Array(count);
-    for (const [i, d] of lining_of(part))
-      deep[i] = d > 0 ? 1 + smooth(...LINING, d) : 1 - smooth(...RIM, -d);
+    const { upper } = lip_edges(part),
+      lips = lips_of(part),
+      wide = Math.max(...upper.map((i) => position[i * 3]));
+    for (const [i, d] of lining_of(part)) {
+      const x = position[i * 3],
+        // the cheek has a thickness: at the corners the light goes a little way round it, and over the lower lip
+        corner = smooth(0.7, 0.95, Math.abs(x) / wide),
+        below = lips.get(i)?.lip === "lower",
+        [from, to] = LINING.map((far, k) =>
+          Math.max(far, corner * CHEEK[k], below ? LOWER[k] : 0),
+        );
+      deep[i] = d > 0 ? 1 + smooth(from, to, d) : 1 - smooth(...RIM, -d);
+    }
   } else if (name === "teeth" || name === "tongue") {
     const normal = normals_of(position, index, source);
     deep = Float32Array.from({ length: count }, (_, i) => {
@@ -152,6 +175,57 @@ export function lip_edges(part) {
     edges.set(part, { upper: line(-1), lower: line(1) });
   }
   return edges.get(part);
+}
+
+/**
+ * The skin about the mouth, inside and out: vertex -> { lip, far }: which lip it goes with, and metres from the edge of that. At rest the lips overlap, so
+ * that is found along the skin.
+ */
+export function lips_of(part) {
+  if (sides.has(part)) return sides.get(part);
+  const { position } = part,
+    near = neighbours(part),
+    out = new Map();
+  let last = [];
+  for (const [lip, row] of Object.entries(lip_edges(part)))
+    for (const i of row) {
+      out.set(i, { lip, far: 0 });
+      last.push(i);
+    }
+  while (last.length) {
+    const next = new Set();
+    for (const i of last)
+      for (const k of near[i]) {
+        const far =
+          out.get(i).far +
+          Math.hypot(
+            ...[0, 1, 2].map((c) => position[i * 3 + c] - position[k * 3 + c]),
+          );
+        if (far < AROUND && far < (out.get(k)?.far ?? Infinity)) {
+          out.set(k, { lip: out.get(i).lip, far });
+          next.add(k);
+        }
+      }
+    last = [...next];
+  }
+  // round the corners the nearest edge may be that of the other lip; outside, above is above
+  const depth = lining_of(part),
+    line = Object.values(lip_edges(part)).map((row) => {
+      const at = row.map((i) => [position[i * 3], position[i * 3 + 2]]);
+      return (x) => {
+        const k = at.findIndex(([own]) => own >= x);
+        if (k <= 0) return at.at(k)?.[1] ?? 0;
+        const [a, b] = [at[k - 1], at[k]];
+        return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1);
+      };
+    });
+  for (const [i, item] of out)
+    if (item.far > 0 && (depth.get(i) ?? -1) <= 0) {
+      const [x, , z] = position.subarray(i * 3, i * 3 + 3);
+      item.lip = z > (line[0](x) + line[1](x)) / 2 ? "upper" : "lower";
+    }
+  sides.set(part, out);
+  return out;
 }
 
 /**
@@ -232,6 +306,43 @@ float lipShade() {
         "outgoingLight *= mix(vec3(1.0), vec3(0.32, 0.23, 0.22), underLip);\n#include <opaque_fragment>",
       );
   };
+}
+
+/**
+ * The reverse of the lining and of the lips, dark: where it turns over in a wide mouth, one would else look through the head. Only the vertices of these: a small
+ * mesh, with their joints and face shapes. `geometry`: of the skin, with its `mouthDeep`.
+ */
+export function mouth_back(geometry) {
+  const { attributes, morphAttributes, index } = geometry,
+    deep = attributes.mouthDeep.array,
+    own = new Map(),
+    faces = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const face = [0, 1, 2].map((k) => index.array[i + k]);
+    if (face.some((v) => deep[v] < 1)) continue;
+    for (const v of face) {
+      if (!own.has(v)) own.set(v, own.size);
+      faces.push(own.get(v));
+    }
+  }
+  const pick = ({ array, itemSize, normalized, name }) => {
+    const out = new array.constructor(own.size * itemSize);
+    for (const [v, at] of own)
+      for (let c = 0; c < itemSize; c++)
+        out[at * itemSize + c] = array[v * itemSize + c];
+    const made = new THREE.BufferAttribute(out, itemSize, normalized);
+    made.name = name;
+    return made;
+  };
+  const made = new THREE.BufferGeometry();
+  for (const name of ["position", "skinIndex", "skinWeight"])
+    made.setAttribute(name, pick(attributes[name]));
+  if (morphAttributes.position) {
+    made.morphAttributes.position = morphAttributes.position.map(pick);
+    made.morphTargetsRelative = true;
+  }
+  made.setIndex(faces);
+  return made;
 }
 
 /** Takes the light away in there, shine and all, for a shader of Three.js. */

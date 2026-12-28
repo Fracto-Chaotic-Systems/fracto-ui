@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as THREE from "three";
 import {
   draw_mouth,
   lip_edges,
   lining_of,
   lip_shade,
+  lips_of,
+  mouth_back,
   mouth_depth,
   mouth_places,
   shade_mouth,
 } from "../src/pages/games/population/KitMouth.js";
-import { curve_lips } from "../src/pages/games/population/KitSmile.js";
+import {
+  curve_lips,
+  round_mouth,
+} from "../src/pages/games/population/KitSmile.js";
 
 /** A head like a trumpet: a face outside, that turns in at the lips (y -0.18) and goes back to the palate. */
 function pipe() {
@@ -171,4 +177,71 @@ test("a smile bends the lips in a curve, not in two straight lines", () => {
   // the chin and the nose have no part in it
   for (const i of all)
     if (radius(i) > 0.055) assert.equal(moved[i * 3 + 2], straight[i * 3 + 2]);
+});
+
+test("the skin about the mouth knows its lip, along the skin", () => {
+  const { upper, lower } = lip_edges(part),
+    lips = lips_of(part),
+    depth = lining_of(part);
+  for (const i of upper) assert.equal(lips.get(i).far, 0);
+  for (const i of lower) assert.equal(lips.get(i).far, 0);
+  assert.ok(lips.size > upper.length + lower.length);
+  for (const [i, { lip, far }] of lips) {
+    assert.ok(far < 0.03);
+    const above = part.position[i * 3 + 2] - 1.105;
+    if ((depth.get(i) ?? -1) < 0 && Math.abs(above) > 0.005)
+      assert.equal(lip, above > 0 ? "upper" : "lower");
+  }
+});
+
+test("a smiling mouth keeps its thickness and ends round", () => {
+  const body = part.position,
+    normal = new Float32Array(body.length),
+    { upper, lower } = lip_edges(part);
+  for (const i of all) normal[i * 3 + 1] = -1; // all skin looks to the front
+  const moved = Float32Array.from(body);
+  round_mouth(part, normal, body, moved, 1);
+  assert.ok(moved.every(Number.isFinite));
+  // the middle of the lower lip comes out, the upper one stays
+  const middle = (row) => row[row.length >> 1],
+    out = (i) => body[i * 3 + 1] - moved[i * 3 + 1];
+  assert.ok(out(middle(lower)) > 0.001, `${out(middle(lower))}`);
+  assert.ok(Math.abs(out(middle(upper))) < 0.0005);
+  // at the ends the lips part, and never cross
+  for (const i of upper) assert.ok(moved[i * 3 + 2] >= body[i * 3 + 2] - 1e-6);
+  for (const i of lower) assert.ok(moved[i * 3 + 2] <= body[i * 3 + 2] + 1e-6);
+  // the face stays
+  for (const i of all)
+    if (!lips_of(part).has(i))
+      for (let c = 0; c < 3; c++)
+        assert.equal(moved[i * 3 + c], body[i * 3 + c]);
+});
+
+test("the dark reverse of the mouth holds the inside only, and moves with it", () => {
+  const geometry = new THREE.BufferGeometry(),
+    deep = mouth_depth(part, "body"),
+    morph = new THREE.BufferAttribute(
+      part.position.map((x) => x * 2),
+      3,
+    );
+  geometry.setAttribute(
+    "position",
+    new THREE.BufferAttribute(part.position, 3),
+  );
+  geometry.setAttribute("mouthDeep", new THREE.BufferAttribute(deep, 1));
+  for (const name of ["skinIndex", "skinWeight"])
+    geometry.setAttribute(
+      name,
+      new THREE.BufferAttribute(new Float32Array(part.count * 4), 4),
+    );
+  geometry.setIndex(new THREE.BufferAttribute(part.index, 1));
+  morph.name = "smile";
+  geometry.morphAttributes.position = [morph];
+  const back = mouth_back(geometry),
+    { array, count } = back.attributes.position,
+    [moved] = back.morphAttributes.position;
+  assert.ok(count > 0 && count < part.count);
+  assert.ok(count <= deep.filter((d) => d >= 1).length);
+  assert.equal(moved.name, "smile");
+  array.forEach((x, k) => assert.equal(moved.array[k], x * 2));
 });
