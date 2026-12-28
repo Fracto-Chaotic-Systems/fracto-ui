@@ -74,7 +74,7 @@ test("the front teeth keep their light, their backs and the back ones do not", (
       "teeth",
     );
   assert.ok(front[0] < 0.1 && front[3] === 2);
-  assert.ok(back[0] > 1.9);
+  assert.ok(back[0] > 1.7);
   assert.deepEqual(
     [...mouth_places(row, { name: "teeth", source: [3, 0], count: 2 }, 3)],
     [front[3], front[0], 0],

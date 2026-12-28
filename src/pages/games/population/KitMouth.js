@@ -15,10 +15,10 @@ const MIDDLE = -0.06; // y of the middle of the head
 const LINING = [0, 0.004]; // so far behind the lips it begins to be dark; is dark
 const RIM = [0.001, 0.007]; // on the lips: no shine; as on the face
 // round the row of teeth, from its middle: degrees at which it begins to grow darker; at which it is dark
-const ROW = [8, 58],
+const ROW = [12, 88],
   ROW_MIDDLE = -0.13;
 const TONGUE = [-0.158, -0.12];
-const SHADE = [0, 0.24]; // how far below the lip its shade is whole; ends, in shares of `wide`
+const SHADE = [0.02, 0.115]; // how far below the lip its shade is whole; ends, in shares of `wide`
 const known = new WeakMap(),
   edges = new WeakMap();
 
@@ -123,7 +123,7 @@ export function mouth_depth(part, name) {
           Math.hypot(...out);
       const dark = Math.max(
         Math.min(1, Math.max(0, (round - ROW[0]) / (ROW[1] - ROW[0]))) ** 0.8,
-        smooth(0, 0.6, -facing),
+        0.8 * smooth(0.5, 1, -facing),
       );
       return dark + Math.min(1, 4 * dark);
     });
