@@ -4,6 +4,7 @@
  * One file serves every docent; what depends on the individual is worked out here.
  */
 import { gaze_at, look, look_at } from "./KitGaze.js";
+import { shape_hand } from "./KitHand.js";
 
 export const MOVEMENT_SCHEMA = "fracto-movement/1";
 const ROOT = "Root"; // moves through the room, in metres, the same for everyone
@@ -348,6 +349,41 @@ const RULES = {
     const lift = wanted * body.reach[pelvis] - low,
       move = rotate(inverse(up < 0 ? [0, 0, 0, 1] : turns[up]), [0, 0, lift]);
     places[pelvis] = places[pelvis].map((x, k) => x + move[k]);
+  },
+  /**
+   * The fingers of one hand take a shape (KitHand.js), worked out once per individual; `much`, for each
+   * frame how far, from wherever they are.
+   */
+  hand(body, turns, { side, shape, much }, f) {
+    const hand = body.hands?.[side],
+      i = min(much.length - 1, Math.floor(f)),
+      by = much[i] + (much[min(much.length - 1, i + 1)] - much[i]) * (f - i);
+    if (!hand || by <= 0) return;
+    hand.fits ??= new Map();
+    const key = JSON.stringify(shape);
+    if (!hand.fits.has(key)) {
+      let above;
+      hand.fits.set(
+        key,
+        shape_hand(hand, shape).turns.map(([j, change, n]) => {
+          const own = n ? multiply(inverse(above), change) : change,
+            rest = body.rest[j];
+          above = change;
+          return [
+            j,
+            multiply(
+              body.rest_turn[j],
+              multiply(inverse(rest), multiply(own, rest)),
+            ),
+          ];
+        }),
+      );
+    }
+    for (const [j, to] of hand.fits.get(key))
+      turns[j] = multiply(
+        turns[j],
+        partly(multiply(inverse(turns[j]), to), by),
+      );
   },
   /** Hands carry on the line of the forearms. */
   hands_follow_arms(body, turns) {
