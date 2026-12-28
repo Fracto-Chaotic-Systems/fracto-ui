@@ -15,8 +15,8 @@ const MIDDLE = -0.06; // y of the middle of the head
 const LINING = [0, 0.004]; // so far behind the lips it begins to be dark; is dark
 const RIM = [0.001, 0.007]; // on the lips: no shine; as on the face
 // round the row of teeth, from its middle: degrees at which it begins to grow darker; at which it is dark
-const ROW = [12, 88],
-  ROW_MIDDLE = -0.13;
+const ROW = [15, 115],
+  ROW_MIDDLE = -0.115; // well back, as the lower row is narrower than the upper
 const TONGUE = [-0.158, -0.12];
 const SHADE = [0.02, 0.115]; // how far below the lip its shade is whole; ends, in shares of `wide`
 const known = new WeakMap(),
@@ -122,8 +122,8 @@ export function mouth_depth(part, name) {
           (normal[i * 3] * out[0] + normal[i * 3 + 1] * out[1]) /
           Math.hypot(...out);
       const dark = Math.max(
-        Math.min(1, Math.max(0, (round - ROW[0]) / (ROW[1] - ROW[0]))) ** 0.8,
-        0.8 * smooth(0.5, 1, -facing),
+        Math.min(1, Math.max(0, (round - ROW[0]) / (ROW[1] - ROW[0]))),
+        0.35 * smooth(0.5, 1, -facing),
       );
       return dark + Math.min(1, 4 * dark);
     });
@@ -140,17 +140,16 @@ export function mouth_places(part, { name, source, count }, total) {
   return out;
 }
 
-/** The edge of the upper lip, from corner to corner: vertices of the kit's skin. */
-export function upper_lip(part) {
+/** The edges of both lips, each from corner to corner: vertices of the kit's skin. */
+export function lip_edges(part) {
   if (!edges.has(part)) {
     const normal = normals_of(part.position, part.index, part.source);
-    edges.set(
-      part,
+    const line = (faces) =>
       [...lining_of(part)]
-        .filter(([i, d]) => d === 0 && normal[i * 3 + 2] < 0)
+        .filter(([i, d]) => d === 0 && normal[i * 3 + 2] * faces > 0)
         .map(([i]) => i)
-        .sort((a, b) => part.position[a * 3] - part.position[b * 3]),
-    );
+        .sort((a, b) => part.position[a * 3] - part.position[b * 3]);
+    edges.set(part, { upper: line(-1), lower: line(1) });
   }
   return edges.get(part);
 }
@@ -163,8 +162,8 @@ export function lip_shade(kit, skin, source) {
   const upper = new Float32Array(STEPS).fill(9),
     at = new Map();
   source.forEach((s, i) => at.has(s) || at.set(s, i));
-  const line = upper_lip(kit.parts.body)
-      .filter((v) => at.has(v))
+  const line = lip_edges(kit.parts.body)
+      .upper.filter((v) => at.has(v))
       .map((v) => at.get(v) * 3),
     rest = skin.geometry.attributes.position.array,
     moves = skin.geometry.morphAttributes.position ?? [];

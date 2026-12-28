@@ -12,6 +12,7 @@ import { dense_change } from "./KitFile.js";
 import { normals_of } from "./KitGenes.js";
 import { neighbours } from "./KitLids.js";
 import { smooth } from "./KitMath.js";
+import { lip_edges } from "./KitMouth.js";
 
 const { hypot, max, min, exp } = Math;
 
@@ -54,7 +55,96 @@ const SOFTENS = 40; // passes over a ledge
 const LEDGE = [0.03, 0.15]; // 1 - cosine between neighbouring normals: round; as sharp as can be
 const SMILES = ["mouthSmileLeft", "mouthSmileRight"];
 
-const known = new WeakMap();
+// The lips lie on the teeth: in the middle they stay, and bend away only toward the corners. How far they go along with these, by their place between
+// middle (0) and corner (1): that, to this power
+const BEND = 3;
+const CORNERS = ["mouthDimple", "mouthStretch"].flatMap((name) => [
+  `${name}Left`,
+  `${name}Right`,
+]);
+const LIPS = [0.006, 0.02]; // metres from the edge of a lip: goes along with it; no more
+const known = new WeakMap(),
+  lips = new WeakMap();
+
+/** Vertices about the mouth: which lip they go with, and how much. */
+function about_lips(part) {
+  if (lips.has(part)) return lips.get(part);
+  const { position, count } = part,
+    edge = lip_edges(part),
+    near = [];
+  if (edge.upper.length > 2 && edge.lower.length > 2) {
+    const height = {
+        upper: level(edge.upper, position, 2),
+        lower: level(edge.lower, position, 2),
+      },
+      own = new Map(
+        ["upper", "lower"].flatMap((name) => edge[name].map((i) => [i, name])),
+      ),
+      deep = level(edge.upper, position, 1),
+      wide = max(...edge.upper.map((i) => Math.abs(position[i * 3])));
+    for (let i = 0; i < count; i++) {
+      const [x, y, z] = position.subarray(i * 3, i * 3 + 3);
+      if (Math.abs(x) >= wide || y > deep(x) + LIPS[1]) continue;
+      const name =
+          own.get(i) ??
+          (z > (height.upper(x) + height.lower(x)) / 2 ? "upper" : "lower"),
+        much = 1 - smooth(...LIPS, Math.abs(z - height[name](x)));
+      if (much > 0) near.push([i, name, much]);
+    }
+  }
+  const made = { edge, near };
+  lips.set(part, made);
+  return made;
+}
+
+/** One coordinate of a row of vertices as a function of x. */
+function level(row, list, c) {
+  const at = row
+    .map((i) => [list[i * 3], list[i * 3 + c]])
+    .sort((a, b) => a[0] - b[0]);
+  return (x) => {
+    let k = 1;
+    while (k < at.length - 1 && at[k][0] < x) k++;
+    const [a, b] = [at[k - 1], at[k]],
+      t = min(1, max(0, (x - a[0]) / (b[0] - a[0] || 1)));
+    return a[1] + (b[1] - a[1]) * t;
+  };
+}
+
+/**
+ * Gives a movement of the mouth's corners to the lips between them as a curve, not as two straight lines that meet in
+ * the middle. Changes `moved`, the skin after it; `body`: before.
+ */
+export function curve_lips(part, body, moved) {
+  const { edge, near } = about_lips(part);
+  if (!near.length) return;
+  const change = moved.map((x, k) => x - body[k]),
+    lines = {};
+  for (const [name, row] of Object.entries(edge)) {
+    const rest = part.position,
+      ends = [-1, 1].map((side) => max(...row.map((i) => rest[i * 3] * side))),
+      // the movement along the edge, by place in the kit's own face
+      along = [1, 2].map((c) => {
+        const at = new Float32Array(change.length);
+        for (const i of row) {
+          at[i * 3] = rest[i * 3];
+          at[i * 3 + c] = change[i * 3 + c];
+        }
+        return level(row, at, c);
+      });
+    lines[name] = (x) => {
+      const side = x < 0 ? -1 : 1,
+        end = ends[x < 0 ? 0 : 1],
+        by = min(1, Math.abs(x) / end) ** BEND;
+      return along.map((of) => of(0) + (of(end * side) - of(0)) * by - of(x));
+    };
+  }
+  for (const [i, name, much] of near) {
+    const [dy, dz] = lines[name](part.position[i * 3]);
+    moved[i * 3 + 1] += dy * much;
+    moved[i * 3 + 2] += dz * much;
+  }
+}
 
 /** For each vertex of the skin: how far off the fold it is (over 0: cheek) and where along it. */
 function places(part) {
@@ -265,6 +355,7 @@ export function smile_shapes(kit, shape, normal, age) {
     }
   });
   round_ledges(part, near, smiles.soft, all);
+  curve_lips(part, body, all);
   // then the skin sinks into the fold
   for (let i = 0; i < part.count; i++) {
     if (!outside[i] || Math.abs(off[i]) > 0.02) continue;
@@ -295,6 +386,14 @@ export function smile_shapes(kit, shape, normal, age) {
     }
     moves[name] = move;
   });
+  // what else draws the corners of the mouth goes with the same curve
+  for (const name of CORNERS) {
+    if (!part.morphs[name]) continue;
+    const from = dense_change(part.morphs[name], part.count),
+      moved = body.map((x, k) => x + from[k] * gain[Math.floor(k / 3)] * scale);
+    curve_lips(part, body, moved);
+    moves[name] = moved.map((x, k) => x - body[k]);
+  }
   const turns = normals_of(all, part.index, part.source);
   for (let i = 0; i < turns.length; i++) turns[i] -= normal[i];
   return { moves, turns, off, along, old };

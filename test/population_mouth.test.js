@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   draw_mouth,
+  lip_edges,
   lining_of,
   lip_shade,
   mouth_depth,
   mouth_places,
   shade_mouth,
 } from "../src/pages/games/population/KitMouth.js";
+import { curve_lips } from "../src/pages/games/population/KitSmile.js";
 
 /** A head like a trumpet: a face outside, that turns in at the lips (y -0.18) and goes back to the palate. */
 function pipe() {
@@ -74,7 +76,7 @@ test("the front teeth keep their light, their backs and the back ones do not", (
       "teeth",
     );
   assert.ok(front[0] < 0.1 && front[3] === 2);
-  assert.ok(back[0] > 1.7);
+  assert.ok(back[0] > 1.3);
   assert.deepEqual(
     [...mouth_places(row, { name: "teeth", source: [3, 0], count: 2 }, 3)],
     [front[3], front[0], 0],
@@ -110,8 +112,9 @@ test("the row of teeth grows darker toward its sides", () => {
     deep = mouth_depth(row, "teeth");
   assert.equal(deep[0], 0);
   for (let k = 1; k < count; k++)
-    assert.ok(deep[k] > deep[k - 1] || deep[k] === 2, `${[...deep]}`);
-  assert.equal(deep[count - 1], 2);
+    assert.ok(deep[k] > deep[k - 1] || !deep[k], `${[...deep]}`);
+  // in the shade at the side, but still teeth
+  assert.ok(deep[count - 1] > 1.4 && deep[count - 1] < 2);
 });
 
 test("the shade of the upper lip goes where the lip goes", () => {
@@ -144,4 +147,28 @@ test("the shade of the upper lip goes where the lip goes", () => {
   material.onBeforeCompile(shader);
   assert.equal(shader.uniforms.lipUpper.value, lips.upper); // the same list, so that it follows
   assert.match(shader.fragmentShader, /underLip[\s\S]*outgoingLight \*=/);
+});
+
+test("a smile bends the lips in a curve, not in two straight lines", () => {
+  const { upper } = lip_edges(part),
+    body = part.position,
+    [left, right] = [1, -1].map((side) =>
+      Math.max(...upper.map((i) => body[i * 3] * side)),
+    ),
+    place = (x) => Math.min(1, Math.abs(x) / (x < 0 ? right : left)),
+    // the corners up and back, and all between them evenly
+    straight = body.map((x, k) => {
+      return x + (k % 3 ? 0.01 * place(body[k - (k % 3)]) : 0);
+    }),
+    moved = straight.slice();
+  curve_lips(part, body, moved);
+  for (const i of upper) {
+    const u = place(body[i * 3]),
+      rise = moved[i * 3 + 2] - body[i * 3 + 2];
+    assert.equal(moved[i * 3], body[i * 3]);
+    assert.ok(Math.abs(rise - 0.01 * u ** 3) < 0.0006, `${u} ${rise}`);
+  }
+  // the chin and the nose have no part in it
+  for (const i of all)
+    if (radius(i) > 0.055) assert.equal(moved[i * 3 + 2], straight[i * 3 + 2]);
 });
