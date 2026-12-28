@@ -3,8 +3,10 @@ import test from "node:test";
 import {
   draw_mouth,
   lining_of,
+  lip_shade,
   mouth_depth,
   mouth_places,
+  shade_mouth,
 } from "../src/pages/games/population/KitMouth.js";
 
 /** A head like a trumpet: a face outside, that turns in at the lips (y -0.18) and goes back to the palate. */
@@ -60,8 +62,8 @@ test("the front teeth keep their light, their backs and the back ones do not", (
     count: 6,
     // two walls: one seen from the front, one from behind; and one far back
     position: Float32Array.from([
-      -0.01, -0.17, 1.05, 0.01, -0.17, 1.05, 0, -0.17, 1.06, -0.01, -0.1, 1.05,
-      0.01, -0.1, 1.05, 0, -0.1, 1.06,
+      -0.003, -0.17, 1.05, 0.003, -0.17, 1.05, 0, -0.17, 1.06, -0.01, -0.1,
+      1.05, 0.01, -0.1, 1.05, 0, -0.1, 1.06,
     ]),
     index: Uint32Array.from([0, 1, 2, 3, 4, 5]),
     source: Uint32Array.from([0, 1, 2, 3, 4, 5]),
@@ -92,4 +94,54 @@ test("shine and light are both taken away in the shader", () => {
     shader.fragmentShader,
     /totalSpecular \*=[\s\S]*vec3 outgoingLight =[\s\S]*outgoingLight \*=[\s\S]*opaque_fragment/,
   );
+});
+
+test("the row of teeth grows darker toward its sides", () => {
+  const count = 7,
+    at = Array.from({ length: count }, (_, k) => (k * 15 * Math.PI) / 180),
+    row = {
+      count,
+      position: Float32Array.from(
+        at.flatMap((a) => [Math.sin(a) * 0.04, -0.13 - Math.cos(a) * 0.04, 1]),
+      ),
+      index: new Uint32Array(0),
+      source: Uint32Array.from({ length: count }, (_, i) => i),
+    },
+    deep = mouth_depth(row, "teeth");
+  assert.equal(deep[0], 0);
+  for (let k = 1; k < count; k++)
+    assert.ok(deep[k] > deep[k - 1] || deep[k] === 2, `${[...deep]}`);
+  assert.equal(deep[count - 1], 2);
+});
+
+test("the shade of the upper lip goes where the lip goes", () => {
+  const raised = new Float32Array(part.count * 3);
+  for (const i of all) raised[i * 3 + 2] = 0.01;
+  const skin = {
+      geometry: {
+        attributes: { position: { array: part.position } },
+        morphAttributes: { position: [{ array: raised }] },
+      },
+      morphTargetInfluences: [0],
+    },
+    lips = lip_shade({ parts: { body: part } }, skin, part.source),
+    was = lips.upper.slice(),
+    middle = (was.length - 1) / 2;
+  // the test's lips are a ring about z 1.105: the upper one is above that
+  assert.ok(was[middle] > 1.12 && was[middle] < 1.17, `${was[middle]}`);
+  skin.morphTargetInfluences[0] = 0.5;
+  lips.follow();
+  lips.upper.forEach((z, i) => assert.ok(Math.abs(z - was[i] - 0.005) < 1e-6));
+  const material = {},
+    shader = {
+      uniforms: {},
+      vertexShader:
+        "#include <common>\n#include <begin_vertex>\n#include <morphtarget_vertex>",
+      fragmentShader:
+        "#include <common>\nvec3 outgoingLight = totalSpecular;\n#include <opaque_fragment>",
+    };
+  shade_mouth(material, lips);
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.lipUpper.value, lips.upper); // the same list, so that it follows
+  assert.match(shader.fragmentShader, /underLip[\s\S]*outgoingLight \*=/);
 });

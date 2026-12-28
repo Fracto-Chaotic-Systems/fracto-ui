@@ -2,20 +2,25 @@
  * The inside of the mouth is a cave: little light gets in. The lining of the cheeks and the palate belong to the same
  * skin as the face, and nothing in the game's lights would keep them, or the back teeth, from being
  * as bright as it. So each point has its place: 0 on the face and the front teeth, 1 where nothing shines any more (the
- * rim of the lips, which would else mirror the sky), 2 deep inside, where it is dark. Lengths are those of the kit's own face, in metres, y to the back, z up.
+ * rim of the lips, which would else mirror the sky), 2 deep inside, where it is dark. Besides, the upper lip throws a
+ * shade on the teeth, or on the gums when they show, wherever it is at the moment. Lengths are those of the kit's own face, in metres, y to the back, z up.
  */
 import { normals_of } from "./KitGenes.js";
 import { neighbours } from "./KitLids.js";
+import { REACH, STEPS, heights } from "./KitLidShade.js";
 import { smooth } from "./KitMath.js";
 
 const PALATE = [0, -0.075, 1.105]; // a point inside
 const MIDDLE = -0.06; // y of the middle of the head
 const LINING = [0, 0.004]; // so far behind the lips it begins to be dark; is dark
 const RIM = [0.001, 0.007]; // on the lips: no shine; as on the face
-const TEETH = [-0.162, -0.132]; // y of the front ones; of the first that are in the dark
-const GUMS = [1.066, 1.084]; // z, in the shade of the upper lip
+// round the row of teeth, from its middle: degrees at which it begins to grow darker; at which it is dark
+const ROW = [8, 58],
+  ROW_MIDDLE = -0.13;
 const TONGUE = [-0.158, -0.12];
-const known = new WeakMap();
+const SHADE = [0, 0.24]; // how far below the lip its shade is whole; ends, in shares of `wide`
+const known = new WeakMap(),
+  edges = new WeakMap();
 
 /** The skin inside the mouth, from the palate out to the lips: vertex -> metres behind them; on the lips themselves, less than 0. */
 export function lining_of(part) {
@@ -108,17 +113,17 @@ export function mouth_depth(part, name) {
   } else if (name === "teeth" || name === "tongue") {
     const normal = normals_of(position, index, source);
     deep = Float32Array.from({ length: count }, (_, i) => {
-      const [x, y, z] = position.subarray(i * 3, i * 3 + 3);
+      const [x, y] = position.subarray(i * 3, i * 3 + 3);
       if (name === "tongue") return 1.5 + 0.5 * smooth(...TONGUE, y);
-      const out = [x, y + 0.11],
+      const round = (Math.atan2(Math.abs(x), ROW_MIDDLE - y) * 180) / Math.PI,
+        out = [x, y + 0.11],
         // the backs of the teeth face the dark
         facing =
           (normal[i * 3] * out[0] + normal[i * 3 + 1] * out[1]) /
           Math.hypot(...out);
       const dark = Math.max(
-        smooth(...TEETH, y),
+        Math.min(1, Math.max(0, (round - ROW[0]) / (ROW[1] - ROW[0]))) ** 0.8,
         smooth(0, 0.6, -facing),
-        0.45 * smooth(...GUMS, z),
       );
       return dark + Math.min(1, 4 * dark);
     });
@@ -133,6 +138,101 @@ export function mouth_places(part, { name, source, count }, total) {
     out = new Float32Array(total);
   if (deep) for (let i = 0; i < count; i++) out[i] = deep[source[i]];
   return out;
+}
+
+/** The edge of the upper lip, from corner to corner: vertices of the kit's skin. */
+export function upper_lip(part) {
+  if (!edges.has(part)) {
+    const normal = normals_of(part.position, part.index, part.source);
+    edges.set(
+      part,
+      [...lining_of(part)]
+        .filter(([i, d]) => d === 0 && normal[i * 3 + 2] < 0)
+        .map(([i]) => i)
+        .sort((a, b) => part.position[a * 3] - part.position[b * 3]),
+    );
+  }
+  return edges.get(part);
+}
+
+/**
+ * Follows the upper lip of one docent, as `lid_shade` does the lids. `skin`: its mesh, whose first vertices are those
+ * of `source`. `upper`: heights of the lip at even steps over `wide` metres to either side.
+ */
+export function lip_shade(kit, skin, source) {
+  const upper = new Float32Array(STEPS).fill(9),
+    at = new Map();
+  source.forEach((s, i) => at.has(s) || at.set(s, i));
+  const line = upper_lip(kit.parts.body)
+      .filter((v) => at.has(v))
+      .map((v) => at.get(v) * 3),
+    rest = skin.geometry.attributes.position.array,
+    moves = skin.geometry.morphAttributes.position ?? [];
+  if (line.length < 3) return { upper, wide: 1, follow() {} };
+  // the corners go outward in a smile
+  const wide = 1.4 * Math.max(...line.map((k) => Math.abs(rest[k]))),
+    stirs = moves.map(({ array }) =>
+      line.some((k) => Math.hypot(array[k], array[k + 1], array[k + 2]) > 1e-6),
+    );
+  const follow = () => {
+    const active = moves.flatMap(({ array }, m) => {
+      const by = skin.morphTargetInfluences[m];
+      return stirs[m] && Math.abs(by) > 1e-4 ? [[array, by]] : [];
+    });
+    heights(
+      line.map((k) =>
+        [0, 2].map((c) => {
+          let x = rest[k + c];
+          for (const [array, by] of active) x += array[k + c] * by;
+          return c ? x : (x / wide) * REACH;
+        }),
+      ),
+      upper,
+      0,
+    );
+  };
+  follow();
+  return { upper, wide, follow };
+}
+
+/** Teeth, gums and tongue of one docent, in the dark of its mouth and in the shade of its lip (`lip_shade`). */
+export function shade_mouth(material, lips) {
+  material.onBeforeCompile = (shader) => {
+    draw_mouth(shader);
+    Object.assign(shader.uniforms, {
+      lipUpper: { value: lips.upper },
+      lipWide: { value: lips.wide },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vInMouth;")
+      .replace(
+        "#include <morphtarget_vertex>",
+        "#include <morphtarget_vertex>\n  vInMouth = transformed.xz;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform float lipUpper[${STEPS}];
+uniform float lipWide;
+varying vec2 vInMouth;
+// 1 right under the lip, 0 a little below
+float lipShade() {
+  float s = clamp((vInMouth.x / lipWide + 1.0) * 0.5, 0.0, 0.9999) * ${STEPS - 1}.0;
+  int i = int(s);
+  float below = mix(lipUpper[i], lipUpper[i + 1], fract(s)) - vInMouth.y;
+  return 1.0 - smoothstep(${SHADE[0].toFixed(3)}, ${SHADE[1].toFixed(3)}, below / lipWide);
+}`,
+      )
+      .replace(
+        "vec3 outgoingLight =",
+        "float underLip = lipShade();\n  totalSpecular *= 1.0 - underLip;\n  vec3 outgoingLight =",
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        "outgoingLight *= mix(vec3(1.0), vec3(0.32, 0.23, 0.22), underLip);\n#include <opaque_fragment>",
+      );
+  };
 }
 
 /** Takes the light away in there, shine and all, for a shader of Three.js. */

@@ -32,7 +32,12 @@ import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
 import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
-import { draw_mouth, mouth_places } from "./KitMouth.js";
+import {
+  draw_mouth,
+  lip_shade,
+  mouth_places,
+  shade_mouth,
+} from "./KitMouth.js";
 import { hang_ties, hold_ties, swing_ties } from "./KitTies.js";
 import { draw_smile, smile_places, smile_shapes } from "./KitSmile.js";
 import { SWATCH_VALUES, pose_swatch } from "./KitSwatch.js";
@@ -452,11 +457,15 @@ export function create_kit_materials(kit, file_url, on_load) {
             clean_lids(shader); // last, so that the wrinkles are drawn over it
             draw_mouth(shader);
           };
-        if (name === "teeth" || name === "tongue")
-          material.onBeforeCompile = draw_mouth;
         materials.set(key, material);
       }
       return materials.get(key);
+    },
+    /** Teeth or tongue of one docent, whose lip shades them; whoever asks for it disposes of it. */
+    in_mouth(name, genome, lips) {
+      const own = this.get(name, genome).clone();
+      shade_mouth(own, lips);
+      return own;
     },
     /** Of one docent's caruncles: wet flesh, its colour in the vertices, under its lids. */
     moist(eyes, still) {
@@ -633,7 +642,8 @@ export function create_character(
       (kit.parts[name].count / kit.parts[name].strand) *
         Math.min(1, genome[count] / all),
     );
-  let cloth_normal, skin, eye_material, moist, eyes, lid_edges;
+  let cloth_normal, skin, eye_material, moist, eyes, lid_edges, lips;
+  const in_mouth = [];
   const add_mesh = (name, material, { geometry, names }) => {
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = name;
@@ -690,11 +700,14 @@ export function create_character(
       name,
       name === "eyes" && eye_material
         ? eye_material
-        : materials.get(name, genome),
+        : lips && IN_MOUTH.includes(name)
+          ? in_mouth[in_mouth.push(materials.in_mouth(name, genome, lips)) - 1]
+          : materials.get(name, genome),
       made,
     );
     if (surfaces[0]?.name === "body")
       skin = { mesh: meshes.at(-1), source: surfaces[0].source };
+    if (skin && !lips) lips = lip_shade(kit, skin.mesh, skin.source);
   }
   const lashes = lash_surface(kit, genome, shape, id, faces);
   if (lashes)
@@ -856,6 +869,7 @@ export function create_character(
         });
       const placed = place_joints(body, pose);
       lid_edges?.follow(placed);
+      lips?.follow();
       swinging?.follow(placed, alive, clings).forEach(({ p, q }, i) => {
         tie_bones[i].position.set(...p);
         tie_bones[i].quaternion.set(...q);
@@ -958,6 +972,7 @@ export function create_character(
       }
       eye_material?.dispose();
       moist?.dispose();
+      for (const material of in_mouth) material.dispose();
       drawn.dispose();
       skeleton.dispose();
       root.removeFromParent();
