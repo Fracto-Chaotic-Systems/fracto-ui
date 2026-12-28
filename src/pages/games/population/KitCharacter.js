@@ -32,6 +32,7 @@ import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
 import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
+import { draw_mouth, mouth_places } from "./KitMouth.js";
 import { hang_ties, hold_ties, swing_ties } from "./KitTies.js";
 import { draw_smile, smile_places, smile_shapes } from "./KitSmile.js";
 import { SWATCH_VALUES, pose_swatch } from "./KitSwatch.js";
@@ -164,6 +165,8 @@ const joined = (list, key, Type) => {
   return out;
 };
 
+const IN_MOUTH = ["body", "teeth", "tongue"];
+
 function geometry_of(kit, surfaces, shape, faces) {
   const geometry = new THREE.BufferGeometry();
   const set = (name, list, size, normalized = false) =>
@@ -184,6 +187,12 @@ function geometry_of(kit, surfaces, shape, faces) {
     base += item.count;
   }
   geometry.setIndex(index);
+  if (IN_MOUTH.includes(surfaces[0]?.name))
+    set(
+      "mouthDeep",
+      mouth_places(kit.parts[surfaces[0].name], surfaces[0], base),
+      1,
+    );
   if (!faces) return { geometry, names: [] };
   // -- face shapes: the species' own movement, as strong as this face is large
   const names = [
@@ -441,7 +450,10 @@ export function create_kit_materials(kit, file_url, on_load) {
             draw_smile(shader);
             draw_wrinkles(shader);
             clean_lids(shader); // last, so that the wrinkles are drawn over it
+            draw_mouth(shader);
           };
+        if (name === "teeth" || name === "tongue")
+          material.onBeforeCompile = draw_mouth;
         materials.set(key, material);
       }
       return materials.get(key);
