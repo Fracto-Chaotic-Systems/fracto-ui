@@ -20,10 +20,12 @@ export default class MeshGenerator {
     blockRequest,
     worker,
     notify,
+    onPreview,
     profile,
     now = Date.now,
   }) {
     this.blockRequest = blockRequest;
+    this.onPreview = onPreview;
     Object.assign(this, { request, worker, notify, profile, now });
     this.stats = emptyStats();
   }
@@ -140,10 +142,16 @@ export default class MeshGenerator {
         reject(e);
       }
       r.buildTimer = timer;
-    }).finally(() => {
-      clearTimeout(r.buildTimer);
-      r.cancel = null;
-    });
+    })
+      .then((data) => {
+        if (this.run === r && task.metadata.window_sha256 && data.geometry)
+          this.onPreview?.(task.metadata, data);
+        return data;
+      })
+      .finally(() => {
+        clearTimeout(r.buildTimer);
+        r.cancel = null;
+      });
   }
   async nextBlock(r) {
     if (this.run !== r) return;

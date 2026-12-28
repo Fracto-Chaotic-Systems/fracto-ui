@@ -13,6 +13,7 @@ import {
   preview_positions,
   paint_preview_tile,
 } from "../src/pages/tiles/MeshTilePreviewData.js";
+import MeshPreviewQueue from "../src/pages/tiles/MeshPreviewQueue.js";
 import FractoCanvasBuffer from "@fracto/sdk/FractoCanvasBuffer.js";
 
 test("browser preview decodes the stored mesh, preserves standard palette samples and applies scope/25 relief", async () => {
@@ -225,4 +226,127 @@ test("preview failures leave batch operation independent and recover with the ne
   await next;
   assert.equal(h.component.state.status, null);
   h.component.componentWillUnmount();
+});
+test("a burst shows every complete pair in order, timed from actual presentation", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = harness(),
+    shown = [];
+  let committed;
+  const queue = new MeshPreviewQueue((frame, done) => {
+    const prev = h.component.props;
+    h.component.props = { ...prev, frame };
+    h.component.componentDidUpdate(prev);
+    shown.push(h.component.state.displayed);
+    committed = done;
+  });
+  const push = (short_code) => {
+    const metadata = { short_code, window_sha256: short_code };
+    queue.push(metadata, { geometry: { metadata, tones: [1] } });
+  };
+  const codes = ["010", "011", "012", "013", "020", "021"];
+  codes.forEach(push);
+  t.mock.timers.tick(8000);
+  assert.deepEqual(shown, ["010"]);
+  for (const code of codes) {
+    assert.equal(shown.at(-1), code);
+    assert.equal(h.installs.at(-1)[0], h.paints.at(-1)[0]);
+    assert.equal(h.installs.at(-1)[1], h.paints.at(-1)[1]);
+    committed();
+    t.mock.timers.tick(1999);
+    assert.equal(shown.at(-1), code);
+    t.mock.timers.tick(1);
+  }
+  assert.deepEqual(shown, codes);
+  t.mock.timers.tick(5000);
+  push("022");
+  assert.equal(shown.at(-1), "022");
+  queue.reset();
+  h.component.componentWillUnmount();
+});
+
+test("long bursts use compressed results, shorten dwell and cancel stale decodes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const shown = [];
+  let resolve;
+  const q = new MeshPreviewQueue(
+    ({ metadata }, done) => {
+      shown.push(metadata.short_code);
+      done();
+    },
+    (bytes) =>
+      new Promise((r) => {
+        assert.equal(bytes, 9);
+        resolve = r;
+      }),
+  );
+  for (let i = 0; i < 15; i++)
+    q.push({ short_code: i }, { geometry: {}, compressed: i });
+  assert.equal(q.pending[8].geometry, undefined);
+  t.mock.timers.tick(2000);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(shown, [0, 1, 2]);
+  for (let i = 0; i < 8 && shown.length < 9; i++) t.mock.timers.tick(2000);
+  assert.equal(shown.length, 9);
+  t.mock.timers.tick(2000);
+  q.reset();
+  q.push({ short_code: 99 }, { geometry: {} });
+  resolve({});
+  await Promise.resolve();
+  t.mock.timers.tick(10000);
+  assert.deepEqual(shown, [0, 1, 2, 3, 4, 5, 6, 7, 8, 99]);
+  q.reset();
+});
+
+test("invalid window geometry leaves the last complete pair in place", () => {
+  const h = harness();
+  const metadata = { short_code: "010", window_sha256: "a" };
+  const good = { metadata, geometry: { metadata, tones: [1] } };
+  h.component.props.frame = good;
+  h.component.showFrame();
+  h.component.props.frame = {
+    ...good,
+    metadata: { ...metadata, short_code: "011" },
+  };
+  h.component.showFrame();
+  assert.equal(h.component.data, good.geometry);
+  assert.equal(h.component.state.displayed, "010");
+  assert.equal(h.component.state.status, "preview_failed");
+  assert.equal(h.installs.length, 1);
+  assert.equal(h.paints.length, 1);
+  h.component.componentWillUnmount();
+});
+
+test("a queued v3 preview can recover the original 2D tones and 3D geometry from the upload", async () => {
+  const { create_window_reader_v3 } =
+    await import("@fracto/sdk/terrain/Window.js");
+  const { build_browser_mesh } =
+    await import("@fracto/sdk/terrain/BrowserMesh.js");
+  const { window_source_json } =
+    await import("@fracto/sdk/terrain/WindowWork.js");
+  const read = create_window_reader_v3({
+    source_generation: "test",
+    retain_json: true,
+    has: (code) => code === "010",
+    read_tile: () =>
+      Array.from({ length: 256 }, (_, x) => Array(256).fill([1, x + 2])),
+  });
+  const w = await read("010");
+  const data = await build_browser_mesh(
+    JSON.parse(window_source_json(w)),
+    w.metadata,
+    { preview: true },
+  );
+  let displayed;
+  const queue = new MeshPreviewQueue((frame) => {
+    displayed = frame;
+  });
+  queue.pending.push({ metadata: w.metadata, compressed: data.compressed });
+  await queue.next();
+  assert.equal(
+    displayed.geometry.metadata.window_sha256,
+    w.metadata.window_sha256,
+  );
+  assert.deepEqual(displayed.geometry.tones, data.geometry.tones);
+  assert.deepEqual(displayed.geometry.positions, data.geometry.positions);
+  queue.reset();
 });

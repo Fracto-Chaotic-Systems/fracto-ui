@@ -134,8 +134,37 @@ export default class MeshTilePreview extends Component {
     const code = metadata.short_code;
     // Windowed tiles get their colors from the worker. Keep the last pair
     // visible until the next geometry and its tones arrive together.
-    if (metadata.window_sha256 && !geometry) {
-      this.setState({ status: "preview_loading" });
+    if (metadata.window_sha256) {
+      if (!geometry) {
+        this.setState({ status: "preview_loading" });
+        return;
+      }
+      try {
+        if (
+          !geometry.tones ||
+          geometry.metadata.short_code !== code ||
+          geometry.metadata.window_sha256 !== metadata.window_sha256
+        )
+          throw Error("Wrong preview window");
+        // Finish the new texture offscreen and replace both views in one turn.
+        // Scene.install disposes the previous mesh after preparing its successor.
+        const texture = document.createElement("canvas");
+        texture.width = texture.height = 256;
+        paint_preview_tile(geometry, texture);
+        this.scene?.install(
+          geometry,
+          texture,
+          this.props.scope,
+          this.state.height,
+        );
+        this.texture = texture;
+        this.data = geometry;
+        this.lastTile = tile;
+        this.drawSource();
+        this.setState({ displayed: code, status: null });
+      } catch {
+        this.setState({ status: "preview_failed" });
+      }
       return;
     }
     try {
@@ -145,27 +174,16 @@ export default class MeshTilePreview extends Component {
         this.scene?.draw();
         this.texture = document.createElement("canvas");
         this.texture.width = this.texture.height = 256;
-        if (!metadata.window_sha256) {
-          FractoCanvasBuffer.buffer_to_canvas(
-            tile,
-            this.texture.getContext("2d"),
-          );
-          this.drawSource();
-        }
+        FractoCanvasBuffer.buffer_to_canvas(
+          tile,
+          this.texture.getContext("2d"),
+        );
+        this.drawSource();
         this.lastTile = tile;
       }
       if (geometry) {
         if (geometry.metadata.short_code !== code)
           throw Error("Wrong preview tile");
-        if (metadata.window_sha256) {
-          if (
-            !geometry.tones ||
-            geometry.metadata.window_sha256 !== metadata.window_sha256
-          )
-            throw Error("Wrong preview window");
-          paint_preview_tile(geometry, this.texture);
-          this.drawSource();
-        }
         this.data = geometry;
         this.install();
       }

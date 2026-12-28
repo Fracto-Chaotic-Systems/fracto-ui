@@ -402,11 +402,14 @@ test("block tab prefetches shared input, matches the worker, retries a lost repl
     states = [],
     pages = [],
     bodies = [];
+  const previews = [];
   let done, received, resolveReceipt;
   const finished = new Promise((r) => (done = r));
   const pending = new Promise((r) => (resolveReceipt = r));
   const g = new MeshGenerator({
     profile: (p) => p.version === 3,
+    onPreview: (metadata, data) =>
+      previews.push([metadata.short_code, data.geometry.metadata.short_code]),
     notify: (s) => {
       states.push(s);
       if (s.stage === "paused") done();
@@ -483,6 +486,10 @@ test("block tab prefetches shared input, matches the worker, retries a lost repl
     await new Promise((r) => setTimeout(r, 10));
   assert.ok(received, states.at(-1)?.stage);
   assert.deepEqual(pages, [0, 1]);
+  assert.deepEqual(
+    previews,
+    codes.map((code) => [code, code]),
+  );
   assert.deepEqual(bodies[0], bodies[1]);
   assert.equal(g.stats.completed, 0);
   const packet = blockRead(bodies[0]);

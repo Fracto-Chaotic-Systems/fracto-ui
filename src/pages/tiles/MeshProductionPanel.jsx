@@ -23,6 +23,7 @@ import {
   PAGE_MODE_OPERATOR,
 } from "../utils/PageAutomation.jsx";
 import MeshGenerator from "./MeshGenerator.js";
+import MeshPreviewQueue from "./MeshPreviewQueue.js";
 
 const Preview = React.lazy(() => import("./MeshTilePreview.jsx"));
 const label = (key) => AppText.get(TEXT[key]);
@@ -234,7 +235,11 @@ export default class MeshProductionPanel extends Component {
     draft: PropTypes.object,
   };
   state = { client: { stage: "idle" }, status: null };
+  previews = new MeshPreviewQueue((previewFrame, committed) => {
+    if (this.alive) this.setState({ previewFrame }, committed);
+  });
   generator = new MeshGenerator({
+    onPreview: (metadata, data) => this.previews.push(metadata, data),
     request: TilesBackend.mesh_work,
     blockRequest: TilesBackend.mesh_block,
     worker: () => new MeshWorker(),
@@ -245,6 +250,8 @@ export default class MeshProductionPanel extends Component {
       ),
     notify: (client) => {
       if (!this.alive) return;
+      if (client.stage === "stopped" || client.stage === "forbidden")
+        this.previews.reset();
       this.setState({ client });
       if (
         client.stage === "loadingSource" &&
@@ -262,6 +269,7 @@ export default class MeshProductionPanel extends Component {
   }
   componentWillUnmount() {
     this.alive = false;
+    this.previews.reset();
     clearTimeout(this.timer);
     this.controller?.abort();
     this.generator.stop();
@@ -336,7 +344,10 @@ export default class MeshProductionPanel extends Component {
           ? queue?.run
           : null;
     const progress = run?.total ? run : null;
-    const bounds = c.frame?.metadata.bounds;
+    const frame = c.frame && !c.frame.metadata.window_sha256
+      ? c.frame
+      : this.state.previewFrame;
+    const bounds = frame?.metadata.bounds;
     // Use a consistent relief across levels. The full navigator scope can
     // dwarf a single tile when automation is scanning the whole index.
     const previewScope = bounds ? (bounds.right - bounds.left) * 10 : 1;
@@ -653,7 +664,7 @@ export default class MeshProductionPanel extends Component {
                       </>
                     }
                   >
-                    <Preview frame={c.frame} scope={previewScope}>
+                    <Preview frame={frame} scope={previewScope}>
                       {runControls}
                     </Preview>
                   </React.Suspense>

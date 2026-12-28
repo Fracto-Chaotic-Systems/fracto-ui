@@ -109,3 +109,7 @@ adding clients does not promise unlimited aggregate CPU or disk throughput.
 ## Operator mesh blocks
 
 MeshBlocks.js owns the Automate block lease, source prefetch, grouped uploads and completion cursor. Pause drains accepted work. Stop returns unused reservations. Open with ?singleMesh to compare the individual path. Existing previews use worker geometry in both modes.
+
+## Live tile inspection
+
+Windowed production previews use MeshPreviewQueue for both individual and block builds. Each completed worker result supplies a matching texture and terrain. The first available pair appears immediately and stays visible through source waits. The queue normally gives each pair two seconds after React commits it. More than six waiting results shorten that dwell to keep up. After eight queued geometries it retains compressed results and decodes them locally when displayed. Uploads and new work never wait for the display clock. Pause lets the preview queue finish. Stop or leaving the page cancels it.
