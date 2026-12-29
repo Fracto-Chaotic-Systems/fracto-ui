@@ -8,6 +8,7 @@ import {
 } from "./KitCharacter.js";
 import { LEVEL_ERRORS } from "./KitDetail.js";
 import { moment_of } from "./KitMovement.js";
+import { create_things } from "./KitThings.js";
 import { set_light } from "./PopulationEffects.js";
 import { pattern_hue } from "./PopulationReview.js";
 import { PILE, create_stage_floor } from "./StageFloor.js";
@@ -28,6 +29,8 @@ const STAGGER = 0.13; // seconds between one arrival and the next
 const STEP_BEFORE = 0.6; // seconds of the step before, when one is chosen
 const SCRIPT_REST = 2; // seconds after a script, before it begins again
 
+const TORCHLIGHT = 0.5; // of a torch in the hand, as a lamp's strength
+
 const TELL_MS = 500;
 const ROUND = 1.1; // metres about the hips that hold all of a docent, hair and hop
 const WORK_MS = 8; // a frame, for the kit's rougher versions; more while docents are assembled
@@ -38,6 +41,10 @@ const device = () => ({
   cores: navigator.hardwareConcurrency,
   memory: navigator.deviceMemory,
 });
+
+/** The unsteady light of a flame, about 0.8 to 1. */
+const flicker = (t) =>
+  0.9 + 0.06 * Math.sin(t * 9.1) * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 17.3);
 
 const PEDESTAL = { at: [0, 0, 0], turn: 0 };
 /** Where a movement is to be looked at, from the pedestal: { at, turn }, in the kit's axes. */
@@ -269,6 +276,11 @@ export function create_population_scene(
     wake();
   });
 
+  const things = create_things(renderer, {
+    on_ready: () => wake(),
+    on_problem: () => report("thing_failed"),
+  });
+
   const remove = (id) => {
     present.get(id)?.shadow.dispose();
     present.get(id)?.character.dispose();
@@ -326,6 +338,7 @@ export function create_population_scene(
   const build = ({ person, place, key: version }) => {
     const character = create_character(kit, materials, person, {
       faces: family ? team_faces : true,
+      things,
     });
     const known = present.has(person.id); // only changed: already standing there
     remove(person.id);
@@ -386,6 +399,16 @@ export function create_population_scene(
           Math.abs(lit_for(a) - TOUCH_SECONDS) -
           Math.abs(lit_for(b) - TOUCH_SECONDS),
       );
+    // the lamps that are left go to the torches in their hands, the nearest first
+    const flames = [...present.values()]
+      .flatMap(({ character }) =>
+        character.root.visible ? character.hands.flames() : [],
+      )
+      .sort(
+        (a, b) =>
+          a.place.distanceTo(camera.position) -
+          b.place.distanceTo(camera.position),
+      );
     lamps.forEach((lamp, i) => {
       const item = lit[i],
         pedestal = item && pedestals.get(item.character.id);
@@ -395,7 +418,14 @@ export function create_population_scene(
             ? quiet_light_at(lit_for(item))
             : arrival_at(lit_for(item)).light)
         : 0;
-      if (!pedestal) return;
+      if (!pedestal) {
+        const flame = flames.shift();
+        if (!flame) return;
+        lamp.intensity = TORCHLIGHT * flame.strength * flicker(clock + i * 7);
+        lamp.color.copy(flame.colour);
+        lamp.position.copy(flame.place);
+        return;
+      }
       lamp.color.copy(pedestal.colour);
       lamp.position.set(
         item.place.x,
@@ -512,6 +542,12 @@ export function create_population_scene(
     }
     if (dropping() && !playing) arrivals = false; // held where it is
     shine();
+    for (const { character } of present.values())
+      character.hands.update(
+        playing ? delta : 0,
+        camera,
+        renderer.domElement.height,
+      );
     for (const { character, shadow, sees } of present.values()) {
       shadow.root.visible = sees && character.root.visible;
       if (!shadow.root.visible) continue;
@@ -765,6 +801,7 @@ export function create_population_scene(
       controls.dispose();
       [...present.keys()].forEach(remove);
       materials.dispose();
+      things.dispose();
       wanted = lines = [];
       set_stage();
       make?.dispose();

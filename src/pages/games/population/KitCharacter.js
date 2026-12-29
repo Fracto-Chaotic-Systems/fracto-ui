@@ -29,6 +29,7 @@ import { STEPS, heights, lid_shade } from "./KitLidShade.js";
 import { grow_hair } from "./KitHair.js";
 import { hands_of } from "./KitHand.js";
 import { known_shape } from "./KitHandShape.js";
+import { hold_things } from "./KitThings.js";
 import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
 import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
 import { lash_surface } from "./KitLashes.js";
@@ -574,12 +575,13 @@ const smoothly = (t) => t * t * (3 - 2 * t);
  * One individual, assembled from the kit and a genome.
  * `faces`: which face shapes it carries; all, none (false), or a list of names. Each takes
  * memory, so a character in a crowd gets only those it needs.
+ * `things`: the models of what it may hold (`create_things`).
  */
 export function create_character(
   kit,
   materials,
   { id, world, genes },
-  { faces = true } = {},
+  { faces = true, things = null } = {},
 ) {
   const genome = full_genome(kit, genes),
     shape = shape_of(kit, genome, id),
@@ -813,6 +815,8 @@ export function create_character(
   root.add(drawn.mesh);
   drawn.mesh.matrixAutoUpdate = false;
 
+  const hands = things && hold_things(kit, body, bones, world, things);
+
   // -- rougher versions for when it stands further away
   const detail = detail_of(kit),
     whole = new Map(meshes.map((mesh) => [mesh.name, mesh.geometry.index])),
@@ -895,6 +899,7 @@ export function create_character(
         bone.quaternion.set(...pose.turns[i]);
         bone.position.set(...pose.places[i]);
       });
+      hands?.show(pose.holds);
       if (away) return;
       // a ball draws back a little as its lid closes over it
       for (const { joint, shut, back } of lids) {
@@ -993,6 +998,8 @@ export function create_character(
     refresh() {
       skipped = Infinity;
     },
+    /** What it holds; null, if it was made without things. */
+    hands,
     /** Its joints, as they are drawn. */
     bones,
     /** Where its hips are, in the world, as last drawn. */
@@ -1010,6 +1017,7 @@ export function create_character(
       return now;
     },
     dispose() {
+      hands?.dispose();
       for (const mesh of meshes) {
         // the rougher lists belong to the kit, and others still draw them
         mesh.geometry.setIndex(whole.get(mesh.name));

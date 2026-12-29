@@ -124,11 +124,12 @@ export function moment_of(movement, alive) {
 
 /**
  * The moment of what lies under a layer: a movement goes on for itself, another layer keeps time
- * with it. `waits`: from the frame `at` that one is held for so many `frames`, so that a
+ * with it. `steady`: it stays at that frame, as a torch is held whatever else one does. `waits`: from the frame `at` that one is held for so many `frames`, so that a
  * raised hand stays up for as long as it is waved. `whole`: the moment of the uppermost layer.
  */
 function beneath({ base, waits, fps }, seconds, alive, whole) {
   if (!base.base) return moment_of(base, alive);
+  if (base.steady !== undefined) return base.steady / base.fps;
   if (base.fits) return fitted(base, whole);
   if (!waits) return seconds;
   const at = waits.at / fps,
@@ -173,13 +174,13 @@ function lay(body, layer, seconds, pose) {
   for (const [name, list] of layer.values)
     values[name] = joined(values[name] ?? 0, read(list, 1, f)[0]);
   for (const rule of layer.rules ?? [])
-    RULES[rule.rule]?.(body, turns, rule, f, layer, values, places);
+    RULES[rule.rule]?.(body, turns, rule, f, layer, values, places, pose.holds);
   return pose;
 }
 
 /**
  * The pose of one individual at a moment of a movement:
- * local rotation per joint, local position per joint, and named values.
+ * local rotation per joint, local position per joint, named values, and what the hands hold.
  * `alive`: seconds that run on past its end, for what lies under a layer.
  */
 export function pose_at(
@@ -205,7 +206,8 @@ export function pose_at(
   const f = max(0, min(movement.frames - 1, seconds * movement.fps));
   const turns = body.rest_turn.map((q) => q),
     places = body.rest_place.map((p) => p),
-    values = {};
+    values = {},
+    holds = [];
   for (const [name, list] of movement.turns) {
     const j = body.joint[name];
     if (j !== undefined)
@@ -225,8 +227,8 @@ export function pose_at(
   if (!movement.turns.some(([name]) => name === "eye_l"))
     look(body, turns, gaze_at(body, 0, 0));
   for (const rule of movement.rules ?? [])
-    RULES[rule.rule]?.(body, turns, rule, f, movement, values, places);
-  return { turns, places, values };
+    RULES[rule.rule]?.(body, turns, rule, f, movement, values, places, holds);
+  return { turns, places, values, holds };
 }
 
 /** Only the values of a movement, at any moment of it. */
@@ -386,6 +388,27 @@ const RULES = {
         turns[j],
         partly(multiply(inverse(turns[j]), to), by),
       );
+  },
+  /**
+   * A thing in one hand (KitThings.js): `what`, a model of the asset library, and by which `handle` of the kit's hands
+   * it is held; for each frame, how much of it is `there` and how much it `burns`, 0 to 1. The shape of the
+   * hand is a rule of its own.
+   */
+  holds(
+    body,
+    turns,
+    { what, side, handle, there, burns },
+    f,
+    movement,
+    values,
+    places,
+    holds,
+  ) {
+    const at = (list) => {
+      const i = min(list.length - 1, Math.floor(f));
+      return list[i] + (list[min(list.length - 1, i + 1)] - list[i]) * (f - i);
+    };
+    holds.push({ what, side, handle, there: at(there), burns: at(burns) });
   },
   /** Hands carry on the line of the forearms. */
   hands_follow_arms(body, turns) {

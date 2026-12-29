@@ -142,7 +142,7 @@ function mix(a, b, t) {
     ...Object.keys(b.values),
   ]))
     values[name] = (a.values[name] ?? 0) * (1 - t) + (b.values[name] ?? 0) * t;
-  return { turns, places, values };
+  return { turns, places, values, holds: b.holds };
 }
 
 /**
