@@ -113,3 +113,7 @@ MeshBlocks.js owns the Automate block lease, source prefetch, grouped uploads an
 ## Live tile inspection
 
 Windowed production previews use MeshPreviewQueue for both individual and block builds. Each completed worker result supplies a matching texture and terrain. The first pair appears on the next animation frame and stays visible through source waits. The display follows this tab's last 16 build intervals, starting at 600 ms until it has a rate estimate. It includes drawing time in each interval and shortens the interval when results accumulate. After eight queued geometries it retains compressed results and decodes them locally when displayed. Uploads and new work never wait for the display clock. Pause lets the preview queue finish. Stop or leaving the page cancels it.
+
+## T1–T4 operator mesh production
+
+MeshBlocks requests v3-blocks-2. A bulk offer allows two pages of read-ahead and batches up to 32 results within 8 MiB. The worker still emits each paired preview. A four-second partial-group flush runs independently of rendering. Without a bulk offer the tab uses the earlier block sizes.

@@ -376,7 +376,7 @@ import {
 } from "@fracto/sdk/terrain/BlockFrames.js";
 import { gzipSync as zipSource } from "node:zlib";
 
-test("block tab prefetches shared input, matches the worker, retries a lost reply and drains on pause", async (t) => {
+for (const bulk of [false,true]) test("block tab prefetches shared input, retries and drains, bulk=" + bulk, async (t) => {
   const { create_window_reader_v3 } =
     await import("@fracto/sdk/terrain/Window.js");
   const { build_browser_mesh } =
@@ -427,7 +427,7 @@ test("block tab prefetches shared input, matches the worker, retries a lost repl
     async blockRequest(path, method, signal, body) {
       if (path.endsWith("claim"))
         return {
-          codes,
+          codes, bulk,
           id: "a",
           generation: "g",
           lease_ms: 60000,
@@ -494,6 +494,10 @@ test("block tab prefetches shared input, matches the worker, retries a lost repl
   assert.equal(g.stats.completed, 0);
   const packet = blockRead(bodies[0]);
   assert.equal(packet.parts.length, 3);
+  if (bulk) {
+    assert.ok(packet.header.results.every(r => r.triangles > 0));
+    assert.equal(packet.header.results.filter(r => r.sourceWait !== undefined).length, 2);
+  }
   for (const [i, b] of packet.parts.entries())
     assert.deepEqual(b, new Uint8Array(expected[i].compressed));
   assert.equal(states.filter((s) => s.stage === "building").length, 3);

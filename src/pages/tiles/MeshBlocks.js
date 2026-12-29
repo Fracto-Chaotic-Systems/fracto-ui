@@ -1,5 +1,5 @@
 import {
-  BlockSources,
+  BlockSources, BULK_BUILD, BULK_CENTRES, BULK_SOURCES,
   BLOCK_PATH,
   GROUP,
   frame,
@@ -15,12 +15,12 @@ const key = () =>
   ).join("");
 const settled = (promise) => promise.catch((error) => ({ error }));
 function unwrap(result) {
-  if (result.error) throw result.error;
+  if (result?.error) throw result.error;
   return result;
 }
 
 // Own the source cursor and receipt cursor separately. A claim covers a
-// square, while only the current and next source pages live in the tab.
+// square. Keep at most two source pages ahead of computation.
 export class MeshBlocks {
   constructor(generator, run) {
     this.g = generator;
@@ -119,7 +119,7 @@ export class MeshBlocks {
         header.cursor !== cursor ||
         header.offset !== offset ||
         header.next !== cursor + 1 ||
-        header.sources.length > 64 ||
+        header.sources.length > (this.bulk ? BULK_SOURCES : 64) ||
         (!packet.parts.length && header.sources.length)
       )
         throw Error("bad block cursor");
@@ -191,7 +191,7 @@ export class MeshBlocks {
       r = this.r;
     const offer = await this.send("claim", {
       request_id: key(),
-      build: "v3-blocks-1",
+      build: BULK_BUILD,
     });
     if (!offer?.id) return offer?.legacy ? "legacy" : "waiting";
     const { id, generation } = offer;
@@ -215,26 +215,36 @@ export class MeshBlocks {
         }),
       Math.max(100, Math.floor(offer.lease_ms / 3)),
     );
+    this.bulk = offer.bulk === true;
     const hints = () =>
       Array.from(r.cached ?? [], ([c, s]) => [c, s.source_sha256]);
     let index = 0;
-    let next = settled(
-      this.page(0, this.sources.hints(offer.codes.slice(0, 6), hints())),
-    );
+    // Chain cursor reads, independently of the worker. Only hint compressed
+    // frames we actually hold when reading ahead of the worker's decoded cache.
+    const pages = [];
+    let tail = Promise.resolve({header: {next: 0, sources: []}, metadata: []});
+    const prefetch = () => {
+      tail = settled(tail.then(previous => {
+        if (!previous || previous.error || previous.header.done ||
+            previous.header.gap || r.draining || g.run !== r) return previous?.error ? previous : null;
+        index += previous.metadata.length;
+        const width = this.bulk ? BULK_CENTRES : 6;
+        const cache = this.sources.hints(offer.codes.slice(index, index + width),
+          this.bulk ? [] : [...hints(), ...previous.header.sources],
+          this.bulk ? BULK_SOURCES : 64);
+        return this.page(previous.header.next, cache);
+      }));
+      pages.push(tail);
+    };
+    prefetch();
+    if (this.bulk) prefetch();
     while (!r.draining && g.run === r) {
-      let page = unwrap(await next);
+      const waiting = g.now();
+      const page = unwrap(await pages.shift());
+      if (!page || g.run !== r || r.draining) break;
+      const idle = g.now() - waiting;
       const { header } = page;
-      // The next strip can omit this strip's halo before the current
-      // computation finishes. Refill evicted inputs on demand.
-      index += page.metadata.length;
-      const expected = this.sources.hints(offer.codes.slice(index, index + 6), [
-        ...hints(),
-        ...header.sources,
-      ]);
-      next =
-        header.done || r.draining
-          ? null
-          : settled(this.page(header.next, expected));
+      if (!header.done && !header.gap) prefetch();
       for (const m of page.metadata) {
         if (g.run !== r || r.draining) break;
         if (
@@ -282,20 +292,24 @@ export class MeshBlocks {
           await this.flush();
         const waited = await this.room();
         if (!this.group.length)
-          this.timer = setTimeout(() => this.flush(), 2000);
+          this.timer = setTimeout(() => this.flush(), this.bulk ? 4000 : 2000);
         this.group.push({
           data: result.compressed,
           info: {
             code: m.short_code,
             window: m.window_sha256,
             sha: result.submitted_sha256,
+            ...(this.bulk && {
+              triangles: result.geometry?.indices.length / 3,
+              sourceWait: m === page.metadata[0] ? Math.round(idle) : undefined,
+            }),
             timings: [page.source / page.metadata.length, build, waited]
               .map(Math.round)
               .join(","),
           },
         });
         this.bytes += result.compressed.byteLength;
-        if (this.group.length >= 16 || this.bytes >= GROUP) await this.flush();
+        if (this.group.length >= (this.bulk ? 32 : 16) || this.bytes >= GROUP) await this.flush();
         await this.room();
       }
       if (header.gap) {
@@ -303,7 +317,7 @@ export class MeshBlocks {
         g.stats.failed++;
         break;
       }
-      if (!next) break;
+      if (header.done) break;
     }
     if (g.run !== r) return;
     await this.flush();
