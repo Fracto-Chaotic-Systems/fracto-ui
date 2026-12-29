@@ -227,6 +227,16 @@ const metric = (key, value) => (
   </span>
 );
 
+const SPOOL_KEY = "fracto.mesh.preview.minimum";
+const stored_minimum = () => {
+  try {
+    const value = Number(window.localStorage.getItem(SPOOL_KEY));
+    return value >= 500 && value <= 5000 ? value : 1000;
+  } catch {
+    return 1000;
+  }
+};
+
 export default class MeshProductionPanel extends Component {
   static propTypes = {
     onLevels: PropTypes.func,
@@ -234,7 +244,11 @@ export default class MeshProductionPanel extends Component {
     params: PropTypes.object,
     draft: PropTypes.object,
   };
-  state = { client: { stage: "idle" }, status: null };
+  state = {
+    client: { stage: "idle" },
+    status: null,
+    spoolMinimum: stored_minimum(),
+  };
   previews = new MeshPreviewQueue((previewFrame, committed) => {
     if (this.alive) this.setState({ previewFrame }, committed);
   });
@@ -262,6 +276,7 @@ export default class MeshProductionPanel extends Component {
   });
   componentDidMount() {
     this.alive = true;
+    this.previews.minimum = this.state.spoolMinimum;
     this.poll();
   }
   componentDidUpdate(prev) {
@@ -287,6 +302,10 @@ export default class MeshProductionPanel extends Component {
       if (!status.allowed || status.assigned_levels?.length === 0)
         this.generator.stop("forbidden");
       if (status.job || this.generator.run) interval = 1800;
+      // Until this tab has a rate of its own, assume its part of the server's.
+      const { clients, per_minute } = status.job ?? {};
+      if (clients > 0 && per_minute > 0)
+        this.previews.expect((60000 * clients) / per_minute);
       this.setState({ status, offline: false });
     } catch {
       if (this.alive && controller === this.controller)
@@ -297,6 +316,52 @@ export default class MeshProductionPanel extends Component {
         this.timer = setTimeout(this.poll, interval);
     }
   };
+  change_minimum = (event) => {
+    const spoolMinimum = Number(event.target.value);
+    this.previews.minimum = spoolMinimum;
+    this.setState({ spoolMinimum });
+    try {
+      window.localStorage.setItem(SPOOL_KEY, String(spoolMinimum));
+    } catch {
+      // The choice then lasts for this visit only.
+    }
+  };
+  render_spool(frame) {
+    const { spoolMinimum } = this.state;
+    const seconds = (ms) => (ms / 1000).toFixed(1) + " " + label("seconds");
+    const spool = frame?.spool;
+    return (
+      <>
+        {spool && (
+          <p className="hint spool">
+            {label("spool_every")} <b>{seconds(spool.dwell)}</b>
+            {" · "}
+            <b>{seconds(spool.behind)}</b> {label("spool_behind")}
+            {" · "}
+            {spool.tiles < 1.05 ? (
+              label("spool_all")
+            ) : (
+              <>
+                {label("spool_some")} <b>{spool.tiles.toFixed(1)}</b>
+              </>
+            )}
+          </p>
+        )}
+        <label className="line">
+          {label("spool_minimum")}
+          <input
+            type="range"
+            min="500"
+            max="5000"
+            step="500"
+            value={spoolMinimum}
+            onChange={this.change_minimum}
+          />
+          <output>{seconds(spoolMinimum)}</output>
+        </label>
+      </>
+    );
+  }
   control = async (action) => {
     const id = this.state.status.job.id;
     if (action === "cancel" && !window.confirm(label("confirmCancel"))) return;
@@ -666,6 +731,7 @@ export default class MeshProductionPanel extends Component {
                   >
                     <Preview frame={frame} scope={previewScope}>
                       {runControls}
+                      {this.render_spool(frame)}
                     </Preview>
                   </React.Suspense>
                 ) : (

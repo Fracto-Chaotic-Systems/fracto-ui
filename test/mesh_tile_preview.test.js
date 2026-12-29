@@ -253,7 +253,7 @@ test("a burst shows every complete pair in order and waits for the previous comm
     assert.equal(h.installs.at(-1)[0], h.paints.at(-1)[0]);
     assert.equal(h.installs.at(-1)[1], h.paints.at(-1)[1]);
     committed();
-    t.mock.timers.tick(600);
+    t.mock.timers.tick(2600);
   }
   assert.deepEqual(shown, codes);
   t.mock.timers.tick(5000);
@@ -263,51 +263,79 @@ test("a burst shows every complete pair in order and waits for the previous comm
   h.component.componentWillUnmount();
 });
 
-test("preview follows each client's build rate and includes render time in the interval", (t) => {
+// Plays builds against a clock. `cycle` lists the ms from one build to the next.
+async function spool(t, cycle, { length = 240000, minimum, expect } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   t.mock.method(performance, "now", () => Date.now());
-  for (const rate of [30, 50, 60, 100, 150]) {
-    const shown = [];
-    const q = new MeshPreviewQueue(({ metadata }, done) => {
-      shown.push(metadata.short_code);
-      setTimeout(done, 40);
-    }, undefined, (draw) => draw());
-    const period = 60000 / rate;
-    for (let i = 0; i < 40; i++) {
-      q.push({ short_code: i }, { geometry: {} });
-      t.mock.timers.tick(40);
-      t.mock.timers.tick(period - 40);
+  const shown = [], begin = Date.now();
+  const q = new MeshPreviewQueue(({ metadata, spool }, done) => {
+    shown.push({ at: Date.now() - begin, code: metadata.short_code, spool });
+    setTimeout(done, 40);
+  }, async (geometry) => geometry, (draw) => draw());
+  if (minimum) q.minimum = minimum;
+  if (expect) q.expect(expect);
+  let made = 0, next = 0;
+  for (let ms = 0; ms < length; ms += 20) {
+    while (next <= ms) {
+      next += cycle[made % cycle.length];
+      q.push({ short_code: made++ }, { geometry: {}, compressed: {} });
     }
-    assert.equal(q.interval, period);
-    assert.ok(q.pending.length <= 1);
-    t.mock.timers.tick(1000);
-    assert.deepEqual(shown, Array.from({ length: 40 }, (_, i) => i));
-    q.reset();
+    t.mock.timers.tick(20);
+    await Promise.resolve();
   }
+  q.reset();
+  t.mock.timers.reset();
+  const later = shown.filter((s) => s.at > length / 2);
+  return { made, shown, later, stays: later.slice(1).map((s, i) => s.at - later[i].at) };
+}
+const burst = (tiles, build, wait) => [...Array(tiles - 1).fill(build), wait];
+
+test("bursts are dealt out evenly until the next one, every tile in order", async (t) => {
+  const { made, shown, later, stays } = await spool(t, burst(10, 90, 20000));
+  assert.ok(Math.max(...stays) < 3000, "no long hold: " + Math.max(...stays));
+  assert.ok(Math.min(...stays) >= 1000);
+  assert.ok(later.every((s) => s.spool.tiles === 1));
+  assert.deepEqual(shown.map((s) => s.code), shown.map((_, i) => i));
+  assert.ok(made - shown.length <= 14);
+  assert.ok(Math.max(...later.map((s) => s.spool.behind)) < 32000);
 });
 
-test("one client adapts to faster bursts and slower builds without losing pairs", async (t) => {
+test("production faster than the eye is shown in part, evenly and without falling behind", async (t) => {
+  const { later, stays } = await spool(t, burst(24, 90, 5000));
+  assert.ok(stays.every((ms) => ms >= 1000 && ms < 1300));
+  assert.ok(Math.max(...later.map((s) => s.spool.behind)) < 12000);
+  const steps = later.slice(1).map((s, i) => s.code - later[i].code);
+  assert.ok(Math.min(...steps) >= 1 && Math.max(...steps) <= 6, String(steps));
+  assert.ok(later.at(-1).spool.tiles > 2);
+});
+
+test("the shortest view is adjustable, and steady production is followed as it is", async (t) => {
+  const slow = await spool(t, [600], { minimum: 3000 });
+  assert.ok(slow.stays.every((ms) => ms >= 3000 && ms < 3200));
+  const steady = await spool(t, [2500]);
+  assert.ok(steady.stays.every((ms) => ms > 2300 && ms < 2700), String(steady.stays));
+});
+
+test("before a rate is measured the spool uses the one it was given", async (t) => {
+  const { shown } = await spool(t, burst(20, 90, 60000), { length: 20000, expect: 1500 });
+  assert.ok(shown.slice(2).every((s, i) => s.at - shown[i + 1].at <= 1700));
+  assert.ok(shown.length <= 16);
+});
+
+test("a hidden tab keeps a bounded number of tiles and returns to recent ones", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   t.mock.method(performance, "now", () => Date.now());
-  const shown = [];
-  const q = new MeshPreviewQueue(({ metadata }, done) => {
-    shown.push(metadata.short_code);
-    done();
-  }, async (geometry) => geometry, (draw) => setTimeout(draw, 10));
-  let code = 0;
-  for (const [period, size] of [[2000, 1], [600, 4], [1200, 1]]) {
-    for (let n = 0; n < 40; n += size) {
-      for (let i = 0; i < size; i++)
-        q.push({ short_code: code++ }, { geometry: {}, compressed: {} });
-      for (let ms = 0; ms < period * size; ms += 10) {
-        t.mock.timers.tick(10);
-        await Promise.resolve();
-      }
-    }
-    assert.equal(q.interval, period);
-    assert.ok(code - shown.length <= size, String(code - shown.length));
+  const frames = [], shown = [];
+  const q = new MeshPreviewQueue(({ metadata }, done) => { shown.push(metadata.short_code); done(); },
+    async (geometry) => geometry, (draw) => frames.push(draw));
+  for (let i = 0; i < 2000; i++) {
+    q.push({ short_code: i }, { geometry: {}, compressed: {} });
+    t.mock.timers.tick(200);
+    assert.ok(q.pending.length <= 240);
   }
-  assert.deepEqual(shown, Array.from({ length: code }, (_, i) => i));
+  frames.shift()();
+  await Promise.resolve();
+  assert.ok(shown[0] >= 1690, String(shown[0]));
   q.reset();
 });
 
@@ -325,7 +353,7 @@ test("producer returns before painting and stop cancels scheduled frames", () =>
   assert.deepEqual(shown, [2]);
 });
 
-test("long bursts use compressed results, shorten dwell and cancel stale decodes", async (t) => {
+test("long bursts use compressed results, and stop cancels stale decodes", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const shown = [];
   let resolve;
@@ -344,10 +372,8 @@ test("long bursts use compressed results, shorten dwell and cancel stale decodes
   for (let i = 0; i < 15; i++)
     q.push({ short_code: i }, { geometry: {}, compressed: i });
   assert.equal(q.pending[8].geometry, undefined);
-  t.mock.timers.tick(600);
-  t.mock.timers.tick(400);
-  assert.deepEqual(shown, [0, 1, 2]);
-  for (let i = 0; i < 8 && shown.length < 9; i++) t.mock.timers.tick(2000);
+  assert.equal(q.pending[0].geometry !== undefined, true);
+  for (let i = 0; i < 12 && shown.length < 9; i++) t.mock.timers.tick(2600);
   assert.equal(shown.length, 9);
   t.mock.timers.tick(2000);
   q.reset();
