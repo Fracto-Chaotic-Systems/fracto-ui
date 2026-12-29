@@ -47,7 +47,8 @@ export function create_things(renderer, { on_ready, on_problem, url = thing_url 
   const free = ({ scene }) =>
     scene.traverse(({ geometry, material }) => {
       geometry?.dispose();
-      material?.map?.dispose();
+      for (const value of Object.values(material ?? {}))
+        if (value?.isTexture && value !== around?.texture) value.dispose();
       material?.dispose();
     });
   return {
