@@ -227,8 +227,9 @@ test("preview failures leave batch operation independent and recover with the ne
   assert.equal(h.component.state.status, null);
   h.component.componentWillUnmount();
 });
-test("a burst shows every complete pair in order, timed from actual presentation", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+test("a burst shows every complete pair in order and waits for the previous commit", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  t.mock.method(performance, "now", () => Date.now());
   const h = harness(),
     shown = [];
   let committed;
@@ -238,7 +239,7 @@ test("a burst shows every complete pair in order, timed from actual presentation
     h.component.componentDidUpdate(prev);
     shown.push(h.component.state.displayed);
     committed = done;
-  });
+  }, undefined, (draw) => draw());
   const push = (short_code) => {
     const metadata = { short_code, window_sha256: short_code };
     queue.push(metadata, { geometry: { metadata, tones: [1] } });
@@ -252,9 +253,7 @@ test("a burst shows every complete pair in order, timed from actual presentation
     assert.equal(h.installs.at(-1)[0], h.paints.at(-1)[0]);
     assert.equal(h.installs.at(-1)[1], h.paints.at(-1)[1]);
     committed();
-    t.mock.timers.tick(1999);
-    assert.equal(shown.at(-1), code);
-    t.mock.timers.tick(1);
+    t.mock.timers.tick(600);
   }
   assert.deepEqual(shown, codes);
   t.mock.timers.tick(5000);
@@ -262,6 +261,68 @@ test("a burst shows every complete pair in order, timed from actual presentation
   assert.equal(shown.at(-1), "022");
   queue.reset();
   h.component.componentWillUnmount();
+});
+
+test("preview follows each client's build rate and includes render time in the interval", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  t.mock.method(performance, "now", () => Date.now());
+  for (const rate of [30, 50, 60, 100, 150]) {
+    const shown = [];
+    const q = new MeshPreviewQueue(({ metadata }, done) => {
+      shown.push(metadata.short_code);
+      setTimeout(done, 40);
+    }, undefined, (draw) => draw());
+    const period = 60000 / rate;
+    for (let i = 0; i < 40; i++) {
+      q.push({ short_code: i }, { geometry: {} });
+      t.mock.timers.tick(40);
+      t.mock.timers.tick(period - 40);
+    }
+    assert.equal(q.interval, period);
+    assert.ok(q.pending.length <= 1);
+    t.mock.timers.tick(1000);
+    assert.deepEqual(shown, Array.from({ length: 40 }, (_, i) => i));
+    q.reset();
+  }
+});
+
+test("one client adapts to faster bursts and slower builds without losing pairs", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  t.mock.method(performance, "now", () => Date.now());
+  const shown = [];
+  const q = new MeshPreviewQueue(({ metadata }, done) => {
+    shown.push(metadata.short_code);
+    done();
+  }, async (geometry) => geometry, (draw) => setTimeout(draw, 10));
+  let code = 0;
+  for (const [period, size] of [[2000, 1], [600, 4], [1200, 1]]) {
+    for (let n = 0; n < 40; n += size) {
+      for (let i = 0; i < size; i++)
+        q.push({ short_code: code++ }, { geometry: {}, compressed: {} });
+      for (let ms = 0; ms < period * size; ms += 10) {
+        t.mock.timers.tick(10);
+        await Promise.resolve();
+      }
+    }
+    assert.equal(q.interval, period);
+    assert.ok(code - shown.length <= size, String(code - shown.length));
+  }
+  assert.deepEqual(shown, Array.from({ length: code }, (_, i) => i));
+  q.reset();
+});
+
+test("producer returns before painting and stop cancels scheduled frames", () => {
+  const frames = [], shown = [];
+  const q = new MeshPreviewQueue(({ metadata }) => shown.push(metadata.short_code),
+    undefined, (draw) => frames.push(draw));
+  q.push({ short_code: 1 }, { geometry: {} });
+  assert.deepEqual(shown, []);
+  q.reset();
+  q.push({ short_code: 2 }, { geometry: {} });
+  frames.shift()();
+  assert.deepEqual(shown, []);
+  frames.shift()();
+  assert.deepEqual(shown, [2]);
 });
 
 test("long bursts use compressed results, shorten dwell and cancel stale decodes", async (t) => {
@@ -278,12 +339,13 @@ test("long bursts use compressed results, shorten dwell and cancel stale decodes
         assert.equal(bytes, 9);
         resolve = r;
       }),
+    (draw) => draw(),
   );
   for (let i = 0; i < 15; i++)
     q.push({ short_code: i }, { geometry: {}, compressed: i });
   assert.equal(q.pending[8].geometry, undefined);
-  t.mock.timers.tick(2000);
-  t.mock.timers.tick(1000);
+  t.mock.timers.tick(600);
+  t.mock.timers.tick(400);
   assert.deepEqual(shown, [0, 1, 2]);
   for (let i = 0; i < 8 && shown.length < 9; i++) t.mock.timers.tick(2000);
   assert.equal(shown.length, 9);
