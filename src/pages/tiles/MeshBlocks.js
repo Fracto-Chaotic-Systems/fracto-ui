@@ -31,6 +31,7 @@ export class MeshBlocks {
     this.bytes = 0;
     this.sending = new Set();
     this.pending = 0;
+    this.looks = 0;
     this.credits = 2 * GROUP;
     this.sources = new BlockSources();
     this.controller = new AbortController();
@@ -61,6 +62,8 @@ export class MeshBlocks {
     clearTimeout(this.timer);
     clearInterval(this.heartbeat);
     this.controller.abort();
+    this.reader?.terminate();
+    this.reader = null;
     if (this.released) return;
     this.released = true;
     if (this.id)
@@ -100,10 +103,45 @@ export class MeshBlocks {
     if (q.events.length)
       this.g.emit("savedTile", { current: this.g.stats.current });
   }
+  // First look at stored tiles nobody has read, for the tiles server. A worker
+  // of its own, so that a mesh under construction does not wait.
+  digests(unseen) {
+    return new Promise((resolve, reject) => {
+      const worker = (this.reader ??= this.g.worker());
+      const id = "digests-" + ++this.looks;
+      const { signal } = this.controller;
+      const end = (settle, value) => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stop);
+        settle(value);
+      };
+      const stop = () => end(reject, Error("stopped"));
+      const timer = setTimeout(() => end(reject, Error("timeout")), 120000);
+      signal.addEventListener("abort", stop);
+      if (signal.aborted) return stop();
+      worker.onmessage = ({ data }) => {
+        if (data.id !== id) return;
+        if (Array.isArray(data.digests)) end(resolve, data.digests);
+        else end(reject, Error("invalid digests"));
+      };
+      worker.onerror = () => end(reject, Error("worker"));
+      const copies = unseen.map(([code, bytes]) => [code, bytes.slice()]);
+      worker.postMessage(
+        {
+          id,
+          unseen: copies,
+          source_generation: this.source_generation,
+        },
+        copies.map(([, bytes]) => bytes.buffer),
+      );
+    });
+  }
   async page(cursor, cache) {
     let offset = 0,
-      header;
+      header,
+      digests = this.bulk ? [] : undefined;
     const frames = new Map(),
+      learned = new Map(),
       start = this.g.now();
     do {
       const bytes = await this.send("sources", {
@@ -111,9 +149,32 @@ export class MeshBlocks {
         cursor,
         cache,
         offset,
+        digests,
       });
       const packet = unframe(bytes);
       header = packet.header;
+      if (header.learn) {
+        if (
+          header.id !== this.id.id ||
+          header.cursor !== cursor ||
+          !digests ||
+          learned.size + packet.parts.length > 2 * BULK_SOURCES ||
+          !packet.parts.length ||
+          header.sources.length !== packet.parts.length
+        )
+          throw Error("bad block sources");
+        const unseen = header.sources.map((code, i) => [code, packet.parts[i]]);
+        digests = await this.digests(unseen);
+        const found = new Map(digests);
+        for (const [code, bytes] of unseen)
+          learned.set(code, { sha: found.get(code), bytes });
+        // The server need not send again what is here already.
+        const held = new Map(cache);
+        for (const [code, { sha }] of learned) if (sha) held.set(code, sha);
+        cache = [...held].slice(-BULK_SOURCES);
+        continue;
+      }
+      digests = this.bulk ? [] : undefined;
       if (
         header.id !== this.id.id ||
         header.cursor !== cursor ||
@@ -127,7 +188,10 @@ export class MeshBlocks {
         const [code] = header.sources[offset++];
         if (part.length) frames.set(code, part);
       }
-    } while (offset < header.sources.length);
+    } while (header.learn || offset < header.sources.length);
+    for (const [code, sha] of header.sources)
+      if (!frames.has(code) && learned.get(code)?.sha === sha)
+        frames.set(code, learned.get(code).bytes);
     this.sources.remember(header, frames);
     return {
       header,
@@ -216,6 +280,7 @@ export class MeshBlocks {
       Math.max(100, Math.floor(offer.lease_ms / 3)),
     );
     this.bulk = offer.bulk === true;
+    this.source_generation = offer.source_generation;
     const hints = () =>
       Array.from(r.cached ?? [], ([c, s]) => [c, s.source_sha256]);
     let index = 0;

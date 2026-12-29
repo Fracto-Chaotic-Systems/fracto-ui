@@ -116,4 +116,4 @@ Windowed production previews use MeshPreviewQueue for both individual and block 
 
 ## T1–T4 operator mesh production
 
-MeshBlocks requests v3-blocks-2. A bulk offer allows two pages of read-ahead and batches up to 32 results within 8 MiB. The worker still emits each paired preview. A four-second partial-group flush runs independently of rendering. Without a bulk offer the tab uses the earlier block sizes.
+MeshBlocks requests v3-blocks-2. A bulk offer allows two pages of read-ahead and batches up to 32 results within 8 MiB. The worker still emits each paired preview. A four-second partial-group flush runs independently of rendering. Without a bulk offer the tab uses the earlier block sizes. In bulk mode a second worker takes the first look at stored tiles nobody has read, checks them and returns their digests to the tiles server.

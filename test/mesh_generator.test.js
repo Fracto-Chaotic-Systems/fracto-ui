@@ -379,11 +379,12 @@ import { gzipSync as zipSource } from "node:zlib";
 for (const bulk of [false,true]) test("block tab prefetches shared input, retries and drains, bulk=" + bulk, async (t) => {
   const { create_window_reader_v3 } =
     await import("@fracto/sdk/terrain/Window.js");
-  const { build_browser_mesh } =
+  const { build_browser_mesh, digest_block_sources } =
     await import("@fracto/sdk/terrain/BrowserMesh.js");
   const { window_source_json } =
     await import("@fracto/sdk/terrain/WindowWork.js");
   const codes = ["010", "011", "012"];
+  let looked;
   const read = create_window_reader_v3({
     source_generation: "test",
     retain_json: true,
@@ -416,7 +417,12 @@ for (const bulk of [false,true]) test("block tab prefetches shared input, retrie
     },
     worker: () => ({
       terminate() {},
-      async postMessage({ id, tile, metadata }) {
+      async postMessage({ id, tile, metadata, unseen, source_generation }) {
+        if (unseen) {
+          const digests = await digest_block_sources(unseen, source_generation);
+          this.onmessage({ data: { id, digests } });
+          return;
+        }
         const result = await build_browser_mesh(tile, metadata, {
           preview: true,
           workCache: cache,
@@ -436,6 +442,17 @@ for (const bulk of [false,true]) test("block tab prefetches shared input, retrie
           profile: v3,
         };
       if (path.endsWith("sources")) {
+        // Nobody has read these: the tab looks first and answers with digests.
+        assert.equal(body.digests !== undefined, bulk);
+        if (bulk && !body.cursor && !body.digests.length)
+          return blockFrame(
+            { id: "a", cursor: 0, learn: true, sources: [...source.keys()] },
+            [...source.values()].map((s) => zipSource(s.json)),
+          );
+        if (bulk && !body.cursor) {
+          looked = body.digests;
+          assert.deepEqual(body.cache, looked);
+        }
         pages.push(body.cursor);
         const dict = blockMap(
           windows
@@ -452,7 +469,7 @@ for (const bulk of [false,true]) test("block tab prefetches shared input, retrie
             done: body.cursor === 1,
           },
           dict.sources.map(([code]) =>
-            body.cursor ? new Uint8Array(0) : zipSource(source.get(code).json),
+            body.cursor || looked ? new Uint8Array(0) : zipSource(source.get(code).json),
           ),
         );
       }
@@ -486,6 +503,11 @@ for (const bulk of [false,true]) test("block tab prefetches shared input, retrie
     await new Promise((r) => setTimeout(r, 10));
   assert.ok(received, states.at(-1)?.stage);
   assert.deepEqual(pages, [0, 1]);
+  if (bulk)
+    assert.deepEqual(
+      looked,
+      Array.from(source, ([code, s]) => [code, s.source_sha256]),
+    );
   assert.deepEqual(
     previews,
     codes.map((code) => [code, code]),
