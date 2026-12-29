@@ -355,7 +355,8 @@ const RULES = {
     places[pelvis] = places[pelvis].map((x, k) => x + move[k]);
   },
   /**
-   * The fingers of one hand take a shape (KitHand.js), worked out once per individual; `much`, for each
+   * The fingers of one hand take a shape: a name (`shapes` of the kit's hands, KitHandShape.js), or words
+   * (KitHand.js), worked out once per individual; `much`, for each
    * frame how far, from wherever they are.
    */
   hand(body, turns, { side, shape, much }, f) {
@@ -366,13 +367,10 @@ const RULES = {
     hand.fits ??= new Map();
     const key = JSON.stringify(shape);
     if (!hand.fits.has(key)) {
-      let above;
       hand.fits.set(
         key,
-        shape_hand(hand, shape).turns.map(([j, change, n]) => {
-          const own = n ? multiply(inverse(above), change) : change,
-            rest = body.rest[j];
-          above = change;
+        own_turns(hand, shape).map(([j, own]) => {
+          const rest = body.rest[j];
           return [
             j,
             multiply(
@@ -415,6 +413,17 @@ const RULES = {
       turns[joint] = multiply(partly(q, by), turns[joint]);
   },
 };
+
+/** What each joint of a hand turns by itself: of a shape known to the kit by name, or worked out from words. */
+function own_turns(hand, shape) {
+  if (typeof shape === "string") return hand.known(shape) ?? [];
+  let above;
+  return shape_hand(hand, shape).turns.map(([j, change, n]) => {
+    const own = n ? multiply(inverse(above), change) : change;
+    above = change;
+    return [j, own];
+  });
+}
 
 function meet(body, movement, rule) {
   const plain = {

@@ -1,5 +1,6 @@
 import { add_change } from "./KitFile.js";
 import { round_lobes } from "./KitEars.js";
+import { set_hands } from "./KitHandShape.js";
 import { arch_of, lay_lips } from "./KitLipArc.js";
 import { free_lip } from "./KitNose.js";
 import { soften_cheeks } from "./KitSmile.js";
@@ -79,6 +80,7 @@ export function shape_of(kit, genome, id = "") {
       if (sample.gain) add_change(gain, sample.gain, weight, 1);
       if (sample.joints) add_change(joints, sample.joints, weight);
     }
+  set_hands(kit, parts.body, joints, genome);
   // Strands go where the skin they are rooted on has gone.
   const { body } = parts,
     first = kit.parts.body.position;

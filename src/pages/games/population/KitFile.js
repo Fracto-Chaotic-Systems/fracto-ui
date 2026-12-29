@@ -99,8 +99,24 @@ export function open_kit(doc, buffer) {
       joints: sample.joints ? read_change(buffer, sample.joints) : null,
     })),
   );
+  const hands = doc.hands && {
+    ...doc.hands,
+    sides: map_values(doc.hands.sides, (hand) => ({
+      ...hand,
+      ...map_values(
+        {
+          points: hand.points,
+          place: hand.place,
+          broad: hand.broad,
+          much: hand.much,
+        },
+        (block) => read_block(buffer, block),
+      ),
+    })),
+  };
   const kit = prepare_sash({
     ...doc,
+    hands,
     parts,
     changes,
     gene: Object.fromEntries(doc.genes.map((gene) => [gene.name, gene])),

@@ -28,6 +28,7 @@ import { iris_places, paint_iris, shade_under_lids } from "./KitIris.js";
 import { STEPS, heights, lid_shade } from "./KitLidShade.js";
 import { grow_hair } from "./KitHair.js";
 import { hands_of } from "./KitHand.js";
+import { known_shape } from "./KitHandShape.js";
 import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
 import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
 import { lash_surface } from "./KitLashes.js";
@@ -584,6 +585,8 @@ export function create_character(
     shape = shape_of(kit, genome, id),
     body = body_of(kit, shape.joints);
   body.hands = hands_of(kit, body, shape.parts.body);
+  for (const [side, hand] of Object.entries(body.hands ?? {}))
+    hand.known = (name) => known_shape(kit, name, side);
   shape.body_normal = normals_of(
     shape.parts.body,
     kit.parts.body.index,
