@@ -153,11 +153,13 @@ test("at human scale a person can use the aisles, paths, steps and doorway", () 
     const metres = (units) => plan_metres(layout, units);
     assert.ok(metres(plan.aisle) >= 1.0, "east aisle");
     assert.ok(metres(plan.west_aisle_width) >= 0.85, "west aisle");
-    assert.ok(plan.door.width_m >= 0.9 && plan.door.height_m >= 2.0);
+    // Made for docents, 1.22 to 1.37 m tall, and not for people.
+    assert.ok(plan.door.width_m >= 0.7 && plan.door.height_m >= 1.6);
+    assert.ok(plan.door.height_m < 1.75);
     assert.ok(
       Math.abs(metres(2 * plan.door.half_width) - plan.door.width_m) < 0.01,
     );
-    assert.ok(plan.riser_m >= 0.12 && plan.riser_m <= 0.19);
+    assert.ok(plan.riser_m >= 0.08 && plan.riser_m <= 0.12);
     assert.ok(metres(2 * plan.disk) >= 1.0);
     assert.ok(metres(plan.floor) >= metres(plan.disk) + 1.0);
     layout.rings.forEach((ring, index) => {
