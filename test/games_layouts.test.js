@@ -7,6 +7,7 @@ import {
   is_reflection,
   layout_room_count,
   layout_view,
+  passage_sides,
   plan_metres,
   plan_point,
   ring_window,
@@ -338,6 +339,24 @@ test("rooms with outer rings have a west aisle to match the east", () => {
     const path = layout.rings.at(-1).walkway;
     assert.ok(layout.plan.west_aisle >= path.radius + path.width / 2 - 0.2);
     assert.ok(layout.plan.west_aisle < layout.plan.wall);
+  }
+});
+
+test("the door is level with the centre floor, and the way to it is cut through the tiers", () => {
+  for (const layout of WORLD_LAYOUTS) {
+    const { center } = layout_view(layout);
+    assert.equal(layout.plan.door.elevation_m, 0);
+    const sides = passage_sides(layout);
+    assert.equal(sides.length, layout.rings.length > 1 ? 2 : 0);
+    for (const [from, to] of sides) {
+      assert.ok(Math.abs(from.y - to.y) < 1e-9, "along the axis");
+      assert.ok(
+        Math.abs(Math.abs(from.y - center) - layout.plan.aisle / 2) < 0.1,
+        "as wide as the aisle",
+      );
+      const reach = Math.hypot(from.x - center, from.y - center);
+      assert.ok(Math.abs(reach - layout.rings[1].riser) < 1e-6);
+    }
   }
 });
 

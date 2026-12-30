@@ -6,6 +6,8 @@ import {
   emblem_shape,
   is_reflection,
   layout_view,
+  passage_angle,
+  passage_sides,
   plan_arc,
   plan_point,
   ring_window,
@@ -96,24 +98,39 @@ function Emblem({ layout, ring, emblem, hue, on_emblem, selected }) {
   );
 }
 
-// The edge of each tier is the one step up to it: an unbroken circle of medium weight,
-// drawn over the carpet, because the carpet rises with the tier there. The innermost ring
-// has none: it stands on the floor, level with the carpet round the transport disk.
+// The edge of each tier is the one step up to it: a line of medium weight, drawn over the west
+// aisle's carpet, because that rises with the tier there. The way to the door is cut through the
+// tiers, level with the centre floor: there the edges stop, and a line on either side is the side
+// of the tiers. The innermost ring has no edge: it stands on the floor, level with the carpet round
+// the transport disk.
 function TierEdges({ layout }) {
-  const { center } = layout_view(layout);
-  return layout.rings.slice(1).map((ring) => (
-    <circle
-      key={ring.number}
-      cx={center}
-      cy={center}
-      r={ring.riser}
-      fill="none"
-      stroke="#555555"
-      strokeWidth={2.2}
-    >
-      <title>{`${text("tier")} ${ring.tier} · ${ring.elevation_m} m`}</title>
-    </circle>
-  ));
+  const line = { fill: "none", stroke: "#555555", strokeWidth: 2.2 };
+  return (
+    <g>
+      {layout.rings.slice(1).map((ring) => {
+        const gap = passage_angle(layout, ring.riser);
+        return (
+          <path
+            key={ring.number}
+            d={plan_arc(layout, ring.riser, gap, 360 - gap)}
+            {...line}
+          >
+            <title>{`${text("tier")} ${ring.tier} · ${ring.elevation_m} m`}</title>
+          </path>
+        );
+      })}
+      {passage_sides(layout).map(([from, to]) => (
+        <line
+          key={from.y}
+          x1={from.x}
+          y1={from.y}
+          x2={to.x}
+          y2={to.y}
+          {...line}
+        />
+      ))}
+    </g>
+  );
 }
 
 // The carpet's colours, from the world's pattern hue.
@@ -178,10 +195,9 @@ function WalkingPath({ layout, ring, hue }) {
   });
 }
 
-// The carpet, in the world's colour: the walking paths, and the aisles along the axis,
-// east from the doorway to the centre floor and its match on the west from the outermost
-// walking path. The aisles are laid over the tier edges, so the way to the centre is
-// carpeted throughout, stepping up with each tier. A pedestal that stands alone on the
+// The carpet, in the world's colour: the walking paths, and the aisles along the axis: at the
+// east from the doorway to the centre floor, on one level, and at the west from the outermost
+// walking path, laid over the tier edges, stepping up with each tier. A pedestal that stands alone on the
 // axis stands on the west aisle, which runs straight past it.
 function Paths({ layout, hue }) {
   const { center } = layout_view(layout);

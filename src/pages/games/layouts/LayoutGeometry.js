@@ -37,6 +37,26 @@ export function plan_arc(layout, radius, from, to) {
   return `M${start.x},${start.y} A${radius},${radius} 0 ${large} 0 ${end.x},${end.y}`;
 }
 
+// The way to the door is level with the centre floor: cut through the tiers from the first riser to
+// the wall. Its two sides as lines [from, to] on the page; none in a room with one ring.
+export function passage_sides(layout) {
+  const { passage, wall } = layout.plan;
+  if (!passage) return [];
+  return [1, -1].map((side) =>
+    [passage.from, wall].map((radius) =>
+      plan_point(
+        layout,
+        radius,
+        (side * Math.asin(passage.half_width / radius) * 180) / Math.PI,
+      ),
+    ),
+  );
+}
+
+// Half the angle that this way takes out of a circle, in degrees.
+export const passage_angle = (layout, radius) =>
+  (Math.asin((layout.plan.passage?.half_width ?? 0) / radius) * 180) / Math.PI;
+
 // Outer edge of a ring's tier: the riser of the next ring, or the wall.
 export const tier_outer_radius = (layout, index) =>
   layout.rings[index + 1]?.riser ?? layout.plan.wall;
