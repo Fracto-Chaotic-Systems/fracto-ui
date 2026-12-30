@@ -565,7 +565,14 @@ export function tie_sash(kit, parts, name = "") {
         lies =
           middle +
           height * (inside ? LINED : 1) +
-          (trim?.[i] ? (inside ? -LAYER : TRIM) : inside ? -LINING : 0);
+          (trim?.[i]
+            ? inside
+              ? -LAYER
+              : TRIM
+            : inside
+              ? // at the top, where the cloth is gathered closely, it must not come through
+                -LINING - 0.01 * (1 - smooth(0.15, 0.5, down(a, z)))
+              : 0);
       } else {
         const free = plan.free[name].get(i) ?? 1,
           [height, hollow] = rise(folds[name], a, max(0, off), belt);

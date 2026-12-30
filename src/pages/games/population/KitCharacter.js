@@ -114,11 +114,34 @@ export function place_joints(body, { turns, places }) {
   return { p, q };
 }
 
+/**
+ * How light the inside of a garment is beside its outside. What one sees in there is for the most part the back
+ * of the outer cloth (`dark_inside`); only along the edges there is a lining, which the kit paints half as light
+ * (`shade`). `lining_tone` brings that to the same tone, with no step at the edge.
+ */
+export const INSIDE = 0.2;
+export function lining_tone(shade) {
+  if (!shade) return null;
+  const most = shade.reduce((a, b) => Math.max(a, b), 0) || 1,
+    power = Math.log2(1 / INSIDE) - 1; // on top of the half that is painted
+  return Float32Array.from(shade, (x) => Math.max(0, x / most) ** power);
+}
+export function dark_inside(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <color_fragment>",
+    `#include <color_fragment>
+  // a wrinkle that laps over itself also shows its back, but there the cloth around still looks this way
+  if (!gl_FrontFacing) diffuseColor.rgb *= mix(1.0, ${INSIDE.toFixed(3)},
+    smoothstep(0.1, -0.15, dot(normalize(vNormal), normalize(vViewPosition))));`,
+  );
+}
+
 /** Render attributes of one part, seams split, ready to be joined with others. */
 function surface(kit, name, shape, genome, world, limit) {
   const part = kit.parts[name],
     { body } = kit.parts,
-    shade = shape.shades[name];
+    shade = shape.shades[name],
+    tone = CLOTH.includes(name) ? lining_tone(part.masks?.shade) : null;
   const position = shape.parts[name];
   let { source, index } = part;
   if (limit !== undefined) {
@@ -155,7 +178,7 @@ function surface(kit, name, shape, genome, world, limit) {
       out.normal[i * 3 + c] = nor[skin * 3 + c];
       out.color[i * 3 + c] = Math.min(
         1,
-        Math.max(0, colour[s * 3 + c] * (shade?.[s] ?? 1)),
+        Math.max(0, colour[s * 3 + c] * (shade?.[s] ?? 1) * (tone?.[s] ?? 1)),
       );
     }
     for (let c = 0; c < 4; c++) {
@@ -472,6 +495,7 @@ export function create_kit_materials(kit, file_url, on_load) {
               "#include <normal_fragment_begin>",
               "#include <normal_fragment_begin>\n  normal = normalize(vNormal);",
             );
+            if (name === "cloth") dark_inside(shader);
           };
         if (name === "skin")
           material.onBeforeCompile = (shader) => {
@@ -522,9 +546,10 @@ export function create_kit_materials(kit, file_url, on_load) {
 
 const STILL = { frames: 1, fps: 30, turns: [], places: [], values: [] };
 const LEAD = 0.14; // seconds by which the swatch is ahead of the other hair
+const CLOTH = ["bodice", "skirt", "capri", "sash"];
 const MESHES = [
   { name: "skin", parts: ["body"] },
-  { name: "cloth", parts: ["bodice", "skirt", "capri", "sash"] },
+  { name: "cloth", parts: CLOTH },
   { name: "eyes", parts: ["eyes"] },
   { name: "teeth", parts: ["teeth"] },
   { name: "tongue", parts: ["tongue"] },

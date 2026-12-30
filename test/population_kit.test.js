@@ -17,7 +17,10 @@ import {
   rotate,
 } from "../src/pages/games/population/KitMovement.js";
 import {
+  INSIDE,
   body_of,
+  dark_inside,
+  lining_tone,
   soften_shine,
 } from "../src/pages/games/population/KitCharacter.js";
 
@@ -244,4 +247,19 @@ test("the shine of the skin is limited before the light is summed up", () => {
     /vec3 totalSpecular = a;[\s\S]*shineMost[\s\S]*totalSpecular \*=[\s\S]*vec3 outgoingLight = totalSpecular;/,
   );
   assert.equal(shader.fragmentShader.match(/vec3 outgoingLight =/g).length, 1);
+});
+
+test("the inside of a garment has one dark tone, lining and back of the cloth alike", () => {
+  const shade = [1, 0.75, 0.5],
+    tone = lining_tone(shade);
+  assert.equal(tone[0], 1, "the outside stays as it is");
+  assert.ok(Math.abs(shade[2] * tone[2] - INSIDE) < 1e-6);
+  assert.ok(tone[1] < 1 && tone[1] > tone[2], "and no step at the edge");
+  const sash = lining_tone([0.7, 0.35]);
+  assert.ok(Math.abs(sash[0] - 1) < 1e-6 && Math.abs(sash[1] - tone[2]) < 1e-6);
+  assert.equal(lining_tone(undefined), null);
+  const shader = { fragmentShader: "#include <color_fragment>" };
+  dark_inside(shader);
+  assert.match(shader.fragmentShader, /!gl_FrontFacing/);
+  assert.ok(shader.fragmentShader.includes(INSIDE.toFixed(3)));
 });
