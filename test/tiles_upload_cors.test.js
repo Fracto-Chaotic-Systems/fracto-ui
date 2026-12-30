@@ -6,6 +6,8 @@ import { createHash, webcrypto } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { build_browser_mesh } from "@fracto/sdk/terrain/BrowserMesh.js";
+import { create_window_reader_v3 } from "@fracto/sdk/terrain/Window.js";
+import { window_source_json } from "@fracto/sdk/terrain/WindowWork.js";
 import { mesh_browser_supported } from "../src/pages/tiles/MeshBrowserSupport.js";
 
 function backend_source() {
@@ -112,9 +114,16 @@ test("HTTP mesh worker builds the same verified mesh without secure-context cryp
   ).replace(/^import .*;\r?\n/gm, "");
   runInNewContext(source, { self, build_browser_mesh, sha256 });
   const tile = Array.from({ length: 256 }, () => Array(256).fill([1, 2]));
-  const metadata = { short_code: "010" };
+  const window = await create_window_reader_v3({
+    source_generation: "http-worker-test",
+    has: (code) => code === "010",
+    read_tile: () => tile,
+    retain_json: true,
+  })("010");
+  const { metadata } = window;
+  const work = JSON.parse(window_source_json(window));
   await self.onmessage({
-    data: { id: "lease", tile, metadata, preview: true },
+    data: { id: "lease", tile: work, metadata, preview: true },
   });
   assert.equal(messages.length, 1);
   const { result, transfer } = messages[0];
@@ -124,13 +133,17 @@ test("HTTP mesh worker builds the same verified mesh without secure-context cryp
     result.source_sha256,
     createHash("sha256").update(JSON.stringify(tile)).digest("hex"),
   );
-  const native = await build_browser_mesh(tile, metadata);
+  assert.equal(result.work_version, 3);
+  assert.equal(result.window_sha256, metadata.window_sha256);
+  const native = await build_browser_mesh(work, metadata);
   assert.deepEqual(
     gunzipSync(result.compressed),
     gunzipSync(native.compressed),
   );
-  assert.equal(transfer.length, 4);
+  assert.equal(transfer.length, 6);
   assert.equal(transfer[0], result.compressed);
+  assert.equal(transfer[4], result.geometry.tones.buffer);
+  assert.equal(transfer[5], result.geometry.patterns.buffer);
 });
 
 test("HTTP mesh browser support depends on worker capabilities, not HTTPS or subtle crypto", () => {
