@@ -16,7 +16,8 @@ const THICK = 0.0048; // how far the middle of the sash stands off the cloth und
 const UNDER = 0.004; // cloth hidden by the sash lies this much deeper, so that it never comes through
 const LAYER = 0.0035; // from the outside of cloth to its lining
 const NARROWER = 0.9; // a pulled sash is less wide
-const REACH = { bodice: 0.026, skirt: 0.07 }; // how far from the sash the cloth is drawn in; above it the lowest ribs are close
+// how far from the sash the cloth is drawn in, before the middle and at the side: at the sides the lowest ribs are just above it
+const REACH = { bodice: [0.04, 0.014], skirt: [0.07, 0.07] };
 const FINE = 0.0065; // longer edges near the sash are split, or the folds would have corners
 
 // -- a number for every direction round the waist, 0 at the front
@@ -446,7 +447,8 @@ export function tie_sash(kit, parts, name = "") {
     };
   /** How far the cloth is drawn in (below 0) at a height off the sash's edge. */
   const drawn = (name, a, off) => {
-    const t = min(1, max(0, off / REACH[name]));
+    const [front, side] = REACH[name],
+      t = min(1, max(0, off / (side + (front - side) * max(0, cos(a)) ** 2)));
     return (
       (round_the_waist(tight, a) + 0.0008 - round_the_waist(at.edge[name], a)) *
       (1 - t) ** 2 *
