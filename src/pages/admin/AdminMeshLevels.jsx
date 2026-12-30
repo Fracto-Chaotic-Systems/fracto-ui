@@ -1,3 +1,4 @@
+import TilesBackend from "../../backend/TilesBackend.jsx";
 import AdminMeshOnboarding from "./AdminMeshOnboarding.jsx";
 import React, { Component } from "react";
 import PropTypes from "prop-types";
@@ -34,8 +35,23 @@ export default class AdminMeshLevels extends Component {
   }
   componentWillUnmount() {
     this.mounted = false;
+    this.monitor?.abort();
     clearInterval(this.timer);
   }
+  // Delivery status is independent of editing duty. A slow or unavailable
+  // tiles service must never prevent an operator from saving assignments.
+  monitorReplication = async () => {
+    this.monitor?.abort();
+    this.monitor = new AbortController();
+    const { signal } = this.monitor;
+    try {
+      const result = await TilesBackend.mesh_production(signal);
+      if (!signal.aborted && this.mounted)
+        this.setState({ replication: result.replication?.stats ?? null });
+    } catch {
+      if (!signal.aborted && this.mounted) this.setState({ replication: null });
+    }
+  };
   request = async (reload = true) => {
     if (this.requesting || this.state.saving) return;
     this.requesting = true;
@@ -43,6 +59,8 @@ export default class AdminMeshLevels extends Component {
     if (reload) this.setState({ loading: true });
     try {
       const view = await AdminBackend.mesh_levels("status", {});
+      if (this.mounted && sequence === this.sequence && view.local?.operator_v3?.enabled)
+        void this.monitorReplication();
       if (this.mounted && sequence === this.sequence)
         this.setState((state) => ({
           view,
@@ -130,6 +148,8 @@ export default class AdminMeshLevels extends Component {
     const remote =
       url &&
       view?.members.find((member) => address(member.url) === address(url));
+    const stats = this.state.replication;
+    const problem = stats?.lastIssue;
     let invalid = false;
     let adding = false;
     try {
@@ -254,9 +274,26 @@ export default class AdminMeshLevels extends Component {
             </>
           )
         )}
+        {local?.operator_v3?.enabled && (
+          <section aria-label={t.delivery}>
+            <h4>{t.delivery}</h4>
+            {stats ? (
+              <>
+                <p>{t.queuedCopies} {stats.pending} · {t.retryCopies} {stats.retrying} · {t.conflictCopies} {stats.conflicts}</p>
+                <p>{t.lastCopy} {stats.lastSync ? new Date(stats.lastSync).toLocaleString() : t.noCopy}</p>
+                {problem && (
+                  <p role="status">
+                    {t.deliveryIssue} {new Date(problem.at).toLocaleString()} · {t.copyLevel} {problem.level} · {problem.code} · {problem.issue}
+                    {" "}{t.deliveryHelp[problem.issue] || t.deliveryFallback}
+                  </p>
+                )}
+              </>
+            ) : <p>{t.deliveryUnknown}</p>}
+          </section>
+        )}
         {view?.issue && (
           <p role="alert">
-            {local?.operator_v3?.local && !local.hold ? t.peerWarning : meshAccessError({ code: view.issue.code }) ||
+            {local?.operator_v3?.local && !local.hold ? [t.peerWarning, view.issue.code, t.errors[view.issue.code]].filter(Boolean).join(" ") : meshAccessError({ code: view.issue.code }) ||
               t.errors[view.issue.code] ||
               t.unavailable}
             {view.issue.details?.peer ? ` (${view.issue.details.peer})` : ""}

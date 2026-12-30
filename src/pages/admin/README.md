@@ -237,6 +237,14 @@ Feature panels own scrolling and layout rather than duplicating Markdown styling
 
 - `AdminChat.jsx` embeds assistant-ui with text/file chat through the administrator bridge, bounded recent history, incremental Markdown responses, errors and cancellation. Conversations are not persisted. `chat_attachments.js` reads up to four UTF-8 TXT, Markdown, JSON or CSV attachments locally, with a 4096-byte per-file limit, strict UTF-8/binary checks and JSON validation. Names and extracted text are included once in user-message context; raw files are never uploaded or saved. `chat_messages.js` fits recent messages into the existing 8192-byte/count limits without truncating the latest input or file text. The composer blocks oversized combined drafts while preserving them for editing. PDFs, images and richer document extraction remain unsupported.
 
+## Operator copy status
+
+The Meshes page reads local outgoing delivery statistics every ten seconds
+independently of the level editor. Check both hosts for a two-way comparison.
+Pending includes transfers in progress. The last failure is historical and
+includes a tile, level, time and suggested action. Use pending and retry
+counts to tell whether copies still need attention.
+
 ## Automatic mesh sharing
 
 AdminServers mounts AdminMeshSharing once for the selected remote server.

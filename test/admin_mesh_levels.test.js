@@ -39,6 +39,8 @@ function harness(backend, props = {}, crypto = { randomUUID }) {
       },
       PropTypes: { string: () => {} },
       AdminBackend: backend,
+      TilesBackend: backend,
+      AbortController,
       normalize_levels,
       meshAccessError: () => null,
       t: text,
@@ -302,4 +304,24 @@ test("local membership coordination disables level editing but remote views expo
       .length,
     0,
   );
+});
+
+test("operator copy diagnostics show a failed code, corrective action and current pending counts",async()=>{
+  const initial=view();
+  initial.local.operator_v3={enabled:true,local:true};
+  initial.issue={code:"mesh_operator_mismatch"};
+  const ui=harness({
+    mesh_levels:async()=>initial,
+    mesh_production:async()=>({replication:{stats:{pending:104551,retrying:12,conflicts:0,
+      lastIssue:{issue:"mesh_replica_index",level:12,code:"033000000000",at:Date.now()}}}}),
+  });
+  await ui.request();
+  await ui.monitorReplication();
+  const content=elements(ui.render()).flatMap(e=>React.Children.toArray(e.props?.children))
+    .filter(v=>typeof v==="string" || typeof v==="number").join(" ");
+  assert.match(content,/104551/);
+  assert.match(content,/033000000000/);
+  assert.match(content,/numerical index/);
+  assert.match(content,/mesh_operator_mismatch/);
+  ui.componentWillUnmount();
 });
