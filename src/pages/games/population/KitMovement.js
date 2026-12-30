@@ -3,7 +3,7 @@
  * of joints away from rest, values of face shapes and hair states, 30 times a second.
  * One file serves every docent; what depends on the individual is worked out here.
  */
-import { joined, wear } from "./KitExpressions.js";
+import { stronger, wear } from "./KitExpressions.js";
 import { gaze_at, look, look_at } from "./KitGaze.js";
 import { shape_hand } from "./KitHand.js";
 
@@ -172,7 +172,7 @@ function lay(body, layer, seconds, pose) {
     turns[j] = multiply(turns[j], partly(multiply(inverse(turns[j]), to), by));
   }
   for (const [name, list] of layer.values)
-    values[name] = joined(values[name] ?? 0, read(list, 1, f)[0]);
+    values[name] = stronger(values[name] ?? 0, read(list, 1, f)[0]);
   for (const rule of layer.rules ?? [])
     RULES[rule.rule]?.(body, turns, rule, f, layer, values, places, pose.holds);
   return pose;
@@ -248,7 +248,7 @@ export function values_at(
         )
       : {};
   for (const [name, list] of movement.values)
-    under[name] = joined(under[name] ?? 0, read(list, 1, f)[0]);
+    under[name] = stronger(under[name] ?? 0, read(list, 1, f)[0]);
   return under;
 }
 

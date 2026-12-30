@@ -110,7 +110,7 @@ test("a changed smile shows in every movement that wears it, and in what lies on
   const [joy, greet, on_joy] = await at(0.8);
   near(joy, 0.8);
   near(greet, 0.4);
-  near(on_joy, 0.8 + 0.4 * 0.2);
+  near(on_joy, 0.8); // the stronger of the two, not both
   const [more] = await at(0.9);
   near(more, 0.9);
 });

@@ -93,9 +93,9 @@ test("a layer takes over its own joints, as far as it says, and leaves the rest"
   near(angle(at(5)[1]), angle(pose_at(body, greet.base, 2).turns[1]));
 });
 
-test("values add up without going beyond one", async () => {
+test("of a value in both, the stronger counts, so that nobody smiles twice", async () => {
   const greet = await library()("greet", "walk");
-  near(values_at(greet, 2).smile, 0.6);
+  near(values_at(greet, 2).smile, 0.5);
   near(pose_at(body, greet, 0).values.smile, 0.2);
 });
 

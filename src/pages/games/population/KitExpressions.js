@@ -11,6 +11,12 @@ export const EXPRESSIONS_SCHEMA = "fracto-expressions/1";
 /** Two that work on the same shape: both show, and together never more than all of it. */
 export const joined = (a, b) => a + b * (1 - a);
 
+/**
+ * The same shape in a movement and in what is laid over it: the stronger counts. A docent that smiles
+ * as it stands and greets with a smile does not smile twice.
+ */
+export const stronger = (a, b) => Math.max(a, b);
+
 const share_of = (much, value) => {
   if (typeof much === "number") return much;
   if (value.endsWith("Left")) return much.left;
