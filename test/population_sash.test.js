@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   chance_of,
+  drape,
   gather,
+  hang,
+  heaped,
   rise,
 } from "../src/pages/games/population/KitFolds.js";
 import {
@@ -153,6 +156,43 @@ test("folds are a docent's own: by how the sash was tied, and by the shape", () 
   const seen = new Set();
   for (let w = 1; w <= 200; w++) seen.add(at(`W${w}-N1a`)[0].a.toFixed(6));
   assert.equal(seen.size, 200);
+});
+
+test("the skirt hangs from the gathers in fewer loose folds, each docent's own", () => {
+  const of = (id) => {
+    const folds = gather(chance_of(`${id} skirt`), { ...waist, uneven: 1 });
+    return { folds, loose: drape(chance_of(`${id} hem`), folds) };
+  };
+  assert.deepEqual(of("W5-F2a"), of("W5-F2a"));
+  assert.notDeepEqual(of("W5-F2a").loose, of("W5-F2b").loose);
+  for (const id of ["W5-F2a", "W9-I1", "W15-N4a"]) {
+    const { folds, loose } = of(id),
+      waves = folds.filter((f) => f.size === "large").map((f) => f.a),
+      hem = loose.filter((f) => f.ends === Infinity),
+      turn = 2 * Math.PI,
+      grown = hem.filter((f) =>
+        waves.some((a) => {
+          const d = f.from - a;
+          return Math.abs(d - turn * Math.round(d / turn)) < 1e-9;
+        }),
+      );
+    assert.ok(hem.length >= 10 && hem.length <= 13);
+    assert.ok(hem.length < folds.length, "fewer than at the sash");
+    assert.ok(grown.length > hem.length / 3, "many grow out of a wave");
+    const gaps = hem.slice(1).map((f, i) => f.to - hem[i].to);
+    assert.ok(Math.max(...gaps) > 1.4 * Math.min(...gaps), "not evenly spaced");
+    const at_hem = Array.from({ length: 360 }, (_, i) =>
+      hang(loose, (i * turn) / 360, 1, 0.17)[0],
+    );
+    assert.ok(Math.max(...at_hem) > 0.012);
+    assert.ok(Math.min(...at_hem) >= -0.005, "there are legs behind it");
+  }
+});
+
+test("folds that meet do not stack up", () => {
+  assert.ok(heaped(0.1, 0.02) <= 0.02);
+  assert.ok(Math.abs(heaped(0.002, 0.02) - 0.002) < 1e-4);
+  assert.equal(heaped(-0.004, 0.02), -0.004);
 });
 
 test("cloth under the sash moves with it", () => {

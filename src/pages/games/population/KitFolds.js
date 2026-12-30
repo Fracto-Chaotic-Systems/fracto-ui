@@ -4,6 +4,9 @@
  * lean over and run into it. No two docents gather alike, for two reasons: how the sash was
  * put on (chance, always the same for one docent) and the docent's own shape (where much cloth
  * is drawn in, the folds are closer, higher and longer). Lengths in metres, angles in radians.
+ *
+ * Cloth that hangs, the skirt, does not stop there (`drape`, `hang`): the waves go on down, widen, wander
+ * and run together, and at the hem there are fewer, broad and loose folds, some of them of their own.
  */
 import { smooth } from "./KitMath.js";
 
@@ -42,9 +45,10 @@ export function chance_of(name) {
 
 /**
  * The folds on one side of a sash. `slack(a)`: how much cloth is drawn in, in that direction;
- * `radius`: of the waist; `tied`: where the knot is.
+ * `radius`: of the waist; `tied`: where the knot is; `uneven`: 0, or up to 1 for folds that differ more
+ * in size and lie now close together, now far apart.
  */
-export function gather(random, { slack, radius, tied = 0 }) {
+export function gather(random, { slack, radius, tied = 0, uneven = 0 }) {
   const between = ([a, b]) => a + (b - a) * random();
   // how this sash was put on
   const pushed = random() * TURN, // cloth ended up bunched on this side
@@ -59,7 +63,7 @@ export function gather(random, { slack, radius, tied = 0 }) {
     const much = min(1.5, max(0.6, slack(a) / USUAL)),
       size = until <= 0 ? "large" : random() < 0.42 ? "middle" : "small",
       { high, wide, long } = SIZES[size],
-      full = sqrt(much) * grip;
+      full = sqrt(much) * grip * (1 + uneven * (random() * 0.8 - 0.2));
     out.push({
       a,
       size,
@@ -80,7 +84,8 @@ export function gather(random, { slack, radius, tied = 0 }) {
     a +=
       ((SPACE / radius) *
         (0.6 + 0.85 * random()) *
-        (1 - bunched * cos(a - pushed)) *
+        (uneven ? 1 + uneven * (random() < 0.25 ? 0.6 : -0.45) : 1) *
+        (1 - bunched * (1 - 0.45 * uneven) * cos(a - pushed)) *
         (1 - 0.25 * near_knot)) /
       sqrt(much);
   }
@@ -152,3 +157,98 @@ export function rise(folds, a, off, radius) {
   }
   return [sum, crease];
 }
+
+/** Angle from `b` to `a`, the short way round. */
+const apart = (a, b) => a - b - TURN * round((a - b) / TURN);
+
+/**
+ * The loose folds of cloth that hangs from a sash, from its gathers (`folds`) to its hem. Each: where it
+ * is at the sash (`from`) and at the hem (`to`), from where on it is there (`begins`, 0 at the sash, 1 at the hem), and
+ * how high and wide it is at the hem.
+ */
+export function drape(random, folds) {
+  const between = (a, b) => a + (b - a) * random(),
+    waves = folds.filter((fold) => fold.size === "large"),
+    count = 10 + round(random() * 3),
+    gaps = Array.from({ length: count }, () => 0.5 + random()),
+    all = gaps.reduce((sum, gap) => sum + gap, 0),
+    out = [],
+    fed = new Set();
+  let a = random() * TURN;
+  for (const gap of gaps) {
+    let wave = null;
+    for (const each of waves)
+      if (!wave || abs(apart(each.a, a)) < abs(apart(wave.a, a))) wave = each;
+    // most grow out of a wave; some are the cloth's own, and begin lower
+    const own = !wave || abs(apart(wave.a, a)) > 0.45 || random() < 0.2,
+      strong = random();
+    if (!own) fed.add(wave);
+    out.push({
+      from: own ? a + between(-0.12, 0.12) : a + apart(wave.a, a),
+      to: a,
+      begins: own ? between(0.25, 0.5) : between(-0.12, 0),
+      ends: Infinity,
+      // where there is room a fold is wide; a few stand out, others hardly do
+      wide: between(0.014, 0.018) * (0.7 + 0.5 * gap),
+      high: 0.015 + 0.028 * strong ** 1.5 + 0.006 * gap,
+      bend: between(-0.014, 0.014),
+      turns: between(0.7, 1.6),
+      steep: random() < 0.5 ? -1 : 1,
+    });
+    a += (gap / all) * TURN;
+  }
+  // the waves that are left run into the nearest of these
+  for (const wave of waves) {
+    if (fed.has(wave)) continue;
+    let into = out[0];
+    for (const each of out)
+      if (abs(apart(each.to, wave.a)) < abs(apart(into.to, wave.a))) into = each;
+    out.push({
+      from: wave.a,
+      to: wave.a + apart(into.to, wave.a) * 0.8,
+      begins: -0.1,
+      ends: between(0.55, 0.9),
+      wide: between(0.013, 0.017),
+      high: between(0.009, 0.015),
+      bend: between(-0.008, 0.008),
+      turns: 1,
+      steep: random() < 0.5 ? -1 : 1,
+    });
+  }
+  return out;
+}
+
+/**
+ * The loose folds in direction `a`, `t` of the way from the sash to the hem, `radius` from the middle:
+ * [how far the cloth stands out, how deep it is in the hollow beside a fold (0 to 1)].
+ */
+export function hang(loose, a, t, radius) {
+  let sum = 0,
+    hollow = 0;
+  for (const { from, to, begins, ends, wide, high, bend, turns, steep } of loose) {
+    const there =
+      smooth(begins, begins + 0.45, t) *
+      (ends === Infinity ? 1 : 1 - smooth(ends - 0.35, ends, t));
+    if (!there) continue;
+    const at = from + (to - from) * smooth(0, 1, t),
+      s = apart(a, at) * radius - bend * sin(PI * turns * t),
+      w = 0.0105 + (wide - 0.0105) * smooth(0, 0.8, t);
+    if (abs(s) > 4 * w) continue;
+    // one side is steeper than the other
+    const x = s / (w * (s * steep > 0 ? 0.85 : 1.25));
+    sum += high * there * (exp(-x * x) - 0.38 * exp(-((s / (2.4 * w)) ** 2)));
+    hollow = max(
+      hollow,
+      there *
+        min(1, high / 0.02) *
+        (s * steep > 0 ? 1 : 0.55) *
+        exp(-(((abs(x) - 1.5) / 0.6) ** 2)),
+    );
+  }
+  // it falls in only a little: there are legs behind it
+  return [sum < 0 ? -0.005 * (1 - exp(sum / 0.005)) : sum, hollow];
+}
+
+/** Folds that meet do not stack up: the height of all together, that comes near to `most` but not beyond. */
+export const heaped = (height, most) =>
+  height > 0 ? most * Math.tanh(height / most) : height;

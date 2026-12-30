@@ -21,7 +21,7 @@ const COUNTS = {
   tongue: [225, 0, 0, 0],
   bodice: [12_200, 3_500, 1_310, 580],
   // what is narrow tears if it loses as many as the rest
-  skirt: [5_900, 2_400, 1_200, 635],
+  skirt: [9_600, 2_900, 1_200, 635],
   sash: [2_440, 1_220, 680, 390],
   capri: [1_270, 815, 545, 360],
 };
