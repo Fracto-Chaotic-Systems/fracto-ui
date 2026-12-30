@@ -1,7 +1,8 @@
 /**
  * The sash. Genes add up, so the kit's sash and tunic each come out a little too wide or too narrow
  * for one docent or another. Here the sash is drawn tight on each: it lies on the cloth all
- * round, takes the tunic in under it, and the cloth gathers in small folds above and below.
+ * round, takes the tunic in under it, and the cloth gathers in small folds above and below. The skirt
+ * is one piece from there to its hem: one line over the hips, and on it folds that start at the sash.
  * Axes as in the kit: x to the side, -y to the front, z up. Lengths in metres.
  */
 import {
@@ -23,10 +24,15 @@ const TAKEN_IN = 0.008; // by which the sash makes the waist narrower
 const THICK = 0.0048; // how far the middle of the sash stands off the cloth under it
 const UNDER = 0.004; // cloth hidden by the sash lies this much deeper, so that it never comes through
 const LAYER = 0.0035; // from the outside of cloth to its lining
+const LINING = 0.0045; // the same for the skirt, that is thicker
+const TRIM = 0.0027; // how far the hem's trim stands out
 const LINED = 0.86; // the lining goes so far along with the folds of the skirt, or it would come through their steep sides
 const NARROWER = 0.9; // a pulled sash is less wide
-// how far from the sash the cloth is drawn in, before the middle and at the side: at the sides the lowest ribs are just above it
-const REACH = { bodice: [0.04, 0.014], skirt: [0.07, 0.07] };
+// how far above the sash the cloth is drawn in, before the middle and at the side: at the sides the lowest ribs are just above it
+const REACH = [0.04, 0.014];
+const HIPS = 0.35; // so far down the skirt the hips are widest, of the way from the sash to the hem
+const ROUND = 0.55; // how much of the hips' fullness the skirt shows
+const HELD = 0.15; // the skirt goes from moving with the sash to moving with the legs over this length: in a shorter one a thigh pushes it up over its own gathers
 const FINE = 0.0065; // longer edges near the sash are split, or the folds would have corners
 
 // -- a number for every direction round the waist, 0 at the front
@@ -433,7 +439,7 @@ export function prepare_sash(kit) {
         kit.parts[name],
         i,
         a,
-        1 - smooth(0, name === "bodice" ? 0.035 : 0.07, off),
+        1 - smooth(0, name === "bodice" ? 0.035 : HELD, off),
       );
     }
   plans.set(kit.parts, plan);
@@ -456,11 +462,11 @@ export function tie_sash(kit, parts, name = "") {
       list[i * 3 + 2] = z;
     };
   /** How far the cloth is drawn in (below 0) at a height off the sash's edge. */
-  const drawn = (name, a, off) => {
-    const [front, side] = REACH[name],
+  const drawn = (a, off) => {
+    const [front, side] = REACH,
       t = min(1, max(0, off / (side + (front - side) * max(0, cos(a)) ** 2)));
     return (
-      (round_the_waist(tight, a) + 0.0008 - round_the_waist(at.edge[name], a)) *
+      (round_the_waist(tight, a) + 0.0008 - round_the_waist(at.edge.bodice, a)) *
       (1 - t) ** 2 *
       (1 + t)
     );
@@ -493,7 +499,52 @@ export function tie_sash(kit, parts, name = "") {
     under = (a) => round_the_waist(at.middle, a) - round_the_waist(at.half, a),
     down = (a, z) =>
       min(1, max(0, (under(a) - z) / (under(a) - round_the_waist(hem, a)))),
-    hangs = (a, z, r) => hang(loose, a, down(a, z), r);
+    // the waves go on as loose folds; those between hang on longer than above the sash, and run right into them
+    small = folds.skirt
+      .filter((fold) => fold.size !== "large")
+      .map((fold) => ({
+        ...fold,
+        long: fold.long * 1.7,
+        feeds: fold.feeds * 1.25,
+      })),
+    trim = kit.parts.skirt.masks?.trim,
+    out = plan.near.skirt
+      .filter((i) => plan.out.skirt[i] && !trim?.[i])
+      .map((i) => at.polar(parts.skirt, i))
+      .map(([a, r, z]) => [a, r, down(a, z)]),
+    /** How far out the skirt was, `t` of the way down, evened over its own folds. */
+    before = (t, passes) =>
+      ring(
+        out.filter(([, , at]) => abs(at - t) < 0.12),
+        passes,
+      ),
+    steps = [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => before(t, 3)),
+    was = (a, t) => {
+      const i = min(steps.length - 2, floor(t * (steps.length - 1))),
+        [p, q] = [steps[i], steps[i + 1]].map((list) => round_the_waist(list, a));
+      return p + (q - p) * (t * (steps.length - 1) - i);
+    },
+    hips = before(HIPS, 24),
+    edge = before(1, 24),
+    /** One line from the sash over the hips to the hem: what the folds of the skirt lie on. */
+    line = (a, t) => {
+      const from = round_the_waist(tight, a) + 0.0008,
+        to = round_the_waist(edge, a),
+        full = round_the_waist(hips, a) - from - (to - from) * HIPS;
+      return (
+        from +
+        (to - from) * t +
+        min(0.028, max(0.003, ROUND * full)) * 6.75 * t * (1 - t) ** 2
+      );
+    },
+    /** The outside of the skirt in direction `a`, `z` high: [how far out, how high its folds, how deep in a hollow]. */
+    skirt = (a, z) => {
+      const t = down(a, z),
+        r = line(a, t),
+        [height, crease] = rise(small, a, max(0, under(a) - z), r),
+        [swell, hollow] = hang(loose, a, t, r);
+      return [r, heaped(height + swell, 0.017 + 0.011 * t), max(crease, hollow)];
+    };
   const shades = {};
   for (const name of ["bodice", "skirt"]) {
     shades[name] = new Float32Array(kit.parts[name].count).fill(1);
@@ -505,16 +556,24 @@ export function tie_sash(kit, parts, name = "") {
         off = up - half;
       if (off > LONGEST && side > 0) continue;
       const belt = round_the_waist(tight, a),
-        free = plan.free[name].get(i) ?? 1,
-        [height, crease] = rise(folds[name], a, max(0, off), belt),
-        [swell, hollow] = side < 0 ? hangs(a, z, r) : [0, 0],
-        fold =
-          side < 0
-            ? heaped(height + swell, 0.017 + 0.011 * down(a, z)) *
-              (plan.out[name][i] ? 1 : LINED)
-            : height * free,
-        lies = r + drawn(name, a, off) + fold,
-        hidden = belt - UNDER - (plan.out[name][i] ? 0 : LAYER),
+        inside = !plan.out[name][i];
+      let fold, crease, lies;
+      if (side < 0) {
+        const [middle, height, hollow] = skirt(a, z);
+        fold = height;
+        crease = hollow;
+        lies =
+          middle +
+          height * (inside ? LINED : 1) +
+          (trim?.[i] ? (inside ? -LAYER : TRIM) : inside ? -LINING : 0);
+      } else {
+        const free = plan.free[name].get(i) ?? 1,
+          [height, hollow] = rise(folds[name], a, max(0, off), belt);
+        fold = height * free;
+        crease = hollow * free;
+        lies = r + drawn(a, off) + fold;
+      }
+      const hidden = belt - UNDER - (inside ? LAYER : 0),
         much = smooth(0.0005, -0.006, off) || 0;
       // what is left of either beyond the middle ends under the sash
       place(
@@ -524,13 +583,12 @@ export function tie_sash(kit, parts, name = "") {
         lies + (hidden - lies) * much,
         up < 0
           ? z - side * up * (1 - min(1, (0.6 * half) / -up))
-          : z - 0.22 * swell * (side < 0 ? down(a, z) : 0), // where it stands out the hem hangs lower
+          : z - (side < 0 ? 0.22 * fold * down(a, z) : 0), // where it stands out the hem hangs lower
       );
       // dark at the edge between the folds, and in the crease along every fold
       const beside = 1 - smooth(0, 0.03, off);
       shades[name][i] =
-        (1 - 0.34 * crease * free) *
-        (1 - 0.36 * hollow) *
+        (1 - 0.35 * crease) *
         (1 - 0.3 * beside * (1 - smooth(-0.0015, 0.005, fold))) *
         (1 - 0.26 * (1 - smooth(0, 0.007, off)));
     }
@@ -573,21 +631,15 @@ export function tie_sash(kit, parts, name = "") {
   for (const i of plan.tails) {
     const [a, r, z] = at.polar(sash, i),
       off = round_the_waist(at.middle, a) - round_the_waist(at.half, a) - z,
-      free = smooth(-0.01, 0.05, off);
+      free = smooth(-0.01, 0.05, off),
+      [lies, height] = skirt(a, z); // the ends lie on the skirt as they did before
     place(
       sash,
       i,
       a,
       r +
         pulled * (1 - free) +
-        (drawn("skirt", a, max(0, off)) +
-          0.002 +
-          max(
-            0,
-            rise(folds.skirt, a, max(0, off), round_the_waist(tight, a))[0] +
-              hangs(a, z, r)[0],
-          )) *
-          free,
+        (lies + max(0, height) - was(a, down(a, z)) + 0.002) * free,
       z,
     );
   }

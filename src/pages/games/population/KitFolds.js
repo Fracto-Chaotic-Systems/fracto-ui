@@ -5,8 +5,9 @@
  * put on (chance, always the same for one docent) and the docent's own shape (where much cloth
  * is drawn in, the folds are closer, higher and longer). Lengths in metres, angles in radians.
  *
- * Cloth that hangs, the skirt, does not stop there (`drape`, `hang`): the waves go on down, widen, wander
- * and run together, and at the hem there are fewer, broad and loose folds, some of them of their own.
+ * Cloth that hangs, the skirt, does not stop there (`drape`, `hang`). Each wave is one fold from the sash to the
+ * hem: it begins as high and narrow as it was gathered and grows all the way down. Some run together, and
+ * lower down there are a few of the cloth's own.
  */
 import { smooth } from "./KitMath.js";
 
@@ -163,8 +164,8 @@ const apart = (a, b) => a - b - TURN * round((a - b) / TURN);
 
 /**
  * The loose folds of cloth that hangs from a sash, from its gathers (`folds`) to its hem. Each: where it
- * is at the sash (`from`) and at the hem (`to`), from where on it is there (`begins`, 0 at the sash, 1 at the hem), and
- * how high and wide it is at the hem.
+ * is at the sash (`from`) and at the hem (`to`), how high and wide it is at the hem, and what it grows out of: the
+ * wave at the sash (`start`), or nothing, somewhere on the way down (`begins`, 0 at the sash, 1 at the hem).
  */
 export function drape(random, folds) {
   const between = (a, b) => a + (b - a) * random(),
@@ -180,13 +181,18 @@ export function drape(random, folds) {
     for (const each of waves)
       if (!wave || abs(apart(each.a, a)) < abs(apart(wave.a, a))) wave = each;
     // most grow out of a wave; some are the cloth's own, and begin lower
-    const own = !wave || abs(apart(wave.a, a)) > 0.45 || random() < 0.2,
+    const own =
+        !wave ||
+        fed.has(wave) ||
+        abs(apart(wave.a, a)) > 0.45 ||
+        random() < 0.12,
       strong = random();
     if (!own) fed.add(wave);
     out.push({
       from: own ? a + between(-0.12, 0.12) : a + apart(wave.a, a),
       to: a,
-      begins: own ? between(0.25, 0.5) : between(-0.12, 0),
+      start: own ? null : wave,
+      begins: between(0.1, 0.35),
       ends: Infinity,
       // where there is room a fold is wide; a few stand out, others hardly do
       wide: between(0.014, 0.018) * (0.7 + 0.5 * gap),
@@ -206,7 +212,8 @@ export function drape(random, folds) {
     out.push({
       from: wave.a,
       to: wave.a + apart(into.to, wave.a) * 0.8,
-      begins: -0.1,
+      start: wave,
+      begins: 0,
       ends: between(0.55, 0.9),
       wide: between(0.013, 0.017),
       high: between(0.009, 0.015),
@@ -225,22 +232,25 @@ export function drape(random, folds) {
 export function hang(loose, a, t, radius) {
   let sum = 0,
     hollow = 0;
-  for (const { from, to, begins, ends, wide, high, bend, turns, steep } of loose) {
-    const there =
-      smooth(begins, begins + 0.45, t) *
-      (ends === Infinity ? 1 : 1 - smooth(ends - 0.35, ends, t));
-    if (!there) continue;
+  for (const fold of loose) {
+    const { from, to, start, begins, ends, wide, bend, turns, steep } = fold,
+      grown = start ? smooth(0, 1, t) : smooth(begins, 1, t),
+      first = start ? start.high * (0.6 + 0.4 * smooth(0, 0.12, t)) : 0,
+      high =
+        (first + (fold.high - first) * grown) *
+        (ends === Infinity ? 1 : 1 - smooth(ends - 0.45, ends, t));
+    if (high < 1e-5) continue;
     const at = from + (to - from) * smooth(0, 1, t),
       s = apart(a, at) * radius - bend * sin(PI * turns * t),
-      w = 0.0105 + (wide - 0.0105) * smooth(0, 0.8, t);
+      narrow = start ? start.wide : 0.0105,
+      w = narrow + (wide - narrow) * smooth(0, 0.9, t);
     if (abs(s) > 4 * w) continue;
     // one side is steeper than the other
     const x = s / (w * (s * steep > 0 ? 0.85 : 1.25));
-    sum += high * there * (exp(-x * x) - 0.38 * exp(-((s / (2.4 * w)) ** 2)));
+    sum += high * (exp(-x * x) - 0.38 * exp(-((s / (2.4 * w)) ** 2)));
     hollow = max(
       hollow,
-      there *
-        min(1, high / 0.02) *
+      min(1, high / 0.016) *
         (s * steep > 0 ? 1 : 0.55) *
         exp(-(((abs(x) - 1.5) / 0.6) ** 2)),
     );

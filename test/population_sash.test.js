@@ -189,6 +189,54 @@ test("the skirt hangs from the gathers in fewer loose folds, each docent's own",
   }
 });
 
+test("a wave at the sash is the beginning of a fold of the skirt, and only grows", () => {
+  for (const id of ["W5-F2a", "W9-I1", "W15-N4a"]) {
+    const folds = gather(chance_of(`${id} skirt`), { ...waist, uneven: 1 }),
+      loose = drape(chance_of(`${id} hem`), folds),
+      waves = folds.filter((f) => f.size === "large");
+    for (const wave of waves)
+      assert.equal(loose.filter((f) => f.start === wave).length, 1);
+    for (const fold of loose.filter((f) => f.start && f.ends === Infinity)) {
+      const height = (t) =>
+        hang(
+          [{ ...fold, bend: 0 }],
+          fold.from + (fold.to - fold.from) * t * t * (3 - 2 * t),
+          t,
+          0.15,
+        )[0];
+      let last = height(0);
+      assert.ok(last > 0.002, "it is there at the sash already");
+      const down = fold.high < fold.start.high ? -1 : 1;
+      for (let t = 0.15; t <= 1; t += 0.05) {
+        const now = height(t);
+        if (t > 0.16) assert.ok((now - last) * down > -1e-6, "no dent");
+        last = now;
+      }
+    }
+  }
+});
+
+test("the skirt goes in one line from the sash to the hem", () => {
+  const kit = dressed(),
+    { position } = kit.parts.skirt;
+  // hips that jut out right under the sash
+  for (let i = 0; i < position.length; i += 3) {
+    const z = position[i + 2],
+      out = 1 + 0.35 * Math.exp(-(((z - 0.63) / 0.03) ** 2));
+    position[i] *= out;
+    position[i + 1] *= out;
+  }
+  prepare_sash(kit);
+  const parts = shape(kit);
+  tie_sash(kit, parts, "W5-F2a");
+  const mean = (list) => list.reduce((s, x) => s + x, 0) / list.length,
+    rows = [0.65, 0.61, 0.57, 0.53, 0.49].map((z) =>
+      mean(radii(parts.skirt, z - 0.012, z + 0.012)),
+    );
+  for (let i = 1; i < rows.length; i++)
+    assert.ok(Math.abs(rows[i] - rows[i - 1]) < 0.02, "no ledge");
+});
+
 test("folds that meet do not stack up", () => {
   assert.ok(heaped(0.1, 0.02) <= 0.02);
   assert.ok(Math.abs(heaped(0.002, 0.02) - 0.002) < 1e-4);
