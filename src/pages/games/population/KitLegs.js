@@ -1,15 +1,20 @@
 /**
- * The skin goes on for some way inside the legs of the pants: how long those are is a gene, and
- * the shortest must not end above it. On a docent with long ones that hidden skin reaches up to
- * the calf, which comes through the cloth as soon as a knee bends. So above each docent's own hem
- * the skin narrows towards the bone; from below one still looks up at a leg.
+ * Where the skin of the legs ends inside the pants. How long those are is a gene, and there is one
+ * skin for all. On a docent with long ones it reaches up to the calf, which comes through the cloth
+ * as soon as a knee bends; on one with the shortest it ends, on the inner side, before the hem. So
+ * it goes by each docent's own hem: it is drawn up until it ends well inside, and above the hem it
+ * narrows towards the bone. From below one still looks up at a leg.
  */
 import { smooth } from "./KitMath.js";
 
 const FROM = 0.01, // from so far above the hem, in the kit's metres,
   UNTIL = 0.045, // to so far above it
-  LEFT = 0.45; // the leg narrows to this part of its width
-const LEG = 0.45; // below this height at rest there is nothing but legs
+  LEFT = 0.45, // the leg narrows to this part of its width
+  INSIDE = 0.025, // and the skin ends no lower than this above the hem;
+  GIVES = 0.07; // so much of it is stretched for that
+const LEG = 0.45, // below this height at rest there is nothing but legs
+  PARTS = 16, // neither edge is level: heights are taken in so many directions round the leg
+  UNEVEN = 0.035; // and an edge is nowhere further than this from its end
 
 /** Where the middle of a leg is at a height: along the bones from foot to hip. */
 function middle_of(kit, joints, side) {
@@ -25,6 +30,34 @@ function middle_of(kit, joints, side) {
   };
 }
 
+/**
+ * The edge of something round a leg, `ends` 1 for its upper one and -1 for its lower: a function
+ * giving its height in a direction from the middle. `points`: [[x, y, z]] from the middle.
+ */
+function edge_of(points, ends) {
+  const turn = (x, y) =>
+      ((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * PARTS - 0.5,
+    at = (k) => (k + PARTS) % PARTS,
+    list = new Array(PARTS).fill(-Infinity);
+  for (const [x, y, z] of points) {
+    const k = at(Math.round(turn(x, y)));
+    list[k] = Math.max(list[k], z * ends);
+  }
+  const most = Math.max(...list),
+    // where no point of the edge is, one of its neighbours'; and of what is near, the least
+    known = list.map((z) => (z < most - UNEVEN ? Infinity : z)),
+    near = known.map((z, k) => Math.min(z, known[at(k + 1)], known[at(k - 1)]));
+  for (let k = 0; k < PARTS; k++)
+    if (near[k] === Infinity) near[k] = most - UNEVEN;
+  return (x, y) => {
+    const t = turn(x, y),
+      k = Math.floor(t),
+      a = near[at(k)],
+      b = near[at(k + 1)];
+    return (a + (b - a) * (t - k)) * ends;
+  };
+}
+
 /** Changes the skin in `parts` (positions of one individual, before it is scaled). */
 export function tuck_legs(kit, parts, joints) {
   const { body, capri } = parts;
@@ -33,19 +66,36 @@ export function tuck_legs(kit, parts, joints) {
   for (const side of ["l", "r"]) {
     const middle = middle_of(kit, joints, side);
     if (!middle) continue;
-    const j = kit.joint[`calf_${side}`],
-      way = Math.sign(joints[j * 3]);
-    let hem = Infinity;
+    const way = Math.sign(joints[kit.joint[`calf_${side}`] * 3]),
+      from_middle = (list, i) => {
+        const [x, y] = middle(list[i + 2]);
+        return [list[i] - x, list[i + 1] - y, list[i + 2]];
+      },
+      cloth = [],
+      skin = [];
     for (let i = 0; i < capri.length; i += 3)
-      if (capri[i] * way > 0) hem = Math.min(hem, capri[i + 2]);
-    for (let i = 0; i < body.length; i += 3) {
-      if (rest[i + 2] > LEG || rest[i] * way <= 0) continue;
-      const by = smooth(hem + FROM, hem + UNTIL, body[i + 2]);
-      if (!by) continue;
-      const [x, y] = middle(body[i + 2]),
-        keep = 1 - (1 - LEFT) * by;
-      body[i] = x + (body[i] - x) * keep;
-      body[i + 1] = y + (body[i + 1] - y) * keep;
+      if (capri[i] * way > 0) cloth.push(from_middle(capri, i));
+    for (let i = 0; i < body.length; i += 3)
+      if (rest[i + 2] < LEG && rest[i] * way > 0) skin.push(i);
+    if (!cloth.length || !skin.length) continue;
+    const hem = edge_of(cloth, -1),
+      end = edge_of(
+        skin.map((i) => from_middle(body, i)),
+        1,
+      );
+    for (const i of skin) {
+      const [x, y, z] = from_middle(body, i),
+        low = hem(x, y),
+        top = end(x, y),
+        up =
+          Math.max(0, low + INSIDE - top) *
+          Math.min(1, Math.max(0, (z - top) / GIVES + 1)),
+        [cx, cy] = middle(z + up),
+        keep = 1 - (1 - LEFT) * smooth(low + FROM, low + UNTIL, z + up);
+      if (!up && keep === 1) continue;
+      body[i] = cx + x * keep;
+      body[i + 1] = cy + y * keep;
+      body[i + 2] = z + up;
     }
   }
 }

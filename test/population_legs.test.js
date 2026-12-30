@@ -65,3 +65,29 @@ test("a kit without pants stays as it is", () => {
   tuck_legs({ joint: {}, parts: {} }, { body }, new Float32Array(0));
   assert.deepEqual(body, before);
 });
+
+test("where the skin would end below the hem, it is drawn up to end inside", () => {
+  const joint = {},
+    joints = [];
+  for (const [side, x] of Object.entries(AT))
+    for (const [bone, z] of [
+      ["thigh", 0.55],
+      ["calf", 0.33],
+      ["foot", 0.05],
+    ]) {
+      joint[`${bone}_${side}`] = joints.length / 3;
+      joints.push(x, 0, z);
+    }
+  const position = rings(HEIGHTS, RADIUS),
+    body = position.slice(),
+    capri = rings([0.31, 0.45, 0.6], RADIUS * 1.1);
+  tuck_legs(
+    { joint, parts: { body: { position } } },
+    { body, capri },
+    Float32Array.from(joints),
+  );
+  const high = HEIGHTS.map((_, row) => body[row * 12 * 3 + 2]);
+  assert.ok(high.at(-1) > 0.33, `${high.at(-1)}`);
+  assert.ok(Math.abs(high[2] - 0.2) < 1e-6); // the calf below stays
+  high.forEach((z, i) => assert.ok(!i || z > high[i - 1]));
+});
