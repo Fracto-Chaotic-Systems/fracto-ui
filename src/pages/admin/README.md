@@ -248,6 +248,14 @@ counts to tell whether copies still need attention.
 ## Automatic mesh sharing
 
 AdminServers mounts AdminMeshSharing once for the selected remote server.
+In paired v3 operator mode this is a read-only comparison of the two directions.
+Use This server → Meshes → Outgoing mesh copies on each sender to adjust
+meshes per batch and parallel batches independently. The replication save
+does not change levels. Polling preserves a draft and warns about stale edits.
+Discard edits to load the current settings. Older servers without tuning
+support continue to show their existing status.
+
+For legacy sharing, the permissions form remains available.
 The panel saves only local permissions and polls both senders every ten seconds.
 The monitor shows the saved configuration while a draft is being edited. An
 external settings change requires discarding the stale draft before saving.

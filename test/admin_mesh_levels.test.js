@@ -306,6 +306,109 @@ test("local membership coordination disables level editing but remote views expo
   );
 });
 
+test("replication edits survive polling, use local revision and leave duty untouched", async () => {
+  const initial = view(),
+    calls = [];
+  initial.local.operator_v3 = { enabled: true, local: true };
+  initial.local.busy = true;
+  const replication = {
+    stats: { pending: 210 },
+    limits: { batch: 64, parallel: 8 },
+    settings: { batch: 32, parallel: 4, revision: "a" },
+  };
+  const backend = {
+    mesh_production: async () => ({ replication }),
+    mesh_levels: async (action, body) => {
+      if (action === "status") return initial;
+      calls.push([action, { ...body }]);
+      replication.settings = { ...body, revision: "b" };
+      return replication;
+    },
+  };
+  const ui = harness(backend);
+  await ui.request();
+  await ui.monitorReplication();
+  ui.setState({ value: "12, 14", dirty: true });
+  const inputs = () =>
+    elements(ui.render()).filter((e) => e.props?.type === "number");
+  const apply = () =>
+    elements(ui.render()).find((e) => e.props?.children === text.copyApply);
+  assert.deepEqual(
+    inputs().map((e) => e.props.value),
+    [32, 4],
+  );
+  inputs()[0].props.onChange({ target: { value: "65" } });
+  assert.equal(apply().props.disabled, true);
+  inputs()[0].props.onChange({ target: { value: "48" } });
+  await ui.request(false);
+  assert.deepEqual(
+    inputs().map((e) => e.props.value),
+    [48, 4],
+  );
+  inputs()[1].props.onChange({ target: { value: "6" } });
+  await apply().props.onClick();
+  assert.deepEqual(calls, [
+    ["replication", { batch: 48, parallel: 6, revision: "a" }],
+  ]);
+  assert.equal(ui.state.value, "12, 14");
+  assert.equal(ui.state.dirty, true);
+  assert.equal(ui.state.copySaved, true);
+  inputs()[1].props.onChange({ target: { value: "1" } });
+  replication.settings = { batch: 24, parallel: 2, revision: "c" };
+  await ui.monitorReplication();
+  assert.equal(apply().props.disabled, true);
+  elements(ui.render())
+    .find((e) => e.props?.children === text.copyReset)
+    .props.onClick();
+  assert.deepEqual(
+    inputs().map((e) => e.props.value),
+    [24, 2],
+  );
+  const remote = harness(backend, { url: "https://b.example" });
+  await remote.request();
+  await remote.monitorReplication();
+  assert.ok(!elements(remote.render()).some((e) => e.props?.type === "number"));
+  delete replication.limits;
+  await ui.monitorReplication();
+  assert.equal(inputs().length, 0);
+});
+
+test("paired sharing compares both senders without exposing legacy permission controls", () => {
+  const source = readFileSync(
+    new URL("../src/pages/admin/AdminMeshSharing.jsx", import.meta.url),
+    "utf8",
+  )
+    .replace(/^import[\s\S]*?;\r?\n/gm, "")
+    .replace("export default class", "class");
+  const Sharing = runInNewContext(
+    transformSync(source, { loader: "jsx" }).code + ";AdminMeshSharing",
+    {
+      React,
+      Component: React.Component,
+      PropTypes: { string: {} },
+      styled: { section: () => "section" },
+      t: { batch: "Meshes per batch", parallelBatches: "Parallel batches" },
+    },
+  );
+  const ui = new Sharing({ url: "https://b.example" });
+  const sender = (batch, parallel) => ({
+    operatorTuning: true,
+    settings: { batch, parallel, enabled: true, direction: "both" },
+    stats: {},
+  });
+  ui.state = { local: sender(32, 4), remote: sender(48, 6) };
+  const rows = elements(ui.render());
+  assert.ok(!rows.some((e) => e.type === "form"));
+  assert.deepEqual(
+    rows
+      .filter((e) => e.type === "td" && typeof e.props.children === "number")
+      .map((e) => e.props.children),
+    [32, 48, 4, 6],
+  );
+  ui.state.local.operatorTuning = false;
+  assert.ok(elements(ui.render()).some((e) => e.type === "form"));
+});
+
 test("operator copy diagnostics show a failed code, corrective action and current pending counts",async()=>{
   const initial=view();
   initial.local.operator_v3={enabled:true,local:true};

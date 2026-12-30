@@ -215,8 +215,8 @@ export default class AdminMeshSharing extends Component {
         {!local && !error && <p>{t.loading}</p>}
         {local && (
           <>
-            <p className="hint">{t.help}</p>
-            <form
+            <p className="hint">{local.operatorTuning ? t.tuningHelp : t.help}</p>
+            {!local.operatorTuning && <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (draft && !saving && !stale && !error) this.refresh(draft);
@@ -296,7 +296,7 @@ export default class AdminMeshSharing extends Component {
                   message && <span role="status">{message}</span>
                 )}
               </div>
-            </form>
+            </form>}
             <div className="grid">
               <table>
                 <thead>
@@ -329,6 +329,14 @@ export default class AdminMeshSharing extends Component {
                       </td>
                     ))}
                   </tr>
+                  {local.operatorTuning && ["batch", "parallel"].map(key => (
+                    <tr key={key}>
+                      <th scope="row">{key === "batch" ? t.batch : t.parallelBatches}</th>
+                      {columns.map((column, index) => (
+                        <td key={index}>{column?.settings[key] ?? "—"}</td>
+                      ))}
+                    </tr>
+                  ))}
                   {[
                     "pending",
                     "active",
