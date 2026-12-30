@@ -2,7 +2,7 @@ import { add_change } from "./KitFile.js";
 import { round_lobes } from "./KitEars.js";
 import { set_hands } from "./KitHandShape.js";
 import { arch_of, lay_lips } from "./KitLipArc.js";
-import { tuck_legs } from "./KitLegs.js";
+import { slim_thighs, tuck_legs } from "./KitLegs.js";
 import { free_lip } from "./KitNose.js";
 import { soften_cheeks } from "./KitSmile.js";
 import { raise_teeth } from "./KitTeeth.js";
@@ -83,6 +83,7 @@ export function shape_of(kit, genome, id = "") {
     }
   set_hands(kit, parts.body, joints, genome);
   tuck_legs(kit, parts, joints);
+  slim_thighs(kit, parts, joints);
   // Strands go where the skin they are rooted on has gone.
   const { body } = parts,
     first = kit.parts.body.position;

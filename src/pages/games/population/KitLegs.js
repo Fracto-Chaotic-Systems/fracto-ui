@@ -4,6 +4,9 @@
  * as soon as a knee bends; on one with the shortest it ends, on the inner side, before the hem. So
  * it goes by each docent's own hem: it is drawn up until it ends well inside, and above the hem it
  * narrows towards the bone. From below one still looks up at a leg.
+ *
+ * And the pants inside the skirt: a thigh that swings forward in a walk or a run came through its
+ * front. Above each docent's own skirt hem they are slimmer all round.
  */
 import { smooth } from "./KitMath.js";
 
@@ -12,6 +15,9 @@ const FROM = 0.01, // from so far above the hem, in the kit's metres,
   LEFT = 0.45, // the leg narrows to this part of its width
   INSIDE = 0.025, // and the skin ends no lower than this above the hem;
   GIVES = 0.07; // so much of it is stretched for that
+const SLIMMER = 0.014, // metres off the pants, from the outside to the bone, where the skirt hides them,
+  BEGINS = -0.012, // from here to
+  WHOLLY = 0.022; // here above its hem
 const LEG = 0.45, // below this height at rest there is nothing but legs
   PARTS = 16, // neither edge is level: heights are taken in so many directions round the leg
   UNEVEN = 0.035; // and an edge is nowhere further than this from its end
@@ -96,6 +102,41 @@ export function tuck_legs(kit, parts, joints) {
       body[i] = cx + x * keep;
       body[i + 1] = cy + y * keep;
       body[i + 2] = z + up;
+    }
+  }
+}
+
+/** Changes the pants in `parts`, as `tuck_legs` does the skin; the skirt stays. */
+export function slim_thighs(kit, parts, joints) {
+  const { capri, skirt } = parts;
+  if (!capri || !skirt) return;
+  const centre = [0, 1].map(
+      (c) =>
+        ["l", "r"].reduce(
+          (sum, side) =>
+            sum + (joints[kit.joint[`thigh_${side}`] * 3 + c] ?? 0),
+          0,
+        ) / 2,
+    ),
+    points = [];
+  for (let i = 0; i < skirt.length; i += 3)
+    points.push([skirt[i] - centre[0], skirt[i + 1] - centre[1], skirt[i + 2]]);
+  const hem = edge_of(points, -1);
+  for (const side of ["l", "r"]) {
+    const middle = middle_of(kit, joints, side);
+    if (!middle) continue;
+    const way = Math.sign(joints[kit.joint[`calf_${side}`] * 3]);
+    for (let i = 0; i < capri.length; i += 3) {
+      if (capri[i] * way <= 0) continue;
+      const z = capri[i + 2],
+        low = hem(capri[i] - centre[0], capri[i + 1] - centre[1]),
+        by = SLIMMER * smooth(low + BEGINS, low + WHOLLY, z);
+      if (!by) continue;
+      const [x, y] = middle(z),
+        far = Math.hypot(capri[i] - x, capri[i + 1] - y),
+        keep = Math.max(0.6, 1 - by / far);
+      capri[i] = x + (capri[i] - x) * keep;
+      capri[i + 1] = y + (capri[i + 1] - y) * keep;
     }
   }
 }

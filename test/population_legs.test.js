@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { tuck_legs } from "../src/pages/games/population/KitLegs.js";
+import {
+  slim_thighs,
+  tuck_legs,
+} from "../src/pages/games/population/KitLegs.js";
 
 const RADIUS = 0.05,
   AT = { l: 0.1, r: -0.1 };
@@ -90,4 +93,37 @@ test("where the skin would end below the hem, it is drawn up to end inside", () 
   assert.ok(high.at(-1) > 0.33, `${high.at(-1)}`);
   assert.ok(Math.abs(high[2] - 0.2) < 1e-6); // the calf below stays
   high.forEach((z, i) => assert.ok(!i || z > high[i - 1]));
+});
+
+test("the pants are slimmer where the skirt hides them, and only there", () => {
+  const joint = {},
+    joints = [];
+  for (const [side, x] of Object.entries(AT))
+    for (const [bone, z] of [
+      ["thigh", 0.7],
+      ["calf", 0.33],
+      ["foot", 0.05],
+    ]) {
+      joint[`${bone}_${side}`] = joints.length / 3;
+      joints.push(x, 0, z);
+    }
+  const heights = [0.25, 0.4, 0.48, 0.53, 0.6],
+    capri = rings(heights, RADIUS),
+    skirt = [];
+  for (const z of [0.5, 0.6, 0.7])
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 48) * 2 * Math.PI;
+      skirt.push(Math.cos(a) * 0.2, Math.sin(a) * 0.15, z);
+    }
+  const parts = { capri, skirt: Float32Array.from(skirt) },
+    before = parts.skirt.slice();
+  slim_thighs({ joint }, parts, Float32Array.from(joints));
+  assert.deepEqual(parts.skirt, before);
+  for (const [leg, x] of Object.values(AT).entries())
+    heights.forEach((z, row) => {
+      const i = (leg * heights.length + row) * 12 * 3,
+        r = Math.hypot(capri[i] - x, capri[i + 1]);
+      if (z < 0.488) assert.ok(Math.abs(r - RADIUS) < 1e-6, `${z}: ${r}`);
+      else assert.ok(r < RADIUS - 0.012 && r > RADIUS * 0.6, `${z}: ${r}`);
+    });
 });
