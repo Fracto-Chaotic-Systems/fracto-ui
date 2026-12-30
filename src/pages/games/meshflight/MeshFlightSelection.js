@@ -1,6 +1,7 @@
 import { compact_profile } from "../../assets/WindowMeshReader.js";
 import { bounds_from_short_code } from "@fracto/sdk/utils/TileBounds.js";
 import { same_inventory_revision } from "@fracto/sdk/terrain/Revision.js";
+import { flight_stride } from "./MeshFlightRelief.js";
 import { mesh_flight_camera } from "./MeshFlightCamera.js";
 
 export function horizon_peak(degrees) {
@@ -9,8 +10,46 @@ export function horizon_peak(degrees) {
   );
 }
 
-// Two small whole-world plans cover the seed and both refinement rings.
-// Ignore deeper refinements even if the service later has them.
+export const FLIGHT_BUDGETS = [500000, 750000, 1000000, 1500000, 2000000];
+const triangles = (code) => 2 * (256 / flight_stride(code)) ** 2;
+
+// Request at most 4x4 parents with their available child quartets.
+// Keep the whole-world seed immutable for inventory polling.
+export async function flight_block(api, catalog, prefix, signal) {
+  const { left, right, top, bottom } = bounds_from_short_code(prefix);
+  const plan = await api.mesh_terrain({
+    focal_point_x: (left + right) / 2,
+    focal_point_y: (top + bottom) / 2,
+    scope: right - left,
+    aspect_ratio: 1,
+    minimum_resolution: 1024,
+  }, { signal, cache: "no-store" });
+  const { namespace, profile, inventory_epoch } = catalog.plan;
+  if (profile.version !== 3 || plan.boundary_policy !== "neighbor-halo-v1" ||
+      !Number.isSafeInteger(plan.inventory_revision) ||
+      plan.inventory_revision < catalog.plan.inventory_revision ||
+      !same_inventory_revision(plan, {
+        namespace, profile, inventory_epoch, revision: plan.inventory_revision,
+      })) throw Error("Flight block inventory changed");
+  const records = new Map();
+  if (plan.level !== prefix.length + 2) return records;
+  for (const { parent_short_code: parent, children } of plan.refinements) {
+    if (!parent.startsWith(prefix) || parent.length !== plan.level) continue;
+    for (const { short_code, sha256 } of children) {
+      if (short_code.slice(0, -1) !== parent || !/^[01][0-3]{5,9}$/.test(short_code) ||
+          !/^[a-f0-9]{64}$/.test(sha256)) throw Error("Invalid flight block");
+      records.set(short_code, { short_code, sha256, namespace, profile: compact_profile(profile) });
+    }
+  }
+  return records;
+}
+
+export function flight_record(catalog, code) {
+  return code.length <= 5 ? catalog.records.get(code)
+    : catalog.blocks?.get(code.slice(0, -3))?.get(code);
+}
+
+// Two small whole-world plans seed levels 3–5.
 export async function flight_catalog(api, signal) {
   const options = { signal, cache: "no-store" };
   const plans = await Promise.all(
@@ -50,15 +89,24 @@ export async function flight_catalog(api, signal) {
       short_code: code,
       profile,
       namespace: summary.namespace,
-      inventory_epoch: summary.inventory_epoch,
-      inventory_revision: summary.revision,
+      // A v3 file is pinned by its compressed digest in the decode worker.
+      // Sending the global revision would race every unrelated publication.
+      ...(profile.version !== 3 && {
+        inventory_epoch: summary.inventory_epoch,
+        inventory_revision: summary.revision,
+      }),
       sha256,
     });
   }
   for (const plan of plans) {
     if (
       plan.boundary_policy !== "neighbor-halo-v1" ||
-      !same_inventory_revision(plan, summary)
+      !(profile.version === 3
+        ? Number.isSafeInteger(plan.inventory_revision) &&
+          plan.inventory_revision >= 0 &&
+          plan.inventory_revision <= summary.revision &&
+          same_inventory_revision(plan, { ...summary, revision: plan.inventory_revision })
+        : same_inventory_revision(plan, summary))
     )
       throw Error("Flight inventory changed");
     if (![3, 4, 5].includes(plan.level)) continue;
@@ -69,12 +117,15 @@ export async function flight_catalog(api, signal) {
   }
   const roots = [...records.keys()].filter((c) => c.length === 3).sort();
   if (!roots.length) throw Error("No flight roots");
-  return { records, roots, plan: plans[0] };
+  return { records, roots, blocks: new Map(), plan: plans[0], revision: summary.revision };
 }
 
 const bounds = new Map();
 function distance(code, mirror, state, planes, haze, vertical) {
-  if (!bounds.has(code)) bounds.set(code, bounds_from_short_code(code));
+  if (!bounds.has(code)) {
+    if (bounds.size >= 4096) bounds.clear();
+    bounds.set(code, bounds_from_short_code(code));
+  }
   const { left, right, top, bottom } = bounds.get(code);
   const x = (left + right) / 2 - state.position_re,
     z = state.position_im - ((mirror ? -1 : 1) * (top + bottom)) / 2;
@@ -99,12 +150,17 @@ function distance(code, mirror, state, planes, haze, vertical) {
 }
 
 export function select_flight(
-  { records, roots },
+  catalog,
   resident,
   state,
-  { width, height, haze = 0, mode = "auto", vertical = 1.25, refinement = 1 },
+  { width, height, haze = 0, budget, mode = "auto", vertical = 1.25, refinement = 1 },
   previous = new Set(),
 ) {
+  const { records, roots, blocks } = catalog;
+  const limit = budget == null ? Infinity : Math.min(2000000, Math.max(500000, budget));
+  const deepest = budget && catalog.plan?.profile.version === 3 ? 10 : 5;
+  const discover = new Set();
+  let reserved = 2; // reference grid
   const { forward, up, right } = mesh_flight_camera(state);
   const tan = Math.tan(Math.PI / 6),
     focal = height / (2 * tan);
@@ -132,15 +188,12 @@ export function select_flight(
     const pixels = (focal * 2 ** (2 - level)) / 256 / d;
     const patch = { code, mirror_y };
     placements.push(patch);
-    if (
-      level >= 5 ||
-      mode !== "auto" ||
-      pixels < refinement * (previous.has(key) ? 0.85 : 1.05)
-    )
-      return;
+    const priority = pixels * (budget ? flight_stride(code) : 1);
+    if (level >= deepest || mode !== "auto" ||
+        priority < refinement * (previous.has(key) ? 0.85 : 1.05)) return;
     const children = [0, 1, 2, 3].map((i) => code + i);
-    if (!children.every((c) => records.has(c))) return;
-    candidates.push({ key, children, d, patch });
+    if (level < 5 && !children.every((c) => records.has(c))) return;
+    candidates.push({ key, children, d, patch, priority });
   }
   const base =
     mode === "4" ? [...records.keys()].filter((c) => c.length === 4) : roots;
@@ -154,24 +207,42 @@ export function select_flight(
       request(code, Number.isFinite(near) ? near : 1e9);
     if (resident.has(code)) for (const m of [false, true]) visit(code, m);
   }
-  // Cap the fine ring independently of DPR. Always request an entire quartet.
-  for (const level of [3, 4]) {
-    const ring = candidates
-      .filter((c) => c.patch.code.length === level)
-      .sort((a, b) => a.d - b.d);
-    for (const { key, children, d, patch } of ring.slice(
-      0,
-      level === 4 ? 12 : ring.length,
-    )) {
-      split.add(key);
-      for (const code of children) request(code, d);
-      if (!children.every((c) => resident.has(c))) continue;
-      placements.splice(placements.indexOf(patch), 1);
-      for (const child of children) visit(child, patch.mirror_y);
+  for (const { code } of placements) reserved += triangles(code);
+  // Reserve full-detail costs even during governor downshifts. Charge both
+  // hemispheres, but download each file only once. Keep ancestors resident.
+  let legacyFine = 0;
+  while (candidates.length) {
+    candidates.sort((a, b) => b.priority - a.priority);
+    const { key, children, d, patch } = candidates.shift();
+    const { code, mirror_y } = patch;
+    if (!budget && code.length === 4 && ++legacyFine > 12) continue;
+    const visible = children.filter((child) =>
+      Number.isFinite(distance(child, mirror_y, state, planes, haze, vertical)));
+    if (!visible.length) continue;
+    const extra = Math.max(0, visible.length * triangles(children[0]) - triangles(code));
+    if (reserved + extra > limit ||
+        wanted.size + children.filter((c) => !wanted.has(c)).length > roots.length + 176)
+      continue;
+    if (code.length >= 5) {
+      const prefix = code.slice(0, -2);
+      if (!blocks.has(prefix)) {
+        discover.add(prefix);
+        continue;
+      }
+      const block = blocks.get(prefix);
+      blocks.delete(prefix);
+      blocks.set(prefix, block);
+      if (!children.every((child) => block.has(child))) continue;
     }
+    reserved += extra;
+    split.add(key);
+    for (const child of children) request(child, d);
+    if (!children.every((c) => resident.has(c))) continue;
+    placements.splice(placements.indexOf(patch), 1);
+    for (const child of visible) visit(child, mirror_y);
   }
   const queue = [...wanted.keys()]
     .filter((c) => !resident.has(c))
     .sort((a, b) => a.length - b.length || wanted.get(a) - wanted.get(b));
-  return { placements, split, wanted, queue };
+  return { placements, split, wanted, queue, discover };
 }

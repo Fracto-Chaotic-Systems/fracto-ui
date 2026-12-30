@@ -48,5 +48,5 @@ export class FlightGovernor {
 }
 
 export function use_fine_grid(level, tier) {
-  return tier === 2 || (tier === 1 && level === 5);
+  return tier === 2 || (tier === 1 && level >= 5);
 }

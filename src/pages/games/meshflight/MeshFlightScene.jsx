@@ -4,7 +4,7 @@ import AppText from "../../../AppText.jsx";
 import { MESH_FLIGHT_TEXT } from "../../../text/GamesText.jsx";
 import TilesBackend from "../../../backend/TilesBackend.jsx";
 import { relief_preferences } from "./MeshFlightRelief.js";
-import { horizon_peak } from "./MeshFlightSelection.js";
+import { FLIGHT_BUDGETS, horizon_peak } from "./MeshFlightSelection.js";
 import { start_mesh_flight_scene } from "./MeshFlightRuntime.js";
 
 import {
@@ -153,7 +153,7 @@ export default function MeshFlightScene({
       : "local",
   );
   const [tones, setTones] = useState("stored");
-  const [mode, setMode] = useState("auto");
+  const [budget, setBudget] = useState(FLIGHT_BUDGETS.at(-1));
   const canvas_ref = useRef(null),
     runtime_ref = useRef(null);
   const [failed, set_failed] = useState(false),
@@ -185,13 +185,13 @@ export default function MeshFlightScene({
     } else runtime_ref.current?.set_terrain?.(terrain);
   }, [terrain, flight_state, attempt, source, tones]);
   useEffect(() => {
-    runtime_ref.current?.configure?.({ ...relief, mode });
+    runtime_ref.current?.configure?.({ ...relief, budget });
     try {
       localStorage.setItem(key, JSON.stringify(relief));
     } catch {
       /* optional */
     }
-  }, [mode, relief, flight_state, terrain, attempt, source, tones]);
+  }, [budget, relief, flight_state, terrain, attempt, source, tones]);
   useEffect(() => {
     runtime_ref.current?.resize(width_px, height_px);
     runtime_ref.current?.set_haze(haze_percent);
@@ -242,13 +242,15 @@ export default function MeshFlightScene({
               </select>
             )}
           <select
-            aria-label={text("terrain")}
-            value={mode}
-            onChange={(e) => setMode(e.target.value)}
+            aria-label={text("budget")}
+            value={budget}
+            onChange={(e) => setBudget(Number(e.target.value))}
           >
-            <option value="auto">{text("detail")} 3-5</option>
-            <option value="3">L3</option>
-            <option value="4">L4</option>
+            {FLIGHT_BUDGETS.map((limit) => (
+              <option key={limit} value={limit}>
+                {text("budget")} · {limit.toLocaleString()}
+              </option>
+            ))}
           </select>
           <select
             aria-label={text("beneath") + " / " + text("topside")}

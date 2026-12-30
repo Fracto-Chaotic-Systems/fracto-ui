@@ -33,7 +33,7 @@ export function lab_flight_reader(host, request = fetch) {
         await read("mesh_terrain?" + new URLSearchParams(params), options)
       ).json(),
     async mesh_file(code, options) {
-      if (!/^[01][0-3]{2,4}$/.test(code)) throw Error("Invalid flight code");
+      if (!/^[01][0-3]{2,9}$/.test(code)) throw Error("Invalid flight code");
       return (
         await read("meshes/" + code + mesh_query(options?.identity), options)
       ).arrayBuffer();

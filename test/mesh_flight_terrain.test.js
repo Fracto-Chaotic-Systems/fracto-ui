@@ -6,13 +6,16 @@ import MeshFlightTerrain from "../src/pages/games/meshflight/MeshFlightTerrain.j
 import { PerspectiveCamera, Vector3 } from "three";
 import { apply_mesh_flight_camera } from "../src/pages/games/meshflight/MeshFlightCamera.js";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import assert from "node:assert/strict";
 import {
   flight_catalog,
+  flight_block,
+  FLIGHT_BUDGETS,
   horizon_peak,
   select_flight,
 } from "../src/pages/games/meshflight/MeshFlightSelection.js";
-import { FlightStream } from "../src/pages/games/meshflight/MeshFlightStream.js";
+import { FlightStream, watch_flight } from "../src/pages/games/meshflight/MeshFlightStream.js";
 import { INITIAL_FLIGHT_STATE } from "../src/pages/games/flight/FlightState.js";
 import { window_layout } from "@fracto/sdk/terrain/Window.js";
 import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
@@ -58,9 +61,10 @@ test("only the loopback development UI selects a read-only lab mesh source", asy
   await api.mesh_inventory({ method: "POST", credentials: "include" });
   await api.mesh_terrain({ scope: 4 });
   await api.mesh_file("03300");
-  await assert.rejects(api.mesh_file("033000"));
+  await api.mesh_file("0330000000");
+  await assert.rejects(api.mesh_file("03300000000"));
   await assert.rejects(api.mesh_file("../mesh-work"));
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   for (const { url, options } of calls) {
     assert(url.startsWith("http://10.0.0.182:3000/api/tiles/"));
     assert.equal(options.method, "GET");
@@ -629,10 +633,10 @@ function dualGrid(code, pattern) {
 }
 
 test("both grids switch geometry and contact together, retaining texture and mirrored elevation buffers", () => {
-  for (const code of ["010", "0100", "01000"]) {
+  for (const code of ["010", "0100", "01000", "010000001", "0100000000"]) {
     const mesh = dualGrid(code, 1),
       stride = flight_stride(code);
-    assert.equal(256 / stride + 1, code.length === 5 ? 129 : 65);
+    assert.equal(256 / stride + 1, code.length === 10 ? 257 : code.length >= 5 ? 129 : 65);
     const { left, right, top, bottom } = mesh.metadata.bounds;
     const re = left + ((right - left) * stride) / 256,
       im = (top + bottom) / 2;
@@ -729,4 +733,90 @@ test("v3 rejects incomplete profiles, skips previews and discards late replies o
   assert.equal(stream.staging.length, 0);
   assert.equal(stream.cache.size, 0);
   assert.equal(stream.catalog, null);
+});
+
+test("v3 flight rides through unrelated writes and reloads only when flight content changes", async (t) => {
+  let revision = 12, changed = false;
+  const service = {
+    mesh_inventory: async () => ({ ...summary, profile: v3, revision }),
+    mesh_terrain: async (params) => {
+      const plan = await api().mesh_terrain(params);
+      if (changed && plan.level === 3) plan.tiles[0].sha256 = "b".repeat(64);
+      return { ...plan, profile: v3, inventory_revision: revision - (plan.level === 3 ? 2 : 1) };
+    },
+  };
+  const catalog = await flight_catalog(service);
+  const file = catalog.records.get(root);
+  assert.equal(file.sha256, record(root).sha256);
+  assert.equal(file.inventory_epoch, undefined);
+  const { mesh_query } = await import("@fracto/sdk/terrain/Profile.js");
+  assert.equal(mesh_query(file), "?namespace=" + namespace + "&profile=3");
+  for (const patch of [{ inventory_epoch: "new" }, { namespace: "b".repeat(32) }, { revision: 1 }])
+    await assert.rejects(flight_catalog({ ...service, mesh_inventory: async () =>
+      ({ ...summary, profile: v3, ...patch }) }), /changed/);
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let refreshes = 0;
+  const stop = watch_flight(service, catalog, () => refreshes++, 100);
+  async function poll() {
+    revision++;
+    t.mock.timers.tick(100);
+    await setImmediate();
+  }
+  await poll();
+  assert.equal(refreshes, 0);
+  changed = true;
+  await poll();
+  assert.equal(refreshes, 1);
+  stop();
+});
+
+test("close flight streams bounded v3 blocks to level 10 and keeps incomplete parents", async () => {
+  const plan = { ...(await api().mesh_terrain({ minimum_resolution: 2048 })), profile: v3 };
+  const tree = { ...catalog, plan, blocks: new Map() };
+  const resident = new Set(tree.records.keys());
+  const camera = { ...state, altitude_world: 0.0002, position_re: -0.499, position_im: 0.499 };
+  const choose = () => select_flight(tree, resident, camera, { ...view, budget: 2000000 });
+  let parent = "03300";
+  for (let level = 5; level < 10; level++) {
+    const prefix = parent.slice(0, -2);
+    assert(choose().discover.has(prefix));
+    const service = { mesh_terrain: async (query) => {
+      assert.equal(query.scope, 2 ** (2 - prefix.length));
+      assert.equal(query.minimum_resolution, 1024);
+      return { ...plan, level, inventory_revision: 12,
+        refinements: [{ parent_short_code: parent, children: children(parent).map(record) }] };
+    } };
+    await assert.rejects(flight_block(service, { plan: { ...plan, inventory_epoch: "other" } }, prefix));
+    tree.blocks.set(prefix, await flight_block(service, tree, prefix));
+    const next = children(parent);
+    for (const code of next.slice(0, 3)) resident.add(code);
+    assert(codes(choose()).includes(parent));
+    assert(choose().queue.includes(next[3]));
+    resident.add(next[3]);
+    parent = next[0];
+    assert(codes(choose()).includes(parent));
+  }
+  assert.equal(choose().discover.size, 0);
+});
+
+test("triangle budgets include reflected terrain and grid, even after lowering the limit", () => {
+  const roots = ["032", "033", "122", "123"];
+  const middle = roots.flatMap(children);
+  const all = [...roots, ...middle, ...middle.flatMap(children)];
+  const tree = { roots, records: new Map(all.map((c) => [c, record(c)])) };
+  let previous;
+  let high;
+  for (const budget of [...FLIGHT_BUDGETS].reverse()) {
+    const selection = select_flight(tree, new Set(all),
+      { ...state, position_re: 0, position_im: 0, altitude_world: 0.75 },
+      { width: 4000, height: 3000, budget }, previous);
+    previous = selection.split;
+    const total = codes(selection).reduce((n, code) => n + 2 * (256 / flight_stride(code)) ** 2, 2);
+    assert(selection.placements.some((p) => p.mirror_y));
+    assert(selection.placements.some((p) => !p.mirror_y));
+    assert(total <= budget);
+    high ??= total;
+    if (budget === 500000) assert(high > total);
+  }
 });

@@ -13,7 +13,10 @@ export function relief_preferences(saved) {
   };
 }
 
-export const flight_stride = (code) => (code.length === 5 ? 2 : 4);
+export function flight_stride(code) {
+  if (code.length === 10) return 1;
+  return code.length >= 5 ? 2 : 4;
+}
 
 // Ease into the shore over four grid intervals. Scatter only from coast
 // vertices, so uniformly colored tiles skip the neighborhood search.
