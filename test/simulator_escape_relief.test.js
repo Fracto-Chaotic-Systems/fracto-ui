@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { build_terrain_tile } from "@fracto/sdk/terrain/Mesh.js";
+import { fixture_geometry } from "@fracto/sdk/terrain/V3Fixture.js";
 import { scale_escape_relief } from "../src/pages/assets/SimulatorEscapeRelief.js";
 
 test("escape scaling precedes log/cap/smoothing and preserves cached buffers and palette samples", () => {
@@ -9,10 +9,10 @@ test("escape scaling precedes log/cap/smoothing and preserves cached buffers and
       x === 0 && y === 0 ? null : [x < 128 ? 0 : 3, 100],
     ),
   );
-  const original = build_terrain_tile(tile),
+  const original = fixture_geometry(tile),
     positions = original.positions.slice();
   const boosted = scale_escape_relief(original, 100);
-  const expected = build_terrain_tile(
+  const expected = fixture_geometry(
     tile.map((col) =>
       col.map((sample) =>
         sample ? [sample[0], sample[1] * (sample[0] === 0 ? 100 : 1)] : null,
@@ -25,7 +25,7 @@ test("escape scaling precedes log/cap/smoothing and preserves cached buffers and
     expected.positions[(100 * 257 + 50) * 3 + 1],
   );
   assert.ok(
-    Math.abs(boosted.metadata.maximum_height - expected.maximum_height) < 1e-12,
+    Math.fround(boosted.metadata.maximum_height) === expected.maximum_height,
   );
   const high = Math.log1p(10000) / Math.log1p(1000000),
     low = Math.log1p(100) / Math.log1p(1000000);
@@ -66,8 +66,8 @@ test("100x relief rounds jagged escape/pattern interfaces more than the original
       100,
     ]),
   );
-  const base = build_terrain_tile(tile);
-  const previous = build_terrain_tile(
+  const base = fixture_geometry(tile);
+  const previous = fixture_geometry(
     tile.map((col) =>
       col.map(([pattern, count]) => [
         pattern,

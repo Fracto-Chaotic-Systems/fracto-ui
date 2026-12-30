@@ -119,7 +119,7 @@ export class FlightStream {
   constructor(
     api,
     {
-      use_storage = !api.bypass_storage && "indexedDB" in globalThis,
+      use_storage = "indexedDB" in globalThis,
       worker_count = Math.min(
         4,
         Math.max(
@@ -167,8 +167,6 @@ export class FlightStream {
     const { signal } = this.controller;
     this.ready = flight_catalog(api, signal)
       .then(async (catalog) => {
-        if (catalog.plan.profile.version === 2 && api.preview_tones)
-          this.tones = await api.preview_tones(catalog, signal);
         if (signal.aborted) return;
         this.catalog = catalog;
         this.focus();
@@ -300,12 +298,10 @@ export class FlightStream {
   }
   decode(task, bytes) {
     const { record, id } = task;
-    const tones = this.tones?.get(record.short_code)?.slice();
     const transfer = bytes ? [bytes] : [];
-    if (tones) transfer.push(tones.buffer);
     task.stage = bytes ? "decode" : "lookup";
     this.workers[this.cursor++ % this.workers.length].postMessage(
-      { record, bytes, id, tones, lookup: !bytes, persist: this.use_storage },
+      { record, bytes, id, lookup: !bytes, persist: this.use_storage },
       transfer,
     );
   }
@@ -619,7 +615,6 @@ export class FlightStream {
     if (this.controller.signal.aborted) return;
     this.controller.abort();
     this.catalog = null;
-    this.tones = null;
     this.stop?.();
     for (const task of this.active.values()) task.abort();
     this.active.clear();

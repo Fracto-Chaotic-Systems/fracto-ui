@@ -167,12 +167,7 @@ export default function MeshFlightScene({
   terrain,
 }) {
   const [relief, setRelief] = useState(preferences);
-  const [source, setSource] = useState(() =>
-    import.meta.env.DEV && development_flight_source(window.location)
-      ? "98"
-      : "local",
-  );
-  const [tones, setTones] = useState("stored");
+  const [source, setSource] = useState("local");
   const [budget, setBudget] = useState(FLIGHT_BUDGETS.at(-1));
   const canvas_ref = useRef(null),
     runtime_ref = useRef(null);
@@ -195,15 +190,10 @@ export default function MeshFlightScene({
       let api = TilesBackend;
       if (import.meta.env.DEV && source !== "local") {
         api = lab_flight_reader(source);
-        if (tones !== "stored")
-          api.preview_tones = async (catalog, signal) => {
-            const { preview_tones } = await import("./MeshFlightTones.js");
-            return preview_tones(api, catalog, tones, signal);
-          };
       }
       runtime_ref.current?.connect?.(api, () => set_attempt((v) => v + 1));
     } else runtime_ref.current?.set_terrain?.(terrain);
-  }, [terrain, flight_state, attempt, source, tones]);
+  }, [terrain, flight_state, attempt, source]);
   useEffect(() => {
     runtime_ref.current?.configure?.({ ...relief, budget, destination });
     try {
@@ -219,7 +209,6 @@ export default function MeshFlightScene({
     terrain,
     attempt,
     source,
-    tones,
   ]);
   useEffect(() => {
     runtime_ref.current?.resize(width_px, height_px);
@@ -258,24 +247,6 @@ export default function MeshFlightScene({
                 <option value="98">10.0.0.98</option>
                 <option value="182">10.0.0.182</option>
                 <option value="local">localhost</option>
-                <option value="sample">{text("local_sample")}</option>
-              </select>
-            )}
-          {import.meta.env.DEV &&
-            source !== "local" &&
-            stats?.flight?.profileVersion === 2 && (
-              <select
-                aria-label="Tone window"
-                value={tones}
-                onChange={(e) => {
-                  setTones(e.target.value);
-                  set_stats(null);
-                  set_failed(false);
-                }}
-              >
-                <option value="stored">3×3 stored</option>
-                <option value="flat">5×5 direct</option>
-                <option value="blended">5×5 blended</option>
               </select>
             )}
           <select

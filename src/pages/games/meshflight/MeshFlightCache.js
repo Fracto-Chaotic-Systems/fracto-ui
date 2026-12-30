@@ -12,9 +12,24 @@ export function mesh_cache_key({ namespace, profile, short_code, sha256 }) {
 function database() {
   if (!opening)
     opening = new Promise((resolve, reject) => {
-      const request = indexedDB.open("fracto-flight-meshes", 1);
-      request.onupgradeneeded = () => {
+      const request = indexedDB.open("fracto-flight-meshes", 2);
+      request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result;
+        if (oldVersion === 1) {
+          for (const name of ["files", "access"]) {
+            const store = request.transaction.objectStore(name);
+            const cursor = store.openKeyCursor();
+            cursor.onsuccess = () => {
+              const row = cursor.result;
+              if (!row) return;
+              // Keys are [namespace, mesh profile version, code, digest].
+              if (Array.isArray(row.key) && [1, 2].includes(row.key[1]))
+                store.delete(row.key);
+              row.continue();
+            };
+          }
+          return;
+        }
         db.createObjectStore("files");
         db.createObjectStore("access").createIndex("recent", "time");
       };

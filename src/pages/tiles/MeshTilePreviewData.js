@@ -1,8 +1,6 @@
 import { plan_profile } from "@fracto/sdk/terrain/Profile.js";
-import FractoCanvasBuffer from "@fracto/sdk/FractoCanvasBuffer.js";
 import { TERRAIN_HEIGHT_SCOPE_RATIO } from "../assets/SimulatorTerrainData.js";
 
-import { decode_terrain_gzip } from "@fracto/sdk/terrain/Decode.js";
 import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 import {
   decode_render_mesh,
@@ -10,9 +8,9 @@ import {
 } from "../assets/WindowMeshReader.js";
 
 export async function decode_preview_mesh(bytes, policy, expected) {
-  if (expected?.profile)
-    plan_profile({ profile: expected.profile, boundary_policy: policy });
-  if (policy !== "neighbor-halo-v1") return decode_terrain_gzip(bytes);
+  if (!expected?.profile)
+    throw Object.assign(Error("Missing preview identity"), { code: "MESH_STALE" });
+  plan_profile({ profile: expected.profile, boundary_policy: policy });
   if (stored_digest(bytes) !== expected?.sha256)
     throw Error("Preview mesh changed");
   const mesh = await decode_render_mesh(bytes, expected.profile);
@@ -26,24 +24,10 @@ export async function decode_preview_mesh(bytes, policy, expected) {
 
 /** One palette pass supplies both the source image and the mesh texture. */
 export function paint_preview_tile(mesh, canvas) {
-  if (mesh.tones) {
-    const ctx = canvas.getContext("2d");
-    const image = ctx.createImageData(256, 256);
-    image.data.set(terrain_pixels_v2(mesh));
-    ctx.putImageData(image, 0, 0);
-    return;
-  }
-  const buffer = Array.from({ length: 256 }, (_, x) =>
-    Array.from({ length: 256 }, (_, y) => {
-      const index = y * 256 + x;
-      return mesh.patterns[index] === -2147483648
-        ? null
-        : [mesh.patterns[index], mesh.iterations[index]];
-    }),
-  );
-  const context = canvas.getContext("2d");
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  FractoCanvasBuffer.buffer_to_canvas(buffer, context, canvas.width / 256);
+  const ctx = canvas.getContext("2d");
+  const image = ctx.createImageData(256, 256);
+  image.data.set(terrain_pixels_v2(mesh));
+  ctx.putImageData(image, 0, 0);
 }
 
 /** Tile-local XZ becomes centered, with the simulator's navigator-scope / 25 relief. */

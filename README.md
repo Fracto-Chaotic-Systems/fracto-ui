@@ -8,11 +8,12 @@ credentials; request/child activity records preserve originating trace context.
 See the root checkout's `docs/server-telemetry.md` for enablement, retained error
 queries and coverage limits. Application response bodies are unchanged.
 
-Mesh synchronization uses protocol 3 pages through the admin service. The Servers
-panel shows indexed comparison progress, bounded conflict samples, and file/byte
-transfer counters. Unverified/legacy files are validated during copy, so preview
-does not download numerical tiles or rebuild geometry on metadata-capable peers.
-Older protocol-3 owners retain checked pages with an explicit validation label.
+The Servers panel uses the Mesh v3 protocol through the admin service to
+compare mesh inventories and transfer files. It shows comparison progress,
+conflict examples, and file and byte counts. Metadata previews use the index.
+If a server checks files during preview, the panel shows source validation
+progress. Only ready meshes can be copied. Servers validate files against
+the numerical source tiles or reuse a matching validation receipt.
 Connection failures retry safe operations and show actionable codes plus the
 failed phase. **Stop mesh sync** requests cancellation and continues polling
 until cleanup finishes; completed transfers and validation receipts remain usable

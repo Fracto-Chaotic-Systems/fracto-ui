@@ -6,8 +6,6 @@ import styled from "styled-components";
 import MeshWorker from "./MeshBrowser.worker.js?worker";
 import { mesh_browser_supported, assigned_meshes_complete } from "./MeshBrowserSupport.js";
 import {
-  TERRAIN_MESH_PROFILE,
-  TERRAIN_MESH_PROFILE_V2,
   TERRAIN_MESH_PROFILE_V3,
 } from "@fracto/sdk/terrain/Profile.js";
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
@@ -260,7 +258,7 @@ export default class MeshProductionPanel extends Component {
     profile: (profile) =>
       stable_json(profile) ===
       stable_json(
-        profile?.version === 3 ? TERRAIN_MESH_PROFILE_V3 : profile?.version === 2 ? TERRAIN_MESH_PROFILE_V2 : TERRAIN_MESH_PROFILE,
+        TERRAIN_MESH_PROFILE_V3,
       ),
     notify: (client) => {
       if (!this.alive) return;

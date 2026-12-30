@@ -205,7 +205,6 @@ export const MESH_MAP_TEXT = Object.fromEntries(
     "unavailable",
     "conflict",
     "changeError",
-    "legacy_review",
     "repair_held",
     "attempts_exhausted",
     "historical",
@@ -220,7 +219,6 @@ export const MESH_MAP_TEXT = Object.fromEntries(
     "build_failed",
     "publish_failed",
     "lease_expired",
-    "legacyHint",
     "unassigned",
     "ready",
     "previous",
@@ -542,7 +540,6 @@ export const APP_TILES_TEXT = {
   [MESH_MAP_TEXT.changeError]:
     "Could not update the registry. Refresh to check its status.",
   [MESH_MAP_TEXT.repair_held]: "Repair pending",
-  [MESH_MAP_TEXT.legacy_review]: "Legacy review",
   [MESH_MAP_TEXT.attempts_exhausted]: "Attempts exhausted",
   [MESH_MAP_TEXT.historical]:
     "Imported from retained job history. Times use job start dates. No detailed diagnostic was saved.",
@@ -563,8 +560,6 @@ export const APP_TILES_TEXT = {
     "The server could not validate or store the generated mesh.",
   [MESH_MAP_TEXT.lease_expired]:
     "The final worker lease expired before completion.",
-  [MESH_MAP_TEXT.legacyHint]:
-    "Legacy protection blocked generation. Inspect the original before retrying.",
   [MESH_MAP_TEXT.unassigned]: "Level assigned elsewhere",
   [MESH_MAP_TEXT.ready]: "Ready in inventory",
   [MESH_MAP_TEXT.previous]: "Previous",

@@ -12,9 +12,14 @@ import { setImmediate } from "node:timers";
 import { transformSync } from "esbuild";
 import * as THREE from "three";
 import SimulatorMeshScene from "../src/pages/assets/SimulatorMeshScene.js";
-import { build_terrain_tile } from "@fracto/sdk/terrain/Mesh.js";
-import { encode_terrain_mesh } from "@fracto/sdk/terrain/Cache.js";
-import { decode_terrain_gzip } from "@fracto/sdk/terrain/Decode.js";
+import { create_window_reader_v3 } from "@fracto/sdk/terrain/Window.js";
+import { encode_window_mesh } from "@fracto/sdk/terrain/Cache.js";
+import { TERRAIN_MESH_PROFILE_V3 as profile } from "@fracto/sdk/terrain/Profile.js";
+import {
+  decode_render_mesh,
+  stored_digest,
+} from "../src/pages/assets/WindowMeshReader.js";
+import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 import {
   terrain_palette,
   terrain_palette_mapper,
@@ -54,6 +59,8 @@ const tile = {
   ],
 };
 const plan = {
+  profile,
+  boundary_policy: profile.boundary_policy,
   namespace: "a".repeat(32),
   level: 2,
   region: {
@@ -118,18 +125,20 @@ test("runtime scene reuses cached geometry, mirrors placement, clips the navigat
 });
 
 test("persistent runtime worker reuses decoded files and skips geometry transfers already on the GPU", async () => {
-  const mesh = build_terrain_tile(
-    Array.from({ length: 256 }, () =>
-      Array.from({ length: 256 }, () => [0, 100]),
-    ),
-  );
-  const { compressed } = encode_terrain_mesh(mesh, {
-    namespace: plan.namespace,
-    short_code: "00",
-    bounds,
+  const source = Array.from({ length: 256 }, () => Array(256).fill([0, 100]));
+  const readWindow = create_window_reader_v3({
+    source_generation: "simulator",
+    has: () => true,
+    read_tile: () => source,
   });
+  const root = await readWindow("00");
+  const { compressed } = encode_window_mesh(root);
   const sha256 = createHash("sha256").update(compressed).digest("hex");
-  const manifest = { ...plan, tiles: [{ ...tile, sha256 }] };
+  const manifest = {
+    ...plan,
+    namespace: root.metadata.namespace,
+    tiles: [{ ...tile, sha256 }],
+  };
   const messages = [];
   const assets = new Map([["mesh", compressed]]);
   let reads = 0;
@@ -150,7 +159,9 @@ test("persistent runtime worker reuses decoded files and skips geometry transfer
       read("SimulatorMesh.worker.js"),
     {
       self,
-      decode_terrain_gzip,
+      decode_render_mesh,
+      stored_digest,
+      terrain_pixels_v2,
       scale_escape_relief,
       terrain_palette,
       terrain_palette_mapper,
@@ -206,12 +217,9 @@ test("persistent runtime worker reuses decoded files and skips geometry transfer
     escape_scale: 10,
     current_palette_key: first.palette_key,
   });
-  assert.notEqual(scaled.items[0].key, first.items[0].key);
-  assert.ok(
-    scaled.items[0].positions,
-    "changed multiplier uploads new geometry",
-  );
-  assert.equal(scaled.escape_scale, 10);
+  assert.equal(scaled.items[0].key, first.items[0].key);
+  assert.equal(scaled.items[0].positions, undefined);
+  assert.equal(scaled.escape_scale, 1);
   const reused = await run(41, [scaled.items[0].key], {
     escape_scale: 10,
     current_palette_key: scaled.palette_key,
@@ -219,18 +227,14 @@ test("persistent runtime worker reuses decoded files and skips geometry transfer
   assert.equal(reused.items[0].positions, undefined);
   const restored = await run(42, [scaled.items[0].key], { escape_scale: 1 });
   assert.equal(restored.items[0].key, first.items[0].key);
-  assert.deepEqual(restored.items[0].positions, first.items[0].positions);
+  assert.equal(restored.items[0].positions, undefined);
   const children = [];
   for (let digit = 0; digit < 4; digit++) {
     const code = `00${digit}`,
       left = -2 + (digit % 2) * 0.5,
       top = 2 - Math.floor(digit / 2) * 0.5;
     const child_bounds = { left, right: left + 0.5, top, bottom: top - 0.5 };
-    const child = encode_terrain_mesh(mesh, {
-      namespace: plan.namespace,
-      short_code: code,
-      bounds: child_bounds,
-    }).compressed;
+    const child = encode_window_mesh(await readWindow(code)).compressed;
     assets.set(code, child);
     children.push({
       short_code: code,
@@ -340,7 +344,19 @@ test("runtime loader cancels obsolete navigation and retains one worker until un
   assert.equal(workers[0].terminated, true);
 });
 
+const controllers = new Set();
+test.afterEach(() => {
+  for (const controller of controllers) controller.stop_revision_watch?.();
+  controllers.clear();
+});
+
 function controller_harness(TilesBackend = {}) {
+  TilesBackend.mesh_inventory ??= async () => ({
+    namespace: plan.namespace,
+    inventory_epoch: plan.inventory_epoch,
+    revision: plan.inventory_revision,
+    profile,
+  });
   const requests = [],
     installs = [],
     views = [],
@@ -430,6 +446,7 @@ function controller_harness(TilesBackend = {}) {
     sandbox,
   );
   const controller = new sandbox.Controller();
+  controllers.add(controller);
   controller.props = {
     focal_point: { x: -1.5, y: 0 },
     scope: 1,
@@ -711,7 +728,7 @@ test("simulator requests a minimum and aspect, preserves the view on reload, and
   assert.equal(h.controller.loader.disposed, true);
 });
 
-test("a stationary v2 view never installs a superseded mesh selection", async () => {
+test("a stationary v3 view never installs a superseded mesh selection", async () => {
   const staged = {
     ...plan,
     inventory_epoch: "test",
@@ -720,6 +737,7 @@ test("a stationary v2 view never installs a superseded mesh selection", async ()
   };
   const summary = {
     namespace: staged.namespace,
+    profile,
     inventory_epoch: "test",
     revision: 1,
   };

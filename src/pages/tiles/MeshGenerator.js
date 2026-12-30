@@ -1,12 +1,10 @@
 import { MeshBlocks } from "./MeshBlocks.js";
 import {
   cached_sources,
-  WINDOW_WORK_VERSION,
   WINDOW_WORK_VERSION_V3,
 } from "@fracto/sdk/terrain/WindowWork.js";
 import { stable_json } from "@fracto/sdk/terrain/Identity.js";
 import {
-  TERRAIN_MESH_PROFILE_V2,
   TERRAIN_MESH_PROFILE_V3,
 } from "@fracto/sdk/terrain/Profile.js";
 
@@ -41,7 +39,7 @@ export default class MeshGenerator {
       draining: !!this.run?.draining,
     });
   }
-  start(automate = false, version = 2, blocks = false) {
+  start(automate = false, version = 3, blocks = false) {
     if (this.run) return;
     if (this.pausedMode !== automate) this.stats = emptyStats();
     this.pausedMode = undefined;
@@ -98,7 +96,7 @@ export default class MeshGenerator {
         method,
         controller.signal,
         body,
-        r.version === 3 ? WINDOW_WORK_VERSION_V3 : WINDOW_WORK_VERSION,
+        WINDOW_WORK_VERSION_V3,
       );
     } finally {
       clearTimeout(timer);
@@ -114,7 +112,7 @@ export default class MeshGenerator {
         if (
           data.error ||
           data.source_sha256 !== task.source_sha256 ||
-          ([WINDOW_WORK_VERSION, WINDOW_WORK_VERSION_V3].includes(
+          ([WINDOW_WORK_VERSION_V3].includes(
             task.work_version,
           ) &&
             (data.work_version !== task.work_version ||
@@ -228,24 +226,11 @@ export default class MeshGenerator {
       }
       r.token = task.token;
       const v3 = task.profile?.version === 3;
-      const windowed = v3 || task.profile?.version === 2;
-      if (
-        (task.profile?.version != null &&
-          (![1, 2, 3].includes(task.profile.version) ||
-            v3 !== (r.version === 3))) ||
-        !this.profile(task.profile) ||
-        (windowed
-          ? task.work_version !==
-              (v3 ? WINDOW_WORK_VERSION_V3 : WINDOW_WORK_VERSION) ||
-            stable_json(task.profile) !==
-              stable_json(
-                v3 ? TERRAIN_MESH_PROFILE_V3 : TERRAIN_MESH_PROFILE_V2,
-              ) ||
-            !task.window_sha256 ||
-            task.window_sha256 !== task.metadata?.window_sha256 ||
-            task.source_sha256 !== task.metadata?.source_sha256
-          : task.work_version !== undefined && task.work_version !== 1)
-      ) {
+      if (!v3 || r.version !== 3 || !this.profile(task.profile) ||
+          task.work_version !== WINDOW_WORK_VERSION_V3 ||
+          stable_json(task.profile) !== stable_json(TERRAIN_MESH_PROFILE_V3) ||
+          !task.window_sha256 || task.window_sha256 !== task.metadata?.window_sha256 ||
+          task.source_sha256 !== task.metadata?.source_sha256) {
         this.stop("incompatible");
         return;
       }
@@ -276,9 +261,7 @@ export default class MeshGenerator {
       const frame = {
         // Window previews draw from geometry. Use the metadata as a fresh
         // frame identity when the centre is already in the worker.
-        tile: windowed
-          ? (tile.tiles[task.metadata.short_code] ?? task.metadata)
-          : tile,
+        tile: tile.tiles[task.metadata.short_code] ?? task.metadata,
         metadata: task.metadata,
       };
       this.emit("building", { frame });
@@ -326,14 +309,12 @@ export default class MeshGenerator {
         if (this.run !== r) return;
         if (
           !receipt?.sha256 ||
-          (windowed
-            ? receipt.submitted_bytes !== bytes.byteLength ||
+          (receipt.submitted_bytes !== bytes.byteLength ||
               receipt.submitted_sha256 !== submitted_sha256 ||
               receipt.window_sha256 !== task.window_sha256 ||
               !Number.isSafeInteger(receipt.bytes) ||
               receipt.bytes < 1 ||
-              !/^[a-f0-9]{64}$/.test(receipt.sha256)
-            : receipt.bytes !== bytes.byteLength) ||
+              !/^[a-f0-9]{64}$/.test(receipt.sha256)) ||
           receipt.source_sha256 !== task.source_sha256
         )
           throw Error("receipt");

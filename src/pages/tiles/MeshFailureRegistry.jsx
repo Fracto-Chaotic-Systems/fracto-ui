@@ -209,11 +209,7 @@ export default function MeshFailureRegistry() {
                         <details>
                           <summary>{label("inspect")}</summary>
                           <div>
-                            {label(
-                              r.diagnostic === "legacy_review"
-                                ? "legacyHint"
-                                : r.diagnostic,
-                            )}
+                            {label(r.diagnostic)}
                             <br />
                             {label("first")} · {date(r.first_at)}
                             {r.closed_at != null && (

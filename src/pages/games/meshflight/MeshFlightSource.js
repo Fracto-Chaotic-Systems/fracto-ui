@@ -1,6 +1,5 @@
 import { mesh_query } from "@fracto/sdk/terrain/Profile.js";
-// The local development service can still be on v1. Limit alternate
-// origins to the two lab replicas and the loopback development sample.
+// Only loopback development offers the two read-only lab sources.
 export function development_flight_source(location) {
   return (
     location.protocol === "http:" &&
@@ -9,12 +8,9 @@ export function development_flight_source(location) {
   );
 }
 export function lab_flight_reader(host, request = fetch) {
-  if (!["98", "182", "sample"].includes(host))
+  if (!["98", "182"].includes(host))
     throw Error("Unknown flight origin");
-  const sample = host === "sample";
-  const origin = sample
-    ? "http://127.0.0.1:3194"
-    : "http://10.0.0." + host + ":3000";
+  const origin = "http://10.0.0." + host + ":3000";
   async function read(path, { signal } = {}) {
     const response = await request(origin + "/api/tiles/" + path, {
       method: "GET",
@@ -28,7 +24,6 @@ export function lab_flight_reader(host, request = fetch) {
     return response;
   }
   return {
-    bypass_storage: sample,
     mesh_inventory: async (options) =>
       (await read("mesh_inventory", options)).json(),
     mesh_terrain: async (params, options) =>

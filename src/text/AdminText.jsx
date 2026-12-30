@@ -175,7 +175,7 @@ export const MESH_SYNC_TEXT = {
     "Mesh sync stopped. Completed transfers and validation receipts are retained. Preview again to continue.",
   title: "Mesh file synchronization",
   conflict_preview: "Showing conflict examples:",
-  note: "Preview compares indexed mesh records without downloading tiles or rebuilding geometry. During sync, files needing transfer are validated once, then reuse durable receipts. Stale originals are retained during recovery. Both servers need matching source generations and build profiles.",
+  note: "Both servers must support the Mesh v3 protocol and use the same numerical source generation and mesh build profile. Preview compares inventory records. During sync, each server checks files against source tiles or reuses a matching validation receipt.",
   unverified: "Files awaiting source validation",
   validation_deferred:
     "These checks run only as files are copied. Preview counts are estimates until validation finishes.",
@@ -186,7 +186,7 @@ export const MESH_SYNC_TEXT = {
   sync: "Sync mesh files",
   working: "Working…",
   conflict_note:
-    "These short codes have different mesh files. Choose which server’s files to keep for all conflicts. Files unique to either server will be shared.",
+    "These tile codes have different mesh files. Choose a preferred source for all conflicts. Sync stops if a transfer would overwrite a different ready mesh.",
   choose: "Choose mesh conflict preference",
   local: "Keep this server’s conflicting meshes",
   remote: "Keep selected server’s conflicting meshes",
@@ -207,9 +207,9 @@ export const MESH_SYNC_TEXT = {
   files: "files",
   bytes: "mesh bytes",
   skipped: "Unusable source files excluded from sharing:",
-  recovered: "Stale meshes validated and recovered (originals retained):",
-  trusted: "Trusted receipts reused",
-  verified: "Full source validations",
+  recovered: "Mesh files recovered during synchronization:",
+  trusted: "Mesh validation receipts reused",
+  verified: "Meshes checked against numerical source tiles",
   inventory_scanning_local: "Scanning this server’s file metadata",
   inventory_scanning_remote: "Scanning selected server’s file metadata",
   inventory_catalog_local: "Reading this server’s mesh inventory",
@@ -267,7 +267,7 @@ export const MESH_SYNC_TEXT = {
     mesh_sync_cancelled:
       "Mesh synchronization was stopped. Completed transfers are retained.",
     mesh_catalog_incompatible:
-      "The peer does not provide a compatible mesh inventory. Install matching sync code on both servers.",
+      "The mesh inventory is incompatible with the Mesh v3 protocol. Check that the admin and tiles services on both servers support Mesh v3.",
     mesh_catalog_limit:
       "This mesh inventory exceeds the supported catalog size. No successful sync was reported.",
     mesh_transfer_limit:
@@ -715,11 +715,11 @@ export const MESH_LEVEL_TEXT = {
     mesh_checksum_mismatch: "Check the stored file against its recorded checksum.",
     mesh_request_timeout: "The receiving server timed out. Check its workload and connection.",
     mesh_window_mismatch: "Compare the neighboring numerical tiles on both servers.",
-    mesh_source_mismatch: "Compare the source data on both servers.",
+    mesh_source_mismatch: "Compare the numerical source generation and mesh build profile on both servers.",
     mesh_sync_storage_failed: "Check free space and file permissions on the receiver.",
     mesh_connection_failed: "Check the peer’s availability and network connection.",
     mesh_jobs_active: "This tile is busy. Its copy will retry automatically.",
-    mesh_flight_mismatch: "Check the paired servers’ mesh profile and run.",
+    mesh_flight_mismatch: "Check that both servers use the same mesh build profile and production run ID.",
     mesh_replica_conflict: "Compare the two stored files before replacing either copy.",
   },
   peerWarning: "Peer coordination needs attention. Local production can continue. Check ownership before assigning overlapping levels.",
@@ -877,7 +877,7 @@ export const MESH_ONBOARDING_TEXT = {
     mesh_membership_changed: "The group's membership or level settings changed. Refresh and review the request again.",
     overlapping_mesh_levels: "Assigned levels overlap. Resolve them through each owner's UI before approving membership.",
     mesh_duplicate_server_id: "A server identity or address is duplicated. Resolve the duplicate before joining.",
-    mesh_policy_upgrade_required: "Every member must run the UI onboarding protocol. Upgrade the older servers before approving this request.",
+    mesh_policy_upgrade_required: "Every server must support adding members to the mesh group from the admin panel. Update older servers before approving this request.",
   },
 };
 

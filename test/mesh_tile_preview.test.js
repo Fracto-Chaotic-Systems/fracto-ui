@@ -3,33 +3,28 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { transformSync } from "esbuild";
-import { build_terrain_tile } from "@fracto/sdk/terrain/Mesh.js";
-import {
-  encode_terrain_mesh,
-  decode_terrain_mesh,
-} from "@fracto/sdk/terrain/Cache.js";
+import { create_window_reader_v3 } from "@fracto/sdk/terrain/Window.js";
+import { encode_window_mesh } from "@fracto/sdk/terrain/Cache.js";
+import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
+import { stored_digest } from "../src/pages/assets/WindowMeshReader.js";
 import {
   decode_preview_mesh,
   preview_positions,
   paint_preview_tile,
 } from "../src/pages/tiles/MeshTilePreviewData.js";
 import MeshPreviewQueue from "../src/pages/tiles/MeshPreviewQueue.js";
-import FractoCanvasBuffer from "@fracto/sdk/FractoCanvasBuffer.js";
 
 test("browser preview decodes the stored mesh, preserves standard palette samples and applies scope/25 relief", async () => {
   const source = Array.from({ length: 256 }, (_, x) =>
     Array.from({ length: 256 }, (_, y) => [x % 7, 100 + y]),
   );
-  const mesh = build_terrain_tile(source);
-  const { compressed } = encode_terrain_mesh(mesh, {
-    short_code: "00",
-    bounds: { left: -2, right: -1, top: 2, bottom: 1 },
-  });
-  const decoded = await decode_preview_mesh(compressed);
-  assert.deepEqual(
-    decoded.positions,
-    decode_terrain_mesh(compressed).positions,
-  );
+  const w = await create_window_reader_v3({
+    source_generation:"preview",has:code=>code==="00",read_tile:()=>source,
+  })("00");
+  const {compressed}=encode_window_mesh(w);
+  const decoded=await decode_preview_mesh(compressed,w.metadata.profile.boundary_policy,
+    {...w.metadata,sha256:stored_digest(compressed)});
+  const mesh = { positions:decoded.positions.slice(), maximum_height:decoded.metadata.maximum_height };
   const normal = preview_positions(decoded, 2.5),
     flat = preview_positions(decoded, 2.5, 0);
   assert.equal(normal.positions[0], -0.5);
@@ -42,25 +37,12 @@ test("browser preview decodes the stored mesh, preserves standard palette sample
     mesh.positions,
     "height adjustment must not mutate cached geometry",
   );
-  const calls = [],
-    expected = [];
-  const context = (calls) => ({
-    clearRect() {},
-    fillRect(...args) {
-      calls.push([this.fillStyle, ...args]);
-    },
-  });
-  paint_preview_tile(decoded, {
-    width: 256,
-    height: 256,
-    getContext: () => context(calls),
-  });
-  FractoCanvasBuffer.buffer_to_canvas(source, context(expected));
-  assert.deepEqual(
-    calls,
-    expected,
-    "source canvas and texture must use the standard palette renderer",
-  );
+  let pixels;
+  paint_preview_tile(decoded, {getContext:()=>({
+    createImageData:()=>({data:new Uint8Array(256*256*4)}),
+    putImageData:image=>{pixels=image.data;},
+  })});
+  assert.deepEqual([...pixels], [...terrain_pixels_v2(decoded)]);
   await assert.rejects(decode_preview_mesh(new Uint8Array([1, 2, 3])));
 });
 

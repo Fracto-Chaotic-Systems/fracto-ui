@@ -24,7 +24,7 @@ import {
 import { FlightStream, watch_flight } from "../src/pages/games/meshflight/MeshFlightStream.js";
 import { INITIAL_FLIGHT_STATE } from "../src/pages/games/flight/FlightState.js";
 import { window_layout } from "@fracto/sdk/terrain/Window.js";
-import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
+import { TERRAIN_MESH_PROFILE_V3 } from "@fracto/sdk/terrain/Profile.js";
 
 test("the manually controlled camera actually moves the eye and updates the view matrix", () => {
   const camera = new PerspectiveCamera(60, 1, 0.05, 8000);
@@ -79,22 +79,9 @@ test("only the loopback development UI selects a read-only lab mesh source", asy
   }
 });
 
-test("local sample uses loopback without persistent cache or credentials", async () => {
-  const sample = lab_flight_reader("sample", async (url, options) => {
-    assert.equal(url,"http://127.0.0.1:3194/api/tiles/meshes/0133230303");
-    assert.equal(options.credentials, "omit");
-    assert.equal(options.method, "GET");
-    assert.equal(options.cache, "no-store");
-    return new Response(new Uint8Array([1]));
-  });
-  assert.equal(sample.bypass_storage,true);
-  assert.equal((await sample.mesh_file("0133230303")).byteLength,1);
-  assert.equal(lab_flight_reader("98").bypass_storage,false);
-});
-
 const namespace = "a".repeat(32);
 const summary = {
-  profile: TERRAIN_MESH_PROFILE_V2,
+  profile: TERRAIN_MESH_PROFILE_V3,
   namespace,
   inventory_epoch: "epoch",
   revision: 9,
@@ -126,7 +113,7 @@ function api() {
         namespace,
         inventory_epoch: "epoch",
         inventory_revision: 9,
-        profile: TERRAIN_MESH_PROFILE_V2,
+        profile: TERRAIN_MESH_PROFILE_V3,
         boundary_policy: "neighbor-halo-v1",
         level,
         tiles: (level === 3 ? [root] : quartet).map(record),
@@ -144,7 +131,7 @@ test("two compatible read-only plans supply 3-5, rejecting revision drift and co
   await assert.rejects(
     flight_catalog({
       ...a,
-      mesh_inventory: async () => ({ ...summary, revision: 10 }),
+      mesh_inventory: async () => ({ ...summary, revision: 8 }),
     }),
     /changed/,
   );
@@ -280,7 +267,7 @@ test("worker stream bounds requests, retries failed files, rejects stale replies
   validity[8256] = 1;
   const mesh = {
     metadata: {
-      profile: TERRAIN_MESH_PROFILE_V2,
+      profile: TERRAIN_MESH_PROFILE_V3,
       short_code: root,
       namespace,
       bounds: window_layout(root).bounds,
@@ -360,7 +347,7 @@ function coastTile(code, pattern) {
       short_code: code,
       namespace,
       bounds: window_layout(code).bounds,
-      profile: TERRAIN_MESH_PROFILE_V2,
+      profile: TERRAIN_MESH_PROFILE_V3,
     },
     validity,
     heights: new Float32Array(66049).fill(0.25),
@@ -518,92 +505,6 @@ test("independent extents retain the coastline, mirrored heights and original GP
 });
 
 import {
-  histogram,
-  level_palettes,
-  map_tones,
-  palette,
-} from "../scripts/flight_tones.mjs";
-import { validate_tone_index } from "../src/pages/games/meshflight/MeshFlightTones.js";
-
-test("the tone window includes the second ring and reflects both rows below the axis", () => {
-  const tile = (n) =>
-    histogram({
-      patterns: [0, 1, -2, -2147483648],
-      iterations: [n, n + 10, -n - 20, NaN],
-    });
-  const grid = new Map([
-    ["0/0", tile(1)],
-    ["4/4", tile(2)],
-    ["5/4", tile(3)],
-  ]);
-  const direct = palette(grid, 8, 0, 0, 5);
-  assert.deepEqual(Object.keys(direct[0]), ["_1", "_2"]);
-  assert.deepEqual(Object.keys(direct[1]), ["_21", "_22"]);
-  assert.deepEqual(Object.keys(direct[2]), ["_11", "_12"]);
-  const reflected = new Map([
-    ["0/2", tile(2)],
-    ["0/3", tile(3)],
-    ["0/1", tile(1)],
-  ]);
-  const explicit = new Map([...reflected, ["0/4", tile(3)], ["0/5", tile(2)]]);
-  assert.deepEqual(
-    palette(reflected, 4, 0, 1, 5),
-    palette(explicit, 8, 0, 1, 5),
-  );
-});
-
-test("shared 5x5 tone maps agree along both axes and four-way corners for every category", () => {
-  const tiles = new Map();
-  for (const code of ["000", "001", "002", "003", "010", "020"]) {
-    const patterns = new Int32Array(65536),
-      iterations = new Float64Array(65536);
-    for (let i = 0; i < 65536; i++) {
-      const x = i % 256,
-        y = i >> 8;
-      patterns[i] = [0, 2, -3][((x % 255) + (y % 255)) % 3];
-      iterations[i] =
-        x === 0 || x === 255 || y === 0 || y === 255 ? 50 : Number(code) + 1;
-    }
-    tiles.set(code, { patterns, iterations });
-  }
-  const maps = level_palettes(tiles, 3);
-  const [a, b, c, d] = ["000", "001", "002", "003"].map(
-    (k) => map_tones(tiles.get(k), maps(k)).blended,
-  );
-  for (let i = 0; i < 256; i++) {
-    assert.equal(a[256 * i + 255], b[256 * i]);
-    assert.equal(a[65280 + i], c[i]);
-    assert.equal(b[65280 + i], d[i]);
-    assert.equal(c[256 * i + 255], d[256 * i]);
-  }
-  assert.equal(a[65535], d[0]);
-  assert.notEqual(a[0], 0);
-});
-
-test("preview checks hidden contributors and rejects mismatched or incomplete indexes", () => {
-  const plan = { namespace: "v2", inventory_epoch: "A", inventory_revision: 2 };
-  const a = { namespace: "v2", short_code: "010", sha256: "first" },
-    b = { ...a, short_code: "01001", sha256: "second" };
-  const catalog = { plan, records: new Map([[a.short_code, a]]) };
-  const plans = [{ ...plan, level: 5, tiles: [b] }];
-  validate_tone_index(catalog, plans, [a, b]);
-  for (const bad of [
-    [a],
-    [a, a],
-    [a, { ...b, sha256: "changed" }],
-    [{ ...a, namespace: "other" }, b],
-  ])
-    assert.throws(() => validate_tone_index(catalog, plans, bad));
-  assert.throws(() =>
-    validate_tone_index(
-      catalog,
-      [{ ...plans[0], inventory_revision: 3 }],
-      [a, b],
-    ),
-  );
-});
-
-import {
   FlightGovernor,
   use_fine_grid,
 } from "../src/pages/games/meshflight/MeshFlightGovernor.js";
@@ -720,7 +621,6 @@ test("v3 rejects incomplete profiles, skips previews and discards late replies o
       ...(await api().mesh_terrain(p)),
       profile: v3,
     }),
-    preview_tones: assert.fail,
     mesh_file: async () => new ArrayBuffer(1),
   };
   await assert.rejects(
@@ -730,7 +630,9 @@ test("v3 rejects incomplete profiles, skips previews and discards late replies o
     }),
   );
   await assert.rejects(
-    flight_catalog({ ...service, mesh_terrain: api().mesh_terrain }),
+    flight_catalog({ ...service, mesh_terrain: async (query) => ({
+      ...(await service.mesh_terrain(query)), profile: { version: 2 },
+    }) }),
   );
   let invalidate,
     task,
@@ -884,7 +786,7 @@ test("mesh storage keys follow content across revisions and reject corrupt files
   for (const change of [
     { sha256: "b".repeat(64) },
     { namespace: "b".repeat(32) },
-    { profile: TERRAIN_MESH_PROFILE_V2 },
+    { profile: {version: 99} },
     { short_code: "032" },
   ]) assert.notDeepEqual(mesh_cache_key({ ...tile, ...change }), key);
   let removed;

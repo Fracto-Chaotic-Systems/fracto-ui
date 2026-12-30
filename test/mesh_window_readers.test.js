@@ -1,10 +1,8 @@
-import { TERRAIN_MESH_PROFILE_V2 } from "@fracto/sdk/terrain/Profile.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { createHash } from "node:crypto";
 import {
-  create_window_reader,
   window_layout,
 } from "@fracto/sdk/terrain/Window.js";
 import { window_source_json } from "@fracto/sdk/terrain/WindowWork.js";
@@ -32,7 +30,7 @@ const source = Array.from({ length: 256 }, (_, x) =>
   Array.from({ length: 256 }, (_, y) => [(x % 3) - 1, 10 + y]),
 );
 source[0][0] = null;
-const read = create_window_reader({
+const read = create_window_reader_v3({
   source_generation: "c7",
   retain_json: true,
   has: () => true,
@@ -44,7 +42,7 @@ const read = create_window_reader({
 const window = await read("02");
 const { compressed } = encode_window_mesh(window);
 const identity = {
-  profile: TERRAIN_MESH_PROFILE_V2,
+  profile: v3,
   short_code: "02",
   namespace: window.metadata.namespace,
   sha256: createHash("sha256").update(compressed).digest("hex"),
@@ -56,7 +54,7 @@ const close = (actual, expected) =>
     actual + " != " + expected,
   );
 
-test("v2 generator checks the whole profile and separates upload and storage receipts", async () => {
+test("v3 generator checks the whole profile and separates upload and storage receipts", async () => {
   let payload = JSON.parse(window_source_json(window));
   const task = {
     token: "window-claim",
@@ -141,7 +139,7 @@ test("a partial selection keeps the stored texture key for GPU-only entries", ()
   const textures = new SimulatorMeshTextures();
   const plan = {
     namespace: identity.namespace,
-    profile: TERRAIN_MESH_PROFILE_V2,
+    profile: v3,
     boundary_policy: policy,
     tiles: [identity, { short_code: "03", sha256: "a".repeat(64) }],
   };
@@ -232,7 +230,7 @@ test("simulator module worker keeps the stored heights despite the legacy escape
   };
   const plan = {
     namespace: identity.namespace,
-    profile: TERRAIN_MESH_PROFILE_V2,
+    profile: v3,
     boundary_policy: policy,
     tiles: [tile],
     level: 2,
@@ -292,7 +290,7 @@ test("simulator module worker keeps the stored heights despite the legacy escape
   );
 });
 
-test("v2 transition patches leave equal neighbours unchanged and snap only the finer level", () => {
+test("v3 transition patches leave equal neighbours unchanged and snap only the finer level", () => {
   const patch = (short_code, h) => ({
     short_code,
     mirror_y: false,
@@ -363,7 +361,7 @@ for (const stride of [1, 2, 4, 8])
     },
   );
 
-test("simulator samples the nonplanar v2 diagonal, mirrored winding and absent triangles", () => {
+test("simulator samples the nonplanar v3 diagonal, mirrored winding and absent triangles", () => {
   const h = new Float32Array(66049);
   h[258] = 1;
   const xyz = new Float32Array(66049 * 3);
@@ -412,7 +410,7 @@ test("deep placements agree on endpoints and use one reversible height transform
     metadata: {
       short_code,
       namespace: "same",
-      profile: TERRAIN_MESH_PROFILE_V2,
+      profile: v3,
       bounds: window_layout(short_code).bounds,
       minimum_height: height,
       maximum_height: height,
@@ -439,7 +437,7 @@ test("deep placements agree on endpoints and use one reversible height transform
               ...low,
               metadata: {
                 ...low.metadata,
-                profile: { ...TERRAIN_MESH_PROFILE_V2, palette: "wrong" },
+                profile: { ...v3, palette: "wrong" },
               },
             },
           },
@@ -514,7 +512,7 @@ test("v3 preview and flight use stored colors, holes and mirrored geometry witho
   assert.deepEqual(flight_topology(mesh).indices, preview.indices);
   for (const profile of [
     undefined,
-    TERRAIN_MESH_PROFILE_V2,
+    {version:2},
     { ...v3, palette: "bad" },
   ]) {
     await assert.rejects(decode_flight_mesh(bytes, { ...id, profile }));
@@ -537,7 +535,7 @@ test("v3 preview and flight use stored colors, holes and mirrored geometry witho
           {
             mesh: {
               ...mesh,
-              metadata: { ...mesh.metadata, profile: TERRAIN_MESH_PROFILE_V2 },
+              metadata: { ...mesh.metadata, profile: {version:2} },
             },
           },
         ],

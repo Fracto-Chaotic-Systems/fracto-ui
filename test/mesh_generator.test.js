@@ -4,11 +4,15 @@ import { setImmediate as tick } from "node:timers/promises";
 import MeshGenerator from "../src/pages/tiles/MeshGenerator.js";
 const task = {
   token: "attempt",
-  profile: { version: 1 },
+  profile: v3, work_version: 3, window_sha256: "window",
   source_sha256: "source",
-  metadata: { short_code: "01", bounds: { left: 0, right: 1 } },
+  metadata: { window_sha256: "window", source_sha256:"source", short_code: "01", bounds: { left: 0, right: 1 } },
   scope: 3,
 };
+function receipt(bytes) {
+  return { sha256:"a".repeat(64),bytes,submitted_bytes:bytes,submitted_sha256:"b".repeat(64),
+    window_sha256:"window",source_sha256:"source" };
+}
 function setup(overrides = {}) {
   const calls = [],
     states = [];
@@ -23,20 +27,20 @@ function setup(overrides = {}) {
   const g = new MeshGenerator({
     worker: () => worker,
     notify: (v) => states.push(v),
-    profile: (v) => v.version === 1,
+    profile: (v) => v.version === 3,
     request: async (path, method, signal, body) => {
       calls.push({ path, method, signal, body });
       if (overrides[path]) return overrides[path]();
       if (path === "claim") return task;
-      if (method === "GET") return [[1]];
-      return { sha256: "receipt", bytes: 4, source_sha256: "source" };
+      if (method === "GET") return { tiles: { "01": [[1]] } };
+      return receipt(4);
     },
   });
   const send = (sha = "source", geometry, bytes = 4) =>
     worker.onmessage({
       data: {
         id: "attempt",
-        source_sha256: sha,
+        source_sha256: sha, work_version: 3, window_sha256:"window", submitted_sha256:"b".repeat(64),
         geometry,
         compressed: new ArrayBuffer(bytes),
       },
@@ -51,14 +55,14 @@ test("explicit participation, drain after tile, resume and stop", async () => {
   await tick();
   assert.equal(worker.message.id, task.token);
   assert.equal(worker.message.preview, true);
-  assert.equal(states.at(-1).frame.tile, worker.message.tile);
+  assert.equal(states.at(-1).frame.tile, worker.message.tile.tiles["01"]);
   g.pause();
   const geometry = { metadata: task.metadata };
   send("source", geometry);
   await tick();
   const uploading = states.find((s) => s.stage === "uploading");
   assert.equal(uploading.frame.geometry, geometry);
-  assert.equal(uploading.frame.tile, worker.message.tile);
+  assert.equal(uploading.frame.tile, worker.message.tile.tiles["01"]);
   assert.equal(uploading.completed, 0);
   assert.equal(states.at(-1).stage, "paused");
   assert.equal(states.at(-1).preview, "01");
@@ -79,11 +83,7 @@ test("explicit participation, drain after tile, resume and stop", async () => {
 test("average counts confirmed uploads across pauses and resets on a fresh start", async () => {
   let bytes = 2048;
   const { g, states, send } = setup({
-    "attempt/result": () => ({
-      sha256: "receipt",
-      bytes,
-      source_sha256: "source",
-    }),
+    "attempt/result": () => receipt(bytes),
   });
   for (bytes of [2048, 4096]) {
     g.start();
@@ -127,7 +127,7 @@ test("receipt retry reuses the exact binary payload", async () => {
   const { g, calls, send, states } = setup({
     "attempt/result": () => {
       if (!n++) throw Error("lost");
-      return { sha256: "receipt", bytes: 4, source_sha256: "source" };
+      return receipt(4);
     },
   });
   g.start();

@@ -9,12 +9,10 @@ import { decode_flight_mesh } from "./MeshFlightDecode.js";
 import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 
 self.onmessage = async ({
-  data: { record, bytes, id, tones, lookup, persist },
+  data: { record, bytes, id, lookup, persist },
 }) => {
   const code = record.short_code;
   try {
-    if (tones && record.profile?.version !== 2)
-      throw Error("Preview requires v2");
     let decodeMs;
     const decode = async (buffer, identity) => {
       const start = performance.now();
@@ -35,9 +33,7 @@ self.onmessage = async ({
     const { metadata, validity } = decoded;
     const relief = flight_relief(decoded, flight_stride(code));
     const fallback = flight_relief(decoded, relief.stride * 2);
-    const pixels = terrain_pixels_v2(
-      tones ? { patterns: decoded.patterns, tones } : decoded,
-    );
+    const pixels = terrain_pixels_v2(decoded);
     self.postMessage(
       {
         id,
