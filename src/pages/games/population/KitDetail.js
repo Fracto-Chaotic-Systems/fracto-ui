@@ -64,11 +64,32 @@ function weights_of(kit, part) {
   return out;
 }
 
+/** What is half as light as the outside of a cloth, or darker, is its lining (`shade`). */
+const lining_below = (shade) => shade.reduce((a, b) => Math.max(a, b), 0) * 0.6;
+
+/**
+ * Which places of a cloth are to stay, by a weight without end: the folds where its outside turns
+ * to its lining. A trim is a ring of its own into which the cloth is put; drawn up by a
+ * millimetre or two, the fold comes out of it, and one looks through between them.
+ */
+function folds_of({ count, index, source, masks }) {
+  const shade = masks?.shade;
+  if (!shade) return null;
+  const half = lining_below(shade),
+    out = new Float32Array(count).fill(1);
+  for (let f = 0; f < index.length; f += 3) {
+    const face = [0, 1, 2].map((k) => source[index[f + k]]),
+      outer = face.filter((i) => shade[i] > half).length;
+    if (outer % 3) for (const i of face) out[i] = Infinity;
+  }
+  return out;
+}
+
 /** The outside of cloth: its lining is painted darker (`shade`). */
 function outside(part) {
   const shade = part.masks?.shade;
   if (!shade) return part.index;
-  const half = shade.reduce((a, b) => Math.max(a, b), 0) * 0.6,
+  const half = lining_below(shade),
     out = [];
   for (let f = 0; f < part.index.length; f += 3) {
     const face = part.index.subarray(f, f + 3);
@@ -112,12 +133,15 @@ export function kit_detail(kit, meshes) {
         };
         const runs = cloth
           ? [
-              [part.index, [1]],
-              [outside(part), [2, 3, 4]], // the lining is not seen from afar
+              [part.index, [1], folds_of(part)],
+              [outside(part), [2, 3, 4], null], // the lining is not seen from afar
             ]
-          : [[part.index, [1, 2, 3, 4]]];
-        for (const [index, which] of runs) {
-          const made = yield* simplify({ ...mesh, index }, which.map(goal));
+          : [[part.index, [1, 2, 3, 4], mesh.weight]];
+        for (const [index, which, weight] of runs) {
+          const made = yield* simplify(
+            { ...mesh, index, weight },
+            which.map(goal),
+          );
           made.forEach((item, i) => {
             if (counts[which[i] - 1] > 0) add(which[i], item.index);
           });
