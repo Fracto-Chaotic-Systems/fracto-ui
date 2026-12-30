@@ -16,7 +16,7 @@ const THICK = 0.0048; // how far the middle of the sash stands off the cloth und
 const UNDER = 0.004; // cloth hidden by the sash lies this much deeper, so that it never comes through
 const LAYER = 0.0035; // from the outside of cloth to its lining
 const NARROWER = 0.9; // a pulled sash is less wide
-const REACH = { bodice: 0.06, skirt: 0.07 }; // how far from the sash the cloth is drawn in
+const REACH = { bodice: 0.026, skirt: 0.07 }; // how far from the sash the cloth is drawn in; above it the lowest ribs are close
 const FINE = 0.0065; // longer edges near the sash are split, or the folds would have corners
 
 // -- a number for every direction round the waist, 0 at the front
