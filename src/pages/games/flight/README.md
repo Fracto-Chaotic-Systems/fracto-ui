@@ -686,8 +686,8 @@ the same amount the heading dial shifts right. Layouts without the spare
 half-cell put auto-pilot at the controller upper-right, opposite lights.
 `GamesPlayInteractive.jsx` owns the on/off state, initially engaged for each game
 session and after a page refresh. Switching it off applies to the current session.
-Engagement follows a replaceable flight plan and blocks manual movement/buttons
-while retaining the right look joystick. Its nameplate follows night lighting
+Engagement follows a replaceable flight plan and blocks manual steering
+while retaining the right look joystick and figure-eight speed buttons. Its nameplate follows night lighting
 independently of activation.
 
 The auto-pilot nameplate reads **AUTO** and uses the same horizontal padding
@@ -722,6 +722,12 @@ The look joystick adds retained yaw/pitch offsets relative to the moving target;
 a right-stick tap recenters on the set. Plan replacement preserves user offsets.
 Disengagement preserves the current view for manual flight.
 
+`pilot.fly_to(destination, flight_state)` immediately places the craft at the
+core/octave midpoint, points the camera there and enables a 180-second figure
+eight along that axis. The lobe centers are the core and octave. Altitude stays
+at the entry magnitude. Seeding the tangent and position before the first tick
+keeps the jump out of telemetry.
+
 `pilot.set_plan(plan)` can replace a plan while engaged or disengaged. A plan is
 an immutable `orbit` or `figure_eight` definition (type, center_re, center_im, radius,
 altitude_world, period_seconds, optional clockwise) or a synchronous sampler:
@@ -737,8 +743,11 @@ optional `flight_plan` prop so a caller can replace a definition or sampler at
 runtime without restarting the game. Omission at startup selects the default.
 
 The same store drives the AUTO switch, green lamp and engagement message.
-`bind_flight_controls` immediately reapplies restrictions on engagement: only
-right-stick axes survive, assigned to look regardless of custom movement/button
+For figure eights, click the right trigger to speed up or the left to slow
+down (default assignments). Four clicks double or halve the current rate,
+bounded from 0.25x through 4x. Each new plan or engagement starts at 1x.
+Only route time scales. Airspeed uses actual distance per real second.
+`bind_flight_controls` reserves the right stick for look regardless of axis
 remaps. Sensitivity, inversion and precision settings still apply. Only a
 right-stick tap can recenter the view; left-stick taps cannot alter pilot motion.
 Disengagement restores manual mappings at the current pose and velocity.

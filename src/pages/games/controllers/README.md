@@ -151,7 +151,9 @@ Run `npm run test:game-controller` for mapper/session and controller regressions
 against held synthetic inputs; restore defaults after changing fixture mappings.
 
 Auto-pilot is enforced in `bind_flight_controls` before commands reach the
-simulation: all buttons and the left stick are ignored while engaged, and the
+simulation. Each press of a button mapped to speed up or slow down adjusts
+a figure-eight flight once, even for clicks between animation frames. Manual
+button commands and the left stick are ignored while engaged, and the
 right stick is reserved for look with the existing response/inversion settings.
 Right-stick tap still recenters the view. Live remaps cannot bypass this filter;
 disengagement restores the current saved mappings. The simulation also ignores

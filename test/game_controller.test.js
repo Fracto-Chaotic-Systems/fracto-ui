@@ -482,3 +482,18 @@ test("hidden pages and pointer cancellation release controls; failed mounts rest
   assert.equal(broken.calls.cleanup, 1);
   assert.equal(broken.host.innerHTML, "");
 });
+
+test("trigger clicks publish down and up between gamepad polls", () => {
+  const env = harness();
+  const adapter = env.mount();
+  const pad = env.pads[1];
+  for (const index of [6, 7]) {
+    pad.buttons[index] = { pressed: true, value: 0.10001 };
+    env.host.dispatchEvent(new Event("pointerdown"));
+    assert.equal(adapter.get_snapshot().buttons[index].pressed, true);
+    pad.buttons[index] = { pressed: false, value: 0 };
+    env.window.dispatchEvent(new Event("pointerup"));
+    assert.equal(adapter.get_snapshot().buttons[index].pressed, false);
+  }
+  adapter.destroy();
+});

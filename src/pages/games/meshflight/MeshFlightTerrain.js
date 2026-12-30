@@ -44,10 +44,16 @@ void main(){
 }`;
 const fragmentShader = `
 uniform sampler2D colors;
+uniform int cutoutCount;
+uniform vec4 cutouts[12];
 uniform float haze;
 varying vec3 relative;
 varying vec2 texel;
 void main(){
+  for(int i=0;i<cutoutCount;i++){
+    vec4 r=cutouts[i];
+    if(all(greaterThanEqual(texel,r.xy)) && all(lessThan(texel,r.zw))) discard;
+  }
   gl_FragColor=texture2D(colors,texel+vec2(0.5/256.0));
   if(gl_FragColor.a<0.5)discard;
   #include <colorspace_fragment>
@@ -149,6 +155,8 @@ export default class MeshFlightTerrain {
           borders: { value: borders },
           relief: { value: this.relief },
           colors: { value: texture },
+          cutoutCount: { value: 0 },
+          cutouts: { value: new Float32Array(12 * 4) },
           haze: this.haze,
         },
       });
@@ -161,6 +169,23 @@ export default class MeshFlightTerrain {
       (a, b) =>
         b.mesh.metadata.short_code.length - a.mesh.metadata.short_code.length,
     );
+  }
+  // UV coordinates follow the stored northern tile on both hemispheres.
+  set_cutouts(mirror, codes = []) {
+    const { object, mesh } = this.patches[Number(mirror)];
+    const { cutouts, cutoutCount } = object.material.uniforms;
+    cutoutCount.value = codes.length;
+    codes.forEach((code, index) => {
+      let x = 0,
+        y = 0,
+        size = 1;
+      for (const digit of code.slice(mesh.metadata.short_code.length)) {
+        size /= 2;
+        if (digit & 1) x += size;
+        if (digit & 2) y += size;
+      }
+      cutouts.value.set([x, y, x + size, y + size], index * 4);
+    });
   }
   // Switch both hemispheres and contact queries in one selection pass.
   set_detail(fine) {

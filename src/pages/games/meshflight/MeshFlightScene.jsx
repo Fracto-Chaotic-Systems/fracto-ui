@@ -21,7 +21,7 @@ const SceneCanvas = styled.canvas`
   pointer-events: none;
   background: #91bede;
 `;
-const SceneStats = styled.div`
+const SceneStats = styled.details`
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
@@ -33,7 +33,15 @@ const SceneStats = styled.div`
   font-size: 0.75rem;
   line-height: 1.4;
   white-space: pre;
-  pointer-events: none;
+  z-index: 2;
+  max-width: calc(100% - 2rem);
+  overflow: auto;
+  summary {
+    cursor: pointer;
+  }
+  &[open] {
+    background: #101c29ed;
+  }
 `;
 const SceneError = styled.div`
   position: absolute;
@@ -105,9 +113,9 @@ function preferences() {
   return relief_preferences();
 }
 const text = (k) => AppText.get(MESH_FLIGHT_TEXT[k]);
+const metric = (value) => value?.toFixed(1) ?? "-";
 const stats_text = (stats) =>
   [
-    `${AppText.get(MESH_FLIGHT_TEXT.frame_rate)} ${stats.frames_per_second.toFixed(1)}`,
     `${AppText.get(MESH_FLIGHT_TEXT.frame_time)} ${stats.frame_ms.toFixed(1)} / ${stats.worst_frame_ms.toFixed(1)} / ${stats.cpu_ms.toFixed(2)}`,
     `${AppText.get(MESH_FLIGHT_TEXT.altitude)} ${stats.altitude_world.toExponential(3)}`,
     `${AppText.get(MESH_FLIGHT_TEXT.grid_level)} ${stats.grid_level}`,
@@ -120,6 +128,17 @@ const stats_text = (stats) =>
             " · " +
             stats.flight.detail,
           text("first") + " " + (stats.flight.first?.toFixed(0) ?? "-"),
+          ...(stats.flight.routeTotal
+            ? [
+                `${text("route")} ${stats.flight.routeReady} / ${stats.flight.routeTotal}`,
+                `${text("eta")} ${metric(stats.flight.eta)}`,
+              ]
+            : []),
+          `${text("cache")} ${stats.flight.cacheHits} / ${stats.flight.networkReads}`,
+          `${text("rate")} ${metric(stats.flight.hitRate)} / ${metric(stats.flight.storageMB)}`,
+          `${text("transfer")} ${metric(stats.flight.latency)} / ${metric(stats.flight.throughput)}`,
+          `${text("costs")} ${stats.flight.costs.map(metric).join(" / ")}`,
+          `${text("pending")} ${stats.flight.pending.join(" / ")}`,
           text("gaps") +
             " " +
             (stats.flight.gaps ?? "-") +
@@ -143,6 +162,7 @@ export default function MeshFlightScene({
   flight_state,
   width_px,
   height_px,
+  destination,
   haze_percent,
   terrain,
 }) {
@@ -185,13 +205,22 @@ export default function MeshFlightScene({
     } else runtime_ref.current?.set_terrain?.(terrain);
   }, [terrain, flight_state, attempt, source, tones]);
   useEffect(() => {
-    runtime_ref.current?.configure?.({ ...relief, budget });
+    runtime_ref.current?.configure?.({ ...relief, budget, destination });
     try {
       localStorage.setItem(key, JSON.stringify(relief));
     } catch {
       /* optional */
     }
-  }, [budget, relief, flight_state, terrain, attempt, source, tones]);
+  }, [
+    budget,
+    destination,
+    relief,
+    flight_state,
+    terrain,
+    attempt,
+    source,
+    tones,
+  ]);
   useEffect(() => {
     runtime_ref.current?.resize(width_px, height_px);
     runtime_ref.current?.set_haze(haze_percent);
@@ -204,7 +233,14 @@ export default function MeshFlightScene({
         role="img"
         aria-label={AppText.get(MESH_FLIGHT_TEXT.view)}
       />
-      {stats && !failed && <SceneStats>{stats_text(stats)}</SceneStats>}
+      {stats && !failed && (
+        <SceneStats>
+          <summary>
+            {text("frame_rate")} {stats.frames_per_second.toFixed(1)}
+          </summary>
+          {stats_text(stats)}
+        </SceneStats>
+      )}
       {terrain === undefined && (
         <Options>
           {import.meta.env.DEV &&
@@ -222,6 +258,7 @@ export default function MeshFlightScene({
                 <option value="98">10.0.0.98</option>
                 <option value="182">10.0.0.182</option>
                 <option value="local">localhost</option>
+                <option value="sample">{text("local_sample")}</option>
               </select>
             )}
           {import.meta.env.DEV &&

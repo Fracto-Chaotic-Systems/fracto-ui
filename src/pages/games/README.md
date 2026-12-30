@@ -1,12 +1,11 @@
 # Games panels
 
-## Feature tests page
+## Flight plans test
 
-`GamesTest.jsx` is the Games sidebar item "test" (between worlds and play, title
-"feature tests", section `games_test`). It hosts game features under development
-so the play page stays unchanged until they are ready. Its first feature is GPU
-flight over cached terrain meshes; see [meshflight/README.md](meshflight/README.md)
-and the root repository's `docs/mesh-flight-plan.md`.
+Games > flight plans keeps section `games_test`. `FlightPlanTree.jsx` uses the
+Docents tree and SDK layouts. Only review marks depend on the asset service.
+Selecting a code starts a fresh figure eight in the existing
+[mesh simulator](meshflight/README.md). Folders leave the flight alone.
 
 ## First-person walk on the construction stage
 

@@ -4,11 +4,13 @@ import {
 } from "../src/pages/games/flight/AutoPilotAttitude.js";
 import { auto_pilot_view } from "../src/pages/games/flight/AutoPilotView.js";
 import { create_flight_projection } from "../src/pages/games/flight/FlightProjection.js";
+import { WORLD_LAYOUTS } from "@fracto/sdk/game/WorldLayouts.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { create_auto_pilot } from "../src/pages/games/flight/AutoPilot.js";
 import {
   DEFAULT_FLIGHT_PLAN,
+  destination_plan,
   compile_flight_plan,
 } from "../src/pages/games/flight/FlightPlan.js";
 import {
@@ -153,7 +155,7 @@ test("plans can be replaced live with definitions or dynamic samplers, and inval
   assert.equal(pilot.get_snapshot(), false);
 });
 
-test("binding locks buttons and movement despite remaps, allows the right look stick/reset and restores manual mappings", () => {
+test("binding locks manual flight channels despite remaps, allows the right look stick/reset and restores manual mappings", () => {
   const input = create_controller_input(),
     controls = create_flight_controls(),
     pilot = create_auto_pilot();
@@ -540,4 +542,128 @@ test("figure eight capture and replacement preserve the entry pose and converge 
   const fresh = sample({ elapsed_seconds: 0, entry_state: replacement });
   close(fresh.position_re, replacement.position_re);
   close(fresh.position_im, replacement.position_im);
+});
+
+test("every torch flight starts on its rotated eight and switches without teleport velocity", () => {
+  const pilot = create_auto_pilot();
+  const state = create_flight_state(INITIAL_FLIGHT_STATE);
+  for (const layout of WORLD_LAYOUTS)
+    for (const ring of layout.rings)
+      for (const entry of ring.emblems) {
+        const { core, octave, magnitude, code } = entry;
+        const dx = octave.x - core.x,
+          dy = octave.y - core.y;
+        assert.ok(Math.abs(Math.hypot(dx, dy) / magnitude - 1) < 0.001, code);
+        const { sample, start } = destination_plan(entry);
+        for (const [fraction, offset] of [
+          [0, 0],
+          [0.25, 1],
+          [0.5, 0],
+          [0.75, -1],
+          [1, 0],
+        ]) {
+          const pose = sample({
+            elapsed_seconds: fraction * DEFAULT_FLIGHT_PLAN.period_seconds,
+          });
+          assert.ok(
+            Math.abs(pose.position_re - core.x - (0.5 + offset) * dx) < 1e-12,
+            code,
+          );
+          assert.ok(
+            Math.abs(pose.position_im - core.y - (0.5 + offset) * dy) < 1e-12,
+            code,
+          );
+          assert.equal(pose.altitude_world, magnitude);
+        }
+        pilot.fly_to(entry, state);
+        assert.equal(pilot.get_snapshot(), true);
+        assert.equal(state.get_snapshot().position_re, start.position_re);
+        assert.equal(state.get_snapshot().position_im, start.position_im);
+        const next = pilot.step(state.get_snapshot(), {}, 0.02);
+        assert.equal(next.altitude_world, magnitude);
+        assert.equal(next.vertical_speed_fpm, 0);
+        assert.ok(next.airspeed_knots > 70 && next.airspeed_knots < 75, code);
+        state.update(next);
+        pilot.set_enabled(false);
+        pilot.set_enabled(true);
+        assert.deepEqual(pilot.step(INITIAL_FLIGHT_STATE, {}, 0.02), next);
+      }
+});
+
+test("figure-eight speed clicks change future motion only, even between frames", () => {
+  const pilot = create_auto_pilot();
+  const input = create_controller_input();
+  const controls = create_flight_controls();
+  const stop = bind_flight_controls(input, controls, {
+    auto_pilot: pilot,
+    read_settings: () =>
+      normalize_flight_control_settings({ buttons: { cross: "speed_up" } }),
+    subscribe_settings: () => () => {},
+  });
+  const destination = {
+    core: { x: -1, y: 0 },
+    octave: { x: -1.25, y: 0 },
+    magnitude: 0.25,
+  };
+  const { sample } = destination_plan(destination);
+  const flight = create_flight_state(INITIAL_FLIGHT_STATE);
+  pilot.fly_to(destination, flight);
+  const click = (index) => {
+    const buttons = [];
+    buttons[index] = { pressed: true, value: 0.2 };
+    input.update({ connected: true, buttons });
+    buttons[index].value = 1;
+    input.update({ connected: true, buttons });
+    input.update({ connected: true, buttons: [] });
+  };
+  let elapsed = 0;
+  const step = (rate) => {
+    const before = flight.get_snapshot();
+    const after = pilot.step(before, controls.get_snapshot(), 0.05);
+    elapsed += rate * 0.05;
+    const expected = sample({ elapsed_seconds: elapsed });
+    close(after.position_re, expected.position_re);
+    close(after.position_im, expected.position_im);
+    close(after.airspeed_knots, 73.12 * rate, 0.5);
+    assert.equal(after.altitude_world, destination.magnitude);
+    assert.equal(after.vertical_speed_fpm, 0);
+    assert(pilot.get_snapshot());
+    flight.update(after);
+  };
+  step(1);
+  click(7);
+  step(2 ** 0.25);
+  click(6);
+  step(1);
+  for (let i = 0; i < 4; i++) click(0);
+  step(2);
+  for (let i = 0; i < 12; i++) click(7);
+  step(4);
+  for (let i = 0; i < 20; i++) click(6);
+  step(0.25);
+  pilot.fly_to(destination, flight);
+  elapsed = 0;
+  step(1);
+  stop();
+});
+
+test("speed commands affect built-in eights and leave other sampler clocks alone", () => {
+  const pilot = create_auto_pilot();
+  pilot.set_enabled(true);
+  for (let i = 0; i < 4; i++) pilot.adjust_speed(1);
+  const next = pilot.step(orbit_state, {}, 0.05);
+  const reference = create_auto_pilot();
+  reference.set_enabled(true);
+  const normal = reference.step(orbit_state, {}, 0.1);
+  close(next.position_re, normal.position_re);
+  close(next.position_im, normal.position_im);
+  close(next.airspeed_knots, normal.airspeed_knots * 2);
+  let clock;
+  pilot.set_plan(({ elapsed_seconds }) => {
+    clock = elapsed_seconds;
+    return orbit_state;
+  });
+  pilot.adjust_speed(-1);
+  pilot.step(next, {}, 0.05);
+  close(clock, 0.05);
 });

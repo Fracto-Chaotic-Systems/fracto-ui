@@ -403,6 +403,8 @@ test("production client routes through TilesBackend with credentials, cancellati
   };
   const utils = load("../src/backend/BackendUtils.jsx", {});
   const backend = load("../src/backend/TilesBackend.jsx", {
+    "@fracto/sdk/terrain/Profile.js":
+      await import("@fracto/sdk/terrain/Profile.js"),
     axios: {},
     "../utils/service_origin.jsx": {
       service_origin: () => "https://tiles.example",

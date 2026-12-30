@@ -45,6 +45,7 @@ export async function flight_block(api, catalog, prefix, signal) {
 }
 
 export function flight_record(catalog, code) {
+  if (catalog.focus?.has(code)) return catalog.focus.get(code);
   return code.length <= 5 ? catalog.records.get(code)
     : catalog.blocks?.get(code.slice(0, -3))?.get(code);
 }
@@ -208,6 +209,40 @@ export function select_flight(
     if (resident.has(code)) for (const m of [false, true]) visit(code, m);
   }
   for (const { code } of placements) reserved += triangles(code);
+  // Reserve space for the closest direct reads first, including reflections.
+  // Roots still fit even at the minimum budget. A missing file costs no draw.
+  const focus = [];
+  const urgent = new Set();
+  if (catalog.focus && mode === "auto" && budget) {
+    const nearby = [];
+    for (const [code, record] of catalog.focus) {
+      for (const mirror_y of [false,true]) {
+        const d = distance(code, mirror_y, state, planes, haze, vertical);
+        if (!Number.isFinite(d)) continue;
+        const score = Math.hypot(record.x-state.position_re,
+          (mirror_y ? -record.y : record.y)-state.position_im);
+        nearby.push({code,mirror_y,score});
+      }
+    }
+    nearby.sort((a,b)=>a.score-b.score);
+    for (const {code,mirror_y} of nearby) {
+      if (focus.length >= 12 || reserved + triangles(code) > limit) break;
+      reserved += triangles(code);
+      focus.push({code,mirror_y});
+      request(code,0);
+      urgent.add(code);
+    }
+  }
+  // Pin the lap inside the ordinary resident budget. These are requests
+  // only: off-screen tiles never enter placements or cost draw triangles.
+  const ahead = new Map();
+  if (mode === "auto" && budget && catalog.route) {
+    for (const code of catalog.route) {
+      if (!wanted.has(code) && wanted.size >= roots.length + 176) break;
+      if (!wanted.has(code)) ahead.set(code, ahead.size);
+      request(code, Infinity);
+    }
+  }
   // Reserve full-detail costs even during governor downshifts. Charge both
   // hemispheres, but download each file only once. Keep ancestors resident.
   let legacyFine = 0;
@@ -241,8 +276,28 @@ export function select_flight(
     placements.splice(placements.indexOf(patch), 1);
     for (const child of visible) visit(child, mirror_y);
   }
+  // Direct reads may arrive before any ancestor. Clip only resident patches
+  // from coarser surfaces, and defer to normal traversal once it catches up.
+  for (const patch of focus) {
+    if (!resident.has(patch.code)) continue;
+    const sameSide = p => p.mirror_y === patch.mirror_y;
+    if (placements.some(p=>sameSide(p) && p.code.startsWith(patch.code))) continue;
+    const parent = placements.find(p=>sameSide(p) && patch.code.startsWith(p.code));
+    if (parent) (parent.cutouts ??= []).push(patch.code);
+    placements.unshift(patch);
+  }
+  // Current detail and visible roots first, then the lap in first-use
+  // order, then other refinements and distant whole-world roots.
+  const priority = code => {
+    if (urgent.has(code)) return 0;
+    if (code.length === 3 && wanted.get(code) < 1e9) return 1;
+    if (ahead.has(code)) return 2;
+    return 3;
+  };
   const queue = [...wanted.keys()]
     .filter((c) => !resident.has(c))
-    .sort((a, b) => a.length - b.length || wanted.get(a) - wanted.get(b));
+    .sort((a, b) => priority(a) - priority(b) ||
+      (ahead.get(a) ?? 0) - (ahead.get(b) ?? 0) ||
+      wanted.get(a) - wanted.get(b) || a.length - b.length);
   return { placements, split, wanted, queue, discover };
 }

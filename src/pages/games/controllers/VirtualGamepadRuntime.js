@@ -48,6 +48,11 @@ export function mount_virtual_gamepad(
       }),
     });
   };
+  // The preset updates its buttons on the target (down) and document
+  // (up). Publish after those handlers even if both run between frames.
+  const publish_buttons = () => {
+    if (connected && !destroyed) publish(index, navigator.getGamepads()[index]);
+  };
   const update_shift = (pressed) => {
     if (destroyed || shift_pressed === pressed) return;
     shift_pressed = pressed;
@@ -127,6 +132,8 @@ export function mount_virtual_gamepad(
     reset();
     destroyed = true;
     host.removeEventListener("pointerdown", track_pointer, true);
+    host.removeEventListener("pointerdown", publish_buttons);
+    window.removeEventListener("pointerup", publish_buttons);
     host.removeEventListener("pointercancel", reset, true);
     document.removeEventListener("pointerup", release_pointer);
     document.removeEventListener("pointermove", track_motion, true);
@@ -163,6 +170,8 @@ export function mount_virtual_gamepad(
       buttonConfigs: [],
     });
     host.addEventListener("pointerdown", track_pointer, true);
+    host.addEventListener("pointerdown", publish_buttons);
+    window.addEventListener("pointerup", publish_buttons);
     host.addEventListener("pointercancel", reset, true);
     document.addEventListener("pointerup", release_pointer);
     document.addEventListener("pointermove", track_motion, true);

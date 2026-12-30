@@ -1,0 +1,141 @@
+// contributors: Mike Hall (browser cache), OpenAI Codex (GPT-6) (implementation).
+// Only compressed, digest-verified files are persistent. GPU resources and
+// derived relief stay session-local. The same file can serve either lab mirror.
+const MAX_FILES = 512;
+const MAX_FILE_BYTES = 1024 * 1024;
+let opening;
+
+export function mesh_cache_key({ namespace, profile, short_code, sha256 }) {
+  return [namespace, profile.version, short_code, sha256];
+}
+
+function database() {
+  if (!opening)
+    opening = new Promise((resolve, reject) => {
+      const request = indexedDB.open("fracto-flight-meshes", 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore("files");
+        db.createObjectStore("access").createIndex("recent", "time");
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("Mesh cache blocked"));
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          opening = null;
+        };
+        resolve(db);
+      };
+    });
+  return opening;
+}
+
+// Separate timestamps let hits touch the LRU without rewriting mesh blobs.
+// Transactions serialize eviction across tabs. Storage errors are cache misses.
+async function transact(key, operation, bytes) {
+  try {
+    const db = await database();
+    return await new Promise((resolve, reject) => {
+      const tx =
+        operation === "read"
+          ? db.transaction("files")
+          : db.transaction(["files", "access"], "readwrite");
+      const files = tx.objectStore("files");
+      const access = operation === "read" ? null : tx.objectStore("access");
+      let result;
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(tx.error);
+      const touch = () =>
+        access.put({ time: Date.now(), size: bytes.byteLength }, key);
+      if (operation === "read") {
+        const read = files.get(key);
+        read.onsuccess = () => {
+          result = read.result;
+          // Avoid serializing probes behind LRU writes. Check the key again
+          // in the metadata transaction in case another tab evicted it.
+          if (result) {
+            const index = db
+              .transaction("access", "readwrite")
+              .objectStore("access");
+            const current = index.get(key);
+            current.onsuccess = () => {
+              if (current.result)
+                index.put({ time: Date.now(), size: result.byteLength }, key);
+            };
+          }
+        };
+      } else if (operation === "remove") {
+        files.delete(key);
+        access.delete(key);
+      } else {
+        files.put(bytes, key);
+        touch();
+        const count = access.count();
+        count.onsuccess = () => {
+          if (count.result <= MAX_FILES) return;
+          const oldest = access.index("recent").openKeyCursor();
+          oldest.onsuccess = () => {
+            const victim = oldest.result.primaryKey;
+            files.delete(victim);
+            access.delete(victim);
+          };
+        };
+      }
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+export const mesh_storage = {
+  async size() {
+    try {
+      const db = await database();
+      const entries = await new Promise((resolve, reject) => {
+        const request = db.transaction("access").objectStore("access").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      // Pre-instrumentation entries acquire sizes on their next hit.
+      return entries.reduce((total, entry) => total + (entry.size ?? 0), 0);
+    } catch {
+      return null;
+    }
+  },
+  async read(key) {
+    // A stalled database must not occupy a network slot indefinitely.
+    let timer;
+    try {
+      return await Promise.race([
+        transact(key, "read"),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, 1000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+  save(key, bytes) {
+    if (bytes.byteLength > 0 && bytes.byteLength <= MAX_FILE_BYTES)
+      return transact(key, "save", bytes);
+  },
+  remove(key) {
+    return transact(key, "remove");
+  },
+};
+
+// A bad local copy must go through the normal network path exactly once.
+export async function cached_mesh(record, decode, storage = mesh_storage) {
+  const key = mesh_cache_key(record);
+  const bytes = await storage.read(key);
+  if (!bytes) return null;
+  try {
+    return await decode(bytes, record);
+  } catch {
+    void storage.remove(key);
+    return null;
+  }
+}

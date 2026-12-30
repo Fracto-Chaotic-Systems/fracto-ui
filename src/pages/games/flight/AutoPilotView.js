@@ -1,10 +1,15 @@
 const RAD = Math.PI / 180;
 const wrap = (angle) => ((angle % 360) + 360) % 360;
 
-/** Aim at the set center in the craft's banked frame, then apply user look offsets. */
-export function auto_pilot_view(state, look_heading = 0, look_pitch = 0) {
-  const re = -0.75 - state.position_re;
-  const im = -state.position_im;
+/** Aim at the route center in the craft's banked frame, then apply user look offsets. */
+export function auto_pilot_view(
+  state,
+  look_heading = 0,
+  look_pitch = 0,
+  target,
+) {
+  const re = (target?.position_re ?? -0.75) - state.position_re;
+  const im = (target?.position_im ?? 0) - state.position_im;
   const up = -state.altitude_world;
   const heading = state.heading_deg * RAD;
   const pitch = state.pitch_deg * RAD;

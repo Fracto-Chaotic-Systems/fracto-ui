@@ -2,6 +2,7 @@ import { create_auto_pilot_attitude } from "./AutoPilotAttitude.js";
 import { auto_pilot_view } from "./AutoPilotView.js";
 import {
   compile_flight_plan,
+  destination_plan,
   DEFAULT_FLIGHT_PLAN,
   valid_flight_plan_pose,
 } from "./FlightPlan.js";
@@ -18,6 +19,10 @@ export function create_auto_pilot(
 ) {
   const attitude = create_auto_pilot_attitude(initial_tuning);
   let sample = compile_flight_plan(initial_plan);
+  let figure_eight = initial_plan?.type === "figure_eight";
+  let speed_steps = 0;
+  let target;
+  let destination_start;
   let enabled = false;
   let elapsed_seconds = 0;
   let entry_state = null;
@@ -28,6 +33,7 @@ export function create_auto_pilot(
   const listeners = new Set();
   const restart = () => {
     elapsed_seconds = 0;
+    speed_steps = 0;
     entry_state = null;
     previous_heading = null;
     previous_dt = null;
@@ -49,10 +55,52 @@ export function create_auto_pilot(
       restart();
       listeners.forEach((listener) => listener());
     },
+    // Four clicks per doubling. Keep the accumulated phase intact.
+    adjust_speed(direction) {
+      if (enabled && figure_eight && (direction === 1 || direction === -1))
+        speed_steps = clamp(speed_steps + direction, -8, 8);
+    },
     set_plan(plan) {
       const next = compile_flight_plan(plan);
+      target = undefined;
+      destination_start = undefined;
       sample = next;
+      figure_eight = plan?.type === "figure_eight";
       restart();
+    },
+    // Seed the pose before the next tick so the jump contributes no velocity.
+    fly_to(destination, flight_state) {
+      const {
+        sample: route,
+        start,
+        heading_deg,
+      } = destination_plan(destination);
+      sample = route;
+      figure_eight = true;
+      target = start;
+      look_heading = 0;
+      look_pitch = 0;
+      if (enabled) restart();
+      else pilot.set_enabled(true);
+      destination_start = {
+        ...start,
+        heading_deg,
+        altitude_ft: start.altitude_world * FEET_PER_WORLD_UNIT,
+        pitch_deg: 0,
+        roll_deg: 0,
+        turn_rate_deg_s: 0,
+        vertical_speed_fpm: 0,
+        airspeed_knots: 0,
+        slip: 0,
+      };
+      flight_state.update(
+        auto_pilot_view(
+          { ...flight_state.get_snapshot(), ...destination_start },
+          0,
+          0,
+          target,
+        ),
+      );
     },
     recenter_look(state, channels) {
       if (
@@ -63,13 +111,17 @@ export function create_auto_pilot(
         return state;
       if (channels.includes("look_x")) look_heading = 0;
       if (channels.includes("look_y")) look_pitch = 0;
-      return auto_pilot_view(state, look_heading, look_pitch);
+      return auto_pilot_view(state, look_heading, look_pitch, target);
     },
     step(state, controls, seconds) {
       if (!enabled || !Number.isFinite(seconds) || seconds <= 0) return state;
       const dt = Math.min(seconds, 0.1);
+      // Manual flight may have moved away before the pilot was re-enabled.
+      if (!entry_state && destination_start)
+        state = { ...state, ...destination_start };
       entry_state ??= Object.freeze({ ...state });
-      const next_time = elapsed_seconds + dt;
+      // Scale only route time. Instruments, damping and look use real dt.
+      const next_time = elapsed_seconds + dt * 2 ** (speed_steps / 4);
       let pose;
       try {
         pose = sample({ elapsed_seconds: next_time, entry_state });
@@ -152,6 +204,7 @@ export function create_auto_pilot(
         },
         look_heading,
         look_pitch,
+        target,
       );
     },
   };

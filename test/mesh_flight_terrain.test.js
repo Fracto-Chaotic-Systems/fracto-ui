@@ -2,6 +2,12 @@ import {
   flight_relief,
   relief_preferences,
 } from "../src/pages/games/meshflight/MeshFlightRelief.js";
+import { cached_mesh, mesh_cache_key, mesh_storage } from "../src/pages/games/meshflight/MeshFlightCache.js";
+import { decode_flight_mesh } from "../src/pages/games/meshflight/MeshFlightDecode.js";
+import { tile_code_for_point } from "@fracto/sdk/FractoTileGeometry.js";
+import { WORLD_LAYOUTS } from "@fracto/sdk/game/WorldLayouts.js";
+import { destination_plan, DEFAULT_FLIGHT_PLAN } from "../src/pages/games/flight/FlightPlan.js";
+import { flight_focus, route_meshes } from "../src/pages/games/meshflight/MeshFlightFocus.js";
 import MeshFlightTerrain from "../src/pages/games/meshflight/MeshFlightTerrain.js";
 import { PerspectiveCamera, Vector3 } from "three";
 import { apply_mesh_flight_camera } from "../src/pages/games/meshflight/MeshFlightCamera.js";
@@ -71,6 +77,19 @@ test("only the loopback development UI selects a read-only lab mesh source", asy
     assert.equal(options.credentials, "omit");
     assert.equal(options.redirect, "error");
   }
+});
+
+test("local sample uses loopback without persistent cache or credentials", async () => {
+  const sample = lab_flight_reader("sample", async (url, options) => {
+    assert.equal(url,"http://127.0.0.1:3194/api/tiles/meshes/0133230303");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.method, "GET");
+    assert.equal(options.cache, "no-store");
+    return new Response(new Uint8Array([1]));
+  });
+  assert.equal(sample.bypass_storage,true);
+  assert.equal((await sample.mesh_file("0133230303")).byteLength,1);
+  assert.equal(lab_flight_reader("98").bypass_storage,false);
 });
 
 const namespace = "a".repeat(32);
@@ -288,7 +307,13 @@ test("worker stream bounds requests, retries failed files, rejects stale replies
     8,
   );
   reply(pending[1], { mesh });
+  // Simulate a completed future file that is outside the current view.
+  stream.wanted.set(root, Infinity);
   await step(360);
+  assert.equal(stream.cache.size, 0);
+  assert.equal(stream.staging.length, 1);
+  assert.equal(requests.length, 2);
+  await step(460);
   assert.equal(stream.active.size, 4);
   assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.745) < 1e-6);
   const reads = requests.length;
@@ -300,12 +325,12 @@ test("worker stream bounds requests, retries failed files, rejects stale replies
     pattern: 0,
   });
   assert.equal(stream.height_at(-0.375, 0.375), 0.5);
-  await step(370);
+  await step(470);
   assert.equal(stream.height_at(-0.375, 0.375), 0.5);
   assert.equal(requests.length, reads);
   assert.equal(stream.vertical, 1.5);
   stream.settings({ mode: "3", side: "topside", angle: 0 });
-  await step(480);
+  await step(580);
   assert(Math.abs(stream.height_at(-0.375, 0.375) - 0.255) < 1e-6);
   assert(requests.slice(2).every((r) => r.signal.aborted));
   assert.equal(stream.height_at(-0.375, -0.375), null);
@@ -819,4 +844,260 @@ test("triangle budgets include reflected terrain and grid, even after lowering t
     high ??= total;
     if (budget === 500000) assert(high > total);
   }
+});
+
+test("a mirrored destination gets level 10 before its parents, with a bounded cutout once the root arrives", async () => {
+  const plan = { ...(await api().mesh_terrain({ minimum_resolution: 2048 })), profile: v3 };
+  const tree = { ...catalog, plan, blocks: new Map() };
+  const code = "0330000000";
+  const camera = { ...state, altitude_world: 0.001, position_re: -0.499, position_im: -0.499 };
+  const destination = {
+    core: { x: -0.4995, y: -0.499 },
+    octave: { x: -0.4985, y: -0.499 },
+    magnitude: 0.001,
+  };
+  const service = {
+    mesh_terrain: async (query) => {
+      assert.equal(query.scope, 4 * 2 ** -8);
+      assert.equal(query.focal_point_y, 0.499);
+      return { ...plan, level: 10, tiles: [record(code)] };
+    },
+  };
+  tree.focus = await flight_focus(service, tree, destination);
+  const choose = (...loaded) => select_flight(tree, new Set(loaded), camera, {
+    ...view, budget: 500000,
+  });
+  assert.equal(choose().queue[0], code);
+  assert.deepEqual(codes(choose(code)), [code]);
+  assert.deepEqual(codes(choose(root)), [root]);
+  assert.deepEqual(choose(root, code).placements, [
+    { code, mirror_y: true },
+    { code: root, mirror_y: true, cutouts: [code] },
+  ]);
+  await assert.rejects(flight_focus(service, {plan: {...plan, inventory_epoch: "other"}}, destination));
+});
+
+test("mesh storage keys follow content across revisions and reject corrupt files", async () => {
+  const tile = { ...record(root), profile: v3, namespace };
+  const key = mesh_cache_key(tile);
+  assert.deepEqual(mesh_cache_key({ ...tile, inventory_revision: 123 }), key);
+  for (const change of [
+    { sha256: "b".repeat(64) },
+    { namespace: "b".repeat(32) },
+    { profile: TERRAIN_MESH_PROFILE_V2 },
+    { short_code: "032" },
+  ]) assert.notDeepEqual(mesh_cache_key({ ...tile, ...change }), key);
+  let removed;
+  const corrupt = {
+    read: async () => new ArrayBuffer(16),
+    remove: (key) => { removed = key; },
+  };
+  assert.equal(await cached_mesh(tile, decode_flight_mesh, corrupt), null);
+  assert.deepEqual(removed, key);
+  // No IndexedDB in Node. Storage failure never breaks the network path.
+  assert.equal(await mesh_storage.read(key), undefined);
+  await mesh_storage.save(key, new ArrayBuffer(8));
+});
+
+test("persistent hits avoid fetch, misses use one read, stale lookups do nothing", async (t) => {
+  for (const hit of [true, false]) {
+    let reads = 0;
+    const pending = [];
+    const worker = { postMessage: (msg) => pending.push(msg), terminate() {} };
+    const stream = new FlightStream({
+      ...api(),
+      mesh_file: async () => { reads++; return new ArrayBuffer(42); },
+    }, {
+      use_storage: true,
+      create_worker: () => worker,
+      on_error: assert.fail,
+      refresh: assert.fail,
+    });
+    t.after(() => stream.dispose());
+    await stream.ready;
+    stream.update(state, view, 0);
+    const lookup = pending.shift();
+    assert.equal(lookup.lookup, true);
+    assert.equal(reads, 0);
+    const reply = (extra) => worker.onmessage({
+      data: { id: lookup.id, code: root, ...extra },
+    });
+    if (!hit) {
+      reply({ miss: true });
+      await setImmediate();
+      const network = pending.shift();
+      assert.equal(network.bytes.byteLength, 42);
+      assert.equal(network.lookup, false);
+    }
+    reply({ hit, mesh: {} });
+    reply({ miss: true });
+    assert.equal(reads, hit ? 0 : 1);
+    assert.equal(stream.stats(state).networkReads, reads);
+    assert.equal(stream.stats(state).cacheHits, hit ? 1 : 0);
+    assert.equal(stream.staging.length, 1);
+  }
+});
+
+test("prefetch covers both lobes between waypoints at every torch destination", async () => {
+  const plan = { ...(await api().mesh_terrain({ minimum_resolution: 2048 })), profile: v3 };
+  for (const layout of WORLD_LAYOUTS) for (const ring of layout.rings) {
+    for (const destination of ring.emblems) {
+      const { sample } = destination_plan(destination);
+      const level = Math.min(10, Math.ceil(Math.log2(8 / destination.magnitude)));
+      const path = new Set();
+      for (let i = 0; i < 384; i++) {
+        const { position_re, position_im } = sample({
+          elapsed_seconds: (i + 0.5) * DEFAULT_FLIGHT_PLAN.period_seconds / 384,
+        });
+        path.add(tile_code_for_point(position_re, position_im, level));
+      }
+      const records = new Map([...path].map(code => [code, record(code)]));
+      const service = {
+        mesh_terrain: async query => {
+          const edge = 4 / 2 ** level;
+          const span = query.minimum_resolution / 256;
+          assert.equal(query.scope, edge * span);
+          assert(span <= 12);
+          const tiles = new Map();
+          for (let x = -span / 2; x <= span / 2; x++)
+            for (let y = -span / 2; y <= span / 2; y++) {
+              const code = tile_code_for_point(query.focal_point_x + x * edge,
+                query.focal_point_y + y * edge, level);
+              if (code) tiles.set(code, record(code));
+            }
+          return { ...plan, level, tiles: [...tiles.values()] };
+        },
+      };
+      const focus = await flight_focus(service, { plan, records }, destination);
+      const route = route_meshes(destination, focus);
+      assert.equal(new Set(route).size, route.length);
+      assert(route.length + 12 <= 176);
+      for (const code of path) assert(route.includes(code), destination.code + "/" + code);
+    }
+  }
+});
+
+test("route files queue before they enter view without adding draws or repeating warm files", () => {
+  const upcoming = ["0333333333", "0330000000"];
+  const tree = { ...catalog, route: upcoming };
+  const select = resident => select_flight(tree, resident, state, { ...view, budget: 2000000 });
+  const cold = select(new Set());
+  assert.deepEqual(cold.queue, [root, ...upcoming]);
+  assert.deepEqual(cold.placements, []);
+  const warm = select(new Set(upcoming));
+  assert.deepEqual(warm.queue, [root]);
+  assert.deepEqual(warm.placements, []);
+  assert(upcoming.every(code => warm.wanted.has(code)));
+});
+
+test("changing destinations aborts outstanding prefetch and ignores late plans", async (t) => {
+  const plans = [];
+  const service = {
+    mesh_inventory: async () => ({ ...summary, profile: v3 }),
+    mesh_terrain: async query => {
+      const seed = { ...(await api().mesh_terrain(query)), profile: v3 };
+      if (query.scope === 4) return seed;
+      return new Promise(resolve => plans.push(code => resolve({
+        ...seed, level: 10, tiles: [record(code)],
+      })));
+    },
+  };
+  const stream = new FlightStream(service, {
+    use_storage: true,
+    create_worker: () => ({ postMessage() {}, terminate() {} }),
+    watch: () => () => {},
+    refresh: assert.fail,
+    on_error: assert.fail,
+  });
+  t.after(() => stream.dispose());
+  await stream.ready;
+  const destination = {
+    core: { x: -0.4995, y: 0.499 },
+    octave: { x: -0.4985, y: 0.499 },
+    magnitude: 0.001,
+  };
+  const choose = async () => {
+    stream.settings({ destination: {...destination}, budget: 2000000 });
+    await setImmediate();
+  };
+  await choose();
+  await choose();
+  plans[1]("0330000000");
+  await setImmediate();
+  plans[0]("0330000001");
+  await setImmediate();
+  assert.deepEqual(stream.catalog.route, ["0330000000"]);
+  stream.update(state, view, 0);
+  const task = stream.active.get("0330000000");
+  assert(task);
+  assert(stream.active.size <= 4);
+  assert.equal(stream.stats(state).routeTotal, 1);
+  await choose();
+  assert(task.signal.aborted);
+  assert.equal(stream.stats(state).routeTotal, 0);
+  plans[2]("0330000000");
+});
+
+test("cache hits pass four stalled downloads and workers share the probes", async (t) => {
+  const workers = [], probes = [], reads = [];
+  const stream = new FlightStream({
+    ...api(),
+    mesh_file(code) {
+      reads.push(code);
+      return new Promise(() => {});
+    },
+  }, {
+    use_storage: true,
+    worker_count: 2,
+    create_worker() {
+      const worker = {
+        postMessage(message) {
+          probes.push({ worker, message });
+        },
+        terminate() { this.stopped = true; },
+      };
+      workers.push(worker);
+      return worker;
+    },
+    on_error: assert.fail,
+    refresh: assert.fail,
+  });
+  t.after(() => stream.dispose());
+  await stream.ready;
+  stream.queue = Array.from({ length: 24 }, (_, i) => i.toString(4).padStart(3, "0"));
+  for (const code of stream.queue)
+    stream.catalog.records.set(code, { short_code: code });
+  stream.pump();
+  assert.equal(probes.length, 16);
+  assert.notEqual(probes[0].worker, probes[1].worker);
+  const reply = (i, result) => {
+    const { worker, message } = probes[i];
+    worker.onmessage({ data: { id: message.id, code: message.record.short_code, ...result } });
+  };
+  for (let i = 0; i < 20; i++) reply(i, { miss: true });
+  assert.deepEqual(reads, stream.queue.slice(0, 4));
+  reply(20, { hit: true, mesh: {}, decodeMs: 7, reliefMs: 3 });
+  const stats = stream.stats(state);
+  assert.equal(stats.hitRate, 20);
+  assert.deepEqual(stats.pending, [3, 16, 4, 0, 1]);
+  assert.deepEqual(stats.costs.slice(0, 2), [7, 3]);
+  stream.dispose();
+  assert(workers.every(worker => worker.stopped));
+});
+
+test("frame pressure limits installation and still allows progress", () => {
+  const stream = Object.create(FlightStream.prototype);
+  Object.assign(stream, {
+    staging: Array(6).fill({}), governor: { tier: 2 }, lastFrame: 0,
+    lastInstall: -Infinity, install() {}, pump() {}, average: () => 4,
+  });
+  stream.drain(16);
+  assert.equal(stream.staging.length, 5);
+  stream.drain(46);
+  assert.equal(stream.staging.length, 5);
+  stream.drain(76);
+  assert.equal(stream.staging.length, 4);
+  stream.governor.tier = 0;
+  stream.drain(92);
+  assert.equal(stream.staging.length, 4);
 });

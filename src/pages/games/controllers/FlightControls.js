@@ -1,5 +1,8 @@
 import { map_flight_controls } from "./FlightControlMapping.js";
-import { normalize_flight_control_settings } from "./FlightControlSettings.js";
+import {
+  CONTROL_BUTTONS,
+  normalize_flight_control_settings,
+} from "./FlightControlSettings.js";
 
 export function create_flight_controls() {
   let snapshot = map_flight_controls(null);
@@ -36,14 +39,29 @@ export function bind_flight_controls(
   { read_settings, subscribe_settings, auto_pilot = null },
 ) {
   let settings = normalize_flight_control_settings(read_settings());
+  let previous = input.get_snapshot();
   const refresh = () => {
     const state = input.get_snapshot();
+    const before = previous;
+    previous = state;
     if (!auto_pilot?.get_snapshot()) {
       controls.update(state, settings);
       return;
     }
-    // Only the physical look stick survives; button remaps and the movement stick
-    // cannot inject camera or aircraft commands while the pilot owns the craft.
+    // Only new button presses change the pilot clock. A held trigger,
+    // live remap, or engagement while held must not add extra steps.
+    let direction = 0;
+    if (state.connected) {
+      CONTROL_BUTTONS.forEach((button, index) => {
+        if (!state.buttons[index]?.pressed || before.buttons[index]?.pressed)
+          return;
+        const action = settings.buttons[button];
+        if (action === "speed_up") direction++;
+        if (action === "slow_down") direction--;
+      });
+    }
+    if (direction) auto_pilot.adjust_speed(Math.sign(direction));
+    // Manual flight channels stay locked. The right stick controls look.
     controls.update(
       { ...state, axes: [0, 0, state.axes[2], state.axes[3]], buttons: [] },
       {

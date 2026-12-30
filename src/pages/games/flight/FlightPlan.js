@@ -10,6 +10,33 @@ export const DEFAULT_FLIGHT_PLAN = Object.freeze({
   clockwise: true,
 });
 
+// contributors: Mike Hall (destination flight), OpenAI Codex (GPT-6) (implementation).
+// Rotate the sine curve into the core-to-octave frame. At the crossover
+// the tangent is parallel to the sum of the axis and its left normal.
+export function destination_plan({ core, octave, magnitude }) {
+  const dx = octave.x - core.x;
+  const dy = octave.y - core.y;
+  const sample = ({ elapsed_seconds }) => {
+    const angle =
+      (2 * Math.PI * elapsed_seconds) / DEFAULT_FLIGHT_PLAN.period_seconds;
+    const along = Math.sin(angle);
+    const across = Math.sin(2 * angle) / 2;
+    return {
+      position_re: core.x + dx / 2 + dx * along - dy * across,
+      position_im: core.y + dy / 2 + dy * along + dx * across,
+      altitude_world: magnitude,
+    };
+  };
+  const start = sample({ elapsed_seconds: 0 });
+  if (!valid_flight_plan_pose(start) || !(Math.hypot(dx, dy) > 0))
+    throw new TypeError("Invalid flight destination");
+  return {
+    sample,
+    start,
+    heading_deg: (Math.atan2(dx - dy, dy + dx) * 180) / Math.PI,
+  };
+}
+
 /** A plan is an orbit/figure-eight definition or a pure sampler ({ elapsed_seconds, entry_state }).
  * Samplers return { position_re, position_im, altitude_world } in world units.
  * They can describe predefined routes or read live targets on every frame.

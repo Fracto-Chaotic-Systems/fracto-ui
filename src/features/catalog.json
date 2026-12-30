@@ -2392,22 +2392,22 @@
       "component": "src/pages/games/GamesTest.jsx",
       "label": {
         "key": "games/test",
-        "text": "test",
+        "text": "flight plans",
         "source": "src/text/GamesText.jsx"
       },
       "title": {
         "key": "games/test_title",
-        "text": "feature tests",
+        "text": "flight plans test",
         "source": "src/text/GamesText.jsx"
       },
       "settings": [],
-      "availability": "placeholder",
-      "purpose": "Development page for game features that are not ready for the play page. Its first feature is GPU-rendered flight over cached terrain meshes (root docs/mesh-flight-plan.md). Step 1 is in place: the play page's controller, dynamics, autopilot and dashboard drive a WebGL view of a reference grid on the complex plane, with a frame-rate counter.",
+      "availability": "implemented",
+      "purpose": "Select a torch destination to fly a figure eight over its core and first octave in the mesh simulator.",
       "inputs": [],
       "access": "app-shell",
       "environment": [],
       "limitations": [
-        "No terrain meshes are drawn yet: the view shows only a reference grid on tile boundaries. Requires WebGL. The game play page is unchanged."
+        "Requires WebGL and a terrain source for mesh detail."
       ],
       "related_features": [],
       "sources": [

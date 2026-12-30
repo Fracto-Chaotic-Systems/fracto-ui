@@ -1,4 +1,7 @@
+// contributors: OpenAI Codex (GPT-6) (flight loading pipeline and diagnostics).
+import { mesh_storage } from "./MeshFlightCache.js";
 import { compact_profile } from "../../assets/WindowMeshReader.js";
+import { flight_focus, route_meshes } from "./MeshFlightFocus.js";
 import { FlightGovernor, use_fine_grid } from "./MeshFlightGovernor.js";
 import { flight_stride, relief_preferences } from "./MeshFlightRelief.js";
 import * as THREE from "three";
@@ -24,17 +27,33 @@ export function watch_flight(api, catalog, refresh, interval) {
     try {
       const summary = await api.mesh_inventory({ signal, cache: "no-store" });
       if (signal.aborted) return;
-      if (!same_inventory_revision({ ...plan, inventory_revision: revision }, summary)) {
-        if (plan.profile.version !== 3 || !Number.isSafeInteger(summary.revision) ||
-            summary.revision < revision ||
-            !same_inventory_revision({ ...plan, inventory_revision: summary.revision }, summary))
+      if (
+        !same_inventory_revision(
+          { ...plan, inventory_revision: revision },
+          summary,
+        )
+      ) {
+        if (
+          plan.profile.version !== 3 ||
+          !Number.isSafeInteger(summary.revision) ||
+          summary.revision < revision ||
+          !same_inventory_revision(
+            { ...plan, inventory_revision: summary.revision },
+            summary,
+          )
+        )
           return refresh();
         const next = await flight_catalog(api, signal);
         if (signal.aborted) return;
-        if (next.plan.inventory_epoch !== plan.inventory_epoch ||
-            next.plan.namespace !== plan.namespace || next.plan.profile.version !== 3 ||
-            next.records.size !== records.size ||
-            [...records].some(([code, r]) => next.records.get(code)?.sha256 !== r.sha256))
+        if (
+          next.plan.inventory_epoch !== plan.inventory_epoch ||
+          next.plan.namespace !== plan.namespace ||
+          next.plan.profile.version !== 3 ||
+          next.records.size !== records.size ||
+          [...records].some(
+            ([code, r]) => next.records.get(code)?.sha256 !== r.sha256,
+          )
+        )
           return refresh();
         revision = next.revision;
       }
@@ -57,9 +76,30 @@ export class FlightStream {
   governor = new FlightGovernor();
   edges = new Map();
   cache = new Map();
+  prefetched = new Map();
   active = new Map();
   failures = new Set();
+  cacheHits = 0;
+  networkReads = 0;
+  inflight = 0;
+  transferred = 0;
+  busyMs = 0;
   staging = [];
+  cursor = 0;
+  measurements = new Map();
+  lastInstall = -Infinity;
+  lastStorage = -Infinity;
+  measure(name, ms) {
+    if (!Number.isFinite(ms)) return;
+    const samples = this.measurements.get(name) ?? [];
+    samples.push(ms);
+    if (samples.length > 32) samples.shift();
+    this.measurements.set(name, samples);
+  }
+  average(name) {
+    const samples = this.measurements.get(name);
+    return samples && samples.reduce((a, b) => a + b, 0) / samples.length;
+  }
   visible = [];
   controller = new AbortController();
   dirty = true;
@@ -79,6 +119,14 @@ export class FlightStream {
   constructor(
     api,
     {
+      use_storage = !api.bypass_storage && "indexedDB" in globalThis,
+      worker_count = Math.min(
+        4,
+        Math.max(
+          2,
+          Math.floor((globalThis.navigator?.hardwareConcurrency || 4) / 2),
+        ),
+      ),
       upload = () => {},
       on_error,
       refresh,
@@ -91,19 +139,31 @@ export class FlightStream {
   ) {
     this.start = performance.now();
     this.api = api;
+    this.use_storage = use_storage;
     this.upload = upload;
-    this.worker = create_worker();
-    this.worker.onerror = on_error;
-    this.worker.onmessageerror = on_error;
-    this.worker.onmessage = ({ data }) => {
-      const task = this.active.get(data.code);
-      if (!task || task.id !== data.id) return;
-      this.active.delete(data.code);
-      if (data.error) this.failures.add(data.code);
-      else this.staging.push(data);
-      this.dirty = true;
-      this.pump();
-    };
+    this.workers = Array.from({ length: worker_count }, () => create_worker());
+    for (const worker of this.workers) {
+      worker.onerror = on_error;
+      worker.onmessageerror = on_error;
+      worker.onmessage = ({ data }) => {
+        const task = this.active.get(data.code);
+        if (!task || task.id !== data.id) return;
+        if (data.miss) {
+          if (task.stage !== "lookup") return;
+          task.stage = "waiting";
+          this.pump();
+          return;
+        }
+        if (data.hit) this.cacheHits++;
+        this.measure("decode", data.decodeMs);
+        this.measure("relief", data.reliefMs);
+        this.active.delete(data.code);
+        if (data.error) this.failures.add(data.code);
+        else this.staging.push(data);
+        this.dirty = true;
+        this.pump();
+      };
+    }
     const { signal } = this.controller;
     this.ready = flight_catalog(api, signal)
       .then(async (catalog) => {
@@ -111,6 +171,7 @@ export class FlightStream {
           this.tones = await api.preview_tones(catalog, signal);
         if (signal.aborted) return;
         this.catalog = catalog;
+        this.focus();
         this.stop = watch(
           api,
           catalog,
@@ -125,14 +186,62 @@ export class FlightStream {
         if (!signal.aborted) on_error(e);
       });
   }
+  focus() {
+    this.focusTask?.abort();
+    this.focusFailed = false;
+    const { catalog, destination } = this;
+    if (!catalog) return;
+    catalog.focus = null;
+    catalog.route = [];
+    this.prefetched.clear();
+    this.dirty = true;
+    if (!destination) return;
+    // Release slots occupied by old, often distant roots on a teleport.
+    for (const task of this.active.values()) task.abort();
+    this.active.clear();
+    this.queue = [];
+    this.staging = [];
+    const task = new AbortController();
+    this.focusTask = task;
+    const signal = AbortSignal.any([
+      task.signal,
+      this.controller.signal,
+      AbortSignal.timeout(60000),
+    ]);
+    flight_focus(this.api, catalog, destination, signal)
+      .then((records) => {
+        if (signal.aborted) return;
+        catalog.focus = records;
+        catalog.route = route_meshes(destination, records);
+        this.routeStart = performance.now();
+        this.routeInitial = catalog.route.filter((code) =>
+          this.cache.has(code),
+        ).length;
+      })
+      .catch(() => {
+        if (!task.signal.aborted) this.focusFailed = true;
+      })
+      .finally(() => {
+        if (this.focusTask === task) {
+          this.focusTask = null;
+          this.dirty = true;
+        }
+      });
+  }
   discover(prefixes) {
     const { catalog } = this;
     const { signal } = this.controller;
     for (const prefix of prefixes) {
       if (this.pendingBlocks.size >= 2) break;
-      if (this.pendingBlocks.has(prefix) || this.failedBlocks.has(prefix)) continue;
+      if (this.pendingBlocks.has(prefix) || this.failedBlocks.has(prefix))
+        continue;
       this.pendingBlocks.add(prefix);
-      flight_block(this.api, catalog, prefix, AbortSignal.any([signal, AbortSignal.timeout(20000)]))
+      flight_block(
+        this.api,
+        catalog,
+        prefix,
+        AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+      )
         .then((records) => {
           if (signal.aborted) return;
           const { blocks } = catalog;
@@ -149,48 +258,92 @@ export class FlightStream {
     }
   }
   pump() {
-    while (this.queue.length && this.active.size + this.staging.length < 4) {
-      const code = this.queue.shift();
-      if (
-        this.active.has(code) ||
-        this.cache.has(code) ||
-        this.failures.has(code) ||
-        this.staging.some((s) => s.code === code)
-      )
-        continue;
-      const record = flight_record(this.catalog, code);
-      if (!record) continue;
-      const task = new AbortController();
-      task.id = this.serial = (this.serial ?? 0) + 1;
-      this.active.set(code, task);
-      this.api
-        .mesh_file(code, {
-          signal: AbortSignal.any([task.signal, AbortSignal.timeout(20000)]),
-          identity: record,
-          cache: "no-store",
-        })
-        .then((bytes) => {
-          if (task.signal.aborted) return;
-          const tones = this.tones?.get(code)?.slice();
-          this.worker.postMessage(
-            {
-              record,
-              bytes,
-              id: task.id,
-              tones,
-            },
-            tones ? [bytes, tones.buffer] : [bytes],
-          );
-        })
-        .catch(() => {
-          if (task.signal.aborted) return;
-          this.active.delete(code);
-          this.failures.add(code);
-          this.pump();
-        });
+    if (this.focusTask) return;
+    // Misses stay in current view order and consume neither a probe nor a
+    // download slot. Limit completed and in-progress decodes to bound memory.
+    let network = 0,
+      pending = this.staging.length;
+    for (const task of this.active.values()) {
+      if (task.stage === "network") network++;
+      else if (task.stage !== "waiting") pending++;
+    }
+    for (const code of this.queue) {
+      let task = this.active.get(code);
+      if (task) {
+        if (task.stage !== "waiting") continue;
+      } else {
+        if (
+          this.cache.has(code) ||
+          this.prefetched.has(code) ||
+          this.failures.has(code) ||
+          this.staging.some((s) => s.code === code)
+        )
+          continue;
+        if (pending >= 16 || (!this.use_storage && network >= 4)) continue;
+        const record = flight_record(this.catalog, code);
+        if (!record) continue;
+        task = new AbortController();
+        task.id = this.serial = (this.serial ?? 0) + 1;
+        this.active.set(code, task);
+        task.record = record;
+        if (this.use_storage) {
+          pending++;
+          this.decode(task);
+          continue;
+        }
+      }
+      if (network < 4 && pending + network < 20) {
+        network++;
+        this.download(task);
+      }
     }
   }
+  decode(task, bytes) {
+    const { record, id } = task;
+    const tones = this.tones?.get(record.short_code)?.slice();
+    const transfer = bytes ? [bytes] : [];
+    if (tones) transfer.push(tones.buffer);
+    task.stage = bytes ? "decode" : "lookup";
+    this.workers[this.cursor++ % this.workers.length].postMessage(
+      { record, bytes, id, tones, lookup: !bytes, persist: this.use_storage },
+      transfer,
+    );
+  }
+  download(task) {
+    const { record, signal } = task;
+    const code = record.short_code;
+    task.stage = "network";
+    if (!this.inflight++) this.busySince = performance.now();
+    this.networkReads++;
+    const started = performance.now();
+    this.api
+      .mesh_file(code, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+        identity: record,
+        cache: "no-store",
+      })
+      .then((bytes) => {
+        if (signal.aborted) return;
+        this.measure("network", performance.now() - started);
+        this.transferred += bytes.byteLength;
+        this.decode(task, bytes);
+        this.pump();
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        this.active.delete(code);
+        this.failures.add(code);
+        this.pump();
+      })
+      .finally(() => {
+        if (!--this.inflight) this.busyMs += performance.now() - this.busySince;
+      });
+  }
   settings(options) {
+    if (this.destination !== options.destination) {
+      this.destination = options.destination;
+      this.focus();
+    }
     const { side, angle, grey, pattern } = relief_preferences(options);
     this.side = side;
     this.peak = horizon_peak(angle);
@@ -220,6 +373,7 @@ export class FlightStream {
   retry() {
     this.failures.clear();
     this.failedBlocks.clear();
+    if (this.focusFailed) this.focus();
     this.dirty = true;
   }
   install({ code, mesh }) {
@@ -245,7 +399,7 @@ export class FlightStream {
       return;
     }
     const limit = this.catalog.roots.length + 176;
-    if (this.cache.size >= limit) {
+    if (this.cache.size + this.prefetched.size >= limit) {
       for (const [key, tile] of this.cache)
         if (key.length > 3 && !this.wanted.has(key)) {
           this.group.remove(tile.group);
@@ -254,6 +408,14 @@ export class FlightStream {
           break;
         }
     }
+    // Off-screen lookahead has no finite view distance yet. Keep the
+    // decoded data ready without building geometry or uploading a texture.
+    if (this.wanted.get(code) === Infinity) {
+      this.prefetched.set(code, mesh);
+      this.dirty = true;
+      return;
+    }
+    const started = performance.now();
     const tile = new MeshFlightTerrain({
       edges: this.edges,
       placements: [false, true].map((mirror_y) => ({
@@ -263,7 +425,10 @@ export class FlightStream {
       })),
     });
     tile.group.visible = false;
+    const prepared = performance.now();
+    this.measure("geometry", prepared - started);
     this.upload(tile.patches[0].object.material.uniforms.colors.value);
+    this.measure("upload", performance.now() - prepared);
     this.cache.set(code, tile);
     this.group.add(tile.group);
     this.dirty = true;
@@ -286,6 +451,14 @@ export class FlightStream {
     this.previous = selection.split;
     this.wanted = selection.wanted;
     this.queue = selection.queue;
+    // Promote in view order, through the same frame budget.
+    for (const code of this.queue) {
+      if (this.staging.length >= 16) break;
+      if (this.prefetched.has(code) && Number.isFinite(this.wanted.get(code))) {
+        this.staging.push({ code, mesh: this.prefetched.get(code) });
+        this.prefetched.delete(code);
+      }
+    }
     for (const [code, task] of this.active)
       if (!this.wanted.has(code)) {
         task.abort();
@@ -294,7 +467,7 @@ export class FlightStream {
     this.pump();
     for (const tile of this.visible) tile.group.visible = false;
     const visible = new Set();
-    for (const { code, mirror_y } of selection.placements) {
+    for (const { code, mirror_y, cutouts } of selection.placements) {
       const tile = this.cache.get(code);
       if (!visible.has(tile)) {
         for (const patch of tile.patches) patch.object.visible = false;
@@ -302,6 +475,7 @@ export class FlightStream {
         tile.group.visible = true;
         visible.add(tile);
       }
+      tile.set_cutouts(mirror_y, cutouts);
       tile.patches[Number(mirror_y)].object.visible = true;
     }
     this.visible = [...visible];
@@ -320,11 +494,33 @@ export class FlightStream {
       };
     }
   }
+  drain(time) {
+    const slow = time - this.lastFrame > 18 || this.governor.tier < 2;
+    this.lastFrame = time;
+    if (!this.staging.length || (slow && time - this.lastInstall < 50)) return;
+    const start = performance.now();
+    // One indivisible install always makes progress. Admit another only
+    // when recent preparation costs fit the remaining two milliseconds.
+    for (let i = 0; i < (slow ? 1 : 3) && this.staging.length; i++) {
+      if (
+        i &&
+        performance.now() -
+          start +
+          (this.average("geometry") ?? 0) +
+          (this.average("upload") ?? 0) >
+          2
+      )
+        break;
+      this.install(this.staging.shift());
+      this.lastInstall = time;
+    }
+    this.pump();
+  }
   update(state, view, time) {
     if (!this.catalog) return;
     if (!this.visible.length) this.governor.resetTiming();
     else if (this.governor.frame(time)) this.dirty = true;
-    if (this.staging.length) this.install(this.staging.shift());
+    this.drain(time);
     const pose = [
       state.position_re,
       state.position_im,
@@ -357,13 +553,62 @@ export class FlightStream {
     return null;
   }
   stats(state) {
+    const now = performance.now();
+    const route = this.catalog?.route ?? [];
+    const ready = route.filter(
+      (code) =>
+        this.cache.has(code) ||
+        this.prefetched.has(code) ||
+        this.staging.some((item) => item.code === code),
+    ).length;
+    const gained = ready - this.routeInitial;
+    const busy = this.busyMs + (this.inflight ? now - this.busySince : 0);
+    if (
+      this.use_storage &&
+      now - this.lastStorage > 5000 &&
+      !this.readingStorage
+    ) {
+      this.lastStorage = now;
+      this.readingStorage = true;
+      mesh_storage.size().then((bytes) => {
+        this.storageBytes = bytes;
+        this.readingStorage = false;
+      });
+    }
+    const stages = [...this.active.values()].map((task) => task.stage);
     return {
       profileVersion: this.catalog?.plan.profile.version,
       detail: ["base", "near", "full"][this.governor.tier],
       changes: this.governor.changes,
       levels: this.levels || "-",
       loaded: this.cache.size,
-      errors: this.failures.size + this.failedBlocks.size,
+      routeTotal: route.length,
+      routeReady: ready,
+      eta:
+        ready === route.length
+          ? 0
+          : gained > 0 && !route.some((code) => this.failures.has(code))
+            ? ((now - this.routeStart) * (route.length - ready)) / gained / 1000
+            : null,
+      hitRate:
+        this.cacheHits + this.networkReads
+          ? (100 * this.cacheHits) / (this.cacheHits + this.networkReads)
+          : null,
+      storageMB: this.storageBytes == null ? null : this.storageBytes / 1e6,
+      throughput: busy ? this.transferred / busy : null,
+      latency: this.average("network"),
+      costs: ["decode", "relief", "geometry", "upload"].map((name) =>
+        this.average(name),
+      ),
+      pending: ["lookup", "waiting", "network", "decode"]
+        .map((stage) => stages.filter((s) => s === stage).length)
+        .concat(this.staging.length),
+      cacheHits: this.cacheHits,
+      networkReads: this.networkReads,
+      errors:
+        this.failures.size +
+        this.failedBlocks.size +
+        Number(!!this.focusFailed),
       gaps: this.catalog ? 32 - this.catalog.roots.length : null,
       first: this.first,
       range: this.range && { ...this.range },
@@ -378,9 +623,10 @@ export class FlightStream {
     this.stop?.();
     for (const task of this.active.values()) task.abort();
     this.active.clear();
-    this.worker.terminate();
+    for (const worker of this.workers) worker.terminate();
     for (const tile of this.cache.values()) tile.dispose();
     this.cache.clear();
+    this.prefetched.clear();
     this.edges.clear();
     this.group.clear();
     this.visible = [];

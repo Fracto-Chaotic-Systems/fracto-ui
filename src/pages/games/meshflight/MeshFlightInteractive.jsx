@@ -27,6 +27,7 @@ export default function MeshFlightInteractive({
   width_px,
   height_px,
   terrain,
+  selection,
 }) {
   const [pilot] = useState(create_auto_pilot);
   const auto_pilot = useSyncExternalStore(
@@ -40,6 +41,9 @@ export default function MeshFlightInteractive({
   const [flight_state] = useState(() =>
     create_flight_state(INITIAL_FLIGHT_STATE),
   );
+  useEffect(() => {
+    if (selection) pilot.fly_to(selection.destination, flight_state);
+  }, [selection, pilot, flight_state]);
   useEffect(
     () =>
       bind_flight_controls(game_input, flight_controls, {
@@ -57,6 +61,7 @@ export default function MeshFlightInteractive({
   return (
     <>
       <MeshFlightScene
+        destination={selection?.destination}
         flight_state={flight_state}
         terrain={terrain}
         width_px={width_px}

@@ -3,6 +3,7 @@ import styled from "styled-components";
 import AppText from "../../AppText.jsx";
 import { MainStyles as styles } from "../../styles/MainStyles.jsx";
 import { KEY_GAMES_TEST_TITLE } from "../../text/GamesText.jsx";
+import FlightPlanTree from "./FlightPlanTree.jsx";
 import MeshFlightInteractive from "./meshflight/MeshFlightInteractive.jsx";
 
 const TestPanel = styled.div`
@@ -19,21 +20,29 @@ const TestPanel = styled.div`
   }
 `;
 
+const Workspace = styled.div`
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 1rem;
+  > nav {
+    width: min(250px, 30%);
+  }
+`;
+
 const TestContent = styled.div`
   position: relative;
   isolation: isolate;
+  min-width: 0;
   flex: 1;
   min-height: 0;
   overflow: hidden;
   background-color: #554e36;
 `;
 
-/**
- * Development page for game features that are not ready for the play page.
- * First feature: GPU flight over cached terrain meshes
- * (root docs/mesh-flight-plan.md). The play page stays unchanged meanwhile.
- */
+// contributors: Mike Hall (design), OpenAI Codex (GPT-6) (flight plans).
 export default function GamesTest() {
+  const [selection, set_selection] = useState(null);
   const content_ref = useRef(null);
   const [bounds, set_bounds] = useState({ width: 0, height: 0 });
   useEffect(() => {
@@ -51,14 +60,21 @@ export default function GamesTest() {
       <styles.SectionTitle>
         {AppText.get(KEY_GAMES_TEST_TITLE)}
       </styles.SectionTitle>
-      <TestContent ref={content_ref}>
-        {bounds.width > 0 && bounds.height > 0 && (
-          <MeshFlightInteractive
-            width_px={bounds.width}
-            height_px={bounds.height}
-          />
-        )}
-      </TestContent>
+      <Workspace>
+        <FlightPlanTree
+          selected={selection?.destination.code}
+          on_select={set_selection}
+        />
+        <TestContent ref={content_ref}>
+          {bounds.width > 0 && bounds.height > 0 && (
+            <MeshFlightInteractive
+              selection={selection}
+              width_px={bounds.width}
+              height_px={bounds.height}
+            />
+          )}
+        </TestContent>
+      </Workspace>
     </TestPanel>
   );
 }
