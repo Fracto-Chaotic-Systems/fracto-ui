@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   slim_thighs,
+  tuck_arms,
   tuck_legs,
 } from "../src/pages/games/population/KitLegs.js";
 
@@ -126,4 +127,47 @@ test("the pants are slimmer where the skirt hides them, and only there", () => {
       if (z < 0.488) assert.ok(Math.abs(r - RADIUS) < 1e-6, `${z}: ${r}`);
       else assert.ok(r < RADIUS - 0.012 && r > RADIUS * 0.6, `${z}: ${r}`);
     });
+});
+
+test("the skin of an arm is slimmer inside the sleeve, by each docent's own sleeve", () => {
+  const joint = { upperarm_l: 0, lowerarm_l: 1, lowerarm_twist_01_l: 2 },
+    joints = Float32Array.from([0.1, 0, 0.9, 0.3, 0, 0.9, 0.35, 0, 0.9]);
+  // round an arm that points to the side
+  const tube = (along, radius) =>
+    along.flatMap((x) =>
+      Array.from({ length: 32 }, (_, k) => {
+        const a = (k / 32) * 2 * Math.PI;
+        return [0.1 + x, Math.cos(a) * radius, 0.9 + Math.sin(a) * radius];
+      }).flat(),
+    );
+  const all_arm = (positions) => {
+    const count = positions.length / 3;
+    return {
+      count,
+      joints: new Uint8Array(count * 4),
+      weights: Uint8Array.from({ length: count * 4 }, (_, i) =>
+        i % 4 ? 0 : 255,
+      ),
+    };
+  };
+  const at = [0.04, 0.08, 0.15];
+  for (const [sleeve, slim] of [
+    [0.13, [true, true, false]],
+    [0.07, [true, false, false]],
+  ]) {
+    const body = Float32Array.from(tube(at, 0.03)),
+      bodice = Float32Array.from(tube([0.02, sleeve], 0.04));
+    tuck_arms(
+      { joint, parts: { body: all_arm(body), bodice: all_arm(bodice) } },
+      { body, bodice },
+      joints,
+    );
+    at.forEach((x, row) => {
+      const i = row * 32 * 3,
+        r = Math.hypot(body[i + 1], body[i + 2] - 0.9);
+      assert.ok(Math.abs(body[i] - 0.1 - x) < 1e-6);
+      if (slim[row]) assert.ok(r < 0.026, `${sleeve} ${x}: ${r}`);
+      else assert.ok(Math.abs(r - 0.03) < 1e-6, `${sleeve} ${x}: ${r}`);
+    });
+  }
 });

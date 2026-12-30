@@ -7,8 +7,10 @@
  *
  * And the pants inside the skirt: a thigh that swings forward in a walk or a run came through its
  * front. Above each docent's own skirt hem they are slimmer all round.
+ *
+ * And the skin of the arms inside the sleeves, which came through them when an arm was raised.
  */
-import { smooth } from "./KitMath.js";
+import { cross, dot, smooth, unit } from "./KitMath.js";
 
 const FROM = 0.01, // from so far above the hem, in the kit's metres,
   UNTIL = 0.045, // to so far above it
@@ -18,6 +20,7 @@ const FROM = 0.01, // from so far above the hem, in the kit's metres,
 const SLIMMER = 0.014, // metres off the pants, from the outside to the bone, where the skirt hides them,
   BEGINS = -0.012, // from here to
   WHOLLY = 0.022; // here above its hem
+const ARM = { from: 0.008, until: 0.04, left: 0.6 }; // as for the legs, inward from the end of a sleeve
 const LEG = 0.45, // below this height at rest there is nothing but legs
   PARTS = 16, // neither edge is level: heights are taken in so many directions round the leg
   UNEVEN = 0.035; // and an edge is nowhere further than this from its end
@@ -137,6 +140,69 @@ export function slim_thighs(kit, parts, joints) {
         keep = Math.max(0.6, 1 - by / far);
       capri[i] = x + (capri[i] - x) * keep;
       capri[i + 1] = y + (capri[i + 1] - y) * keep;
+    }
+  }
+}
+
+const arms = new WeakMap();
+/** Once per kit: the points of the skin and of the tunic that go with an upper arm or what hangs on it. */
+function arms_of(kit) {
+  if (arms.has(kit)) return arms.get(kit);
+  const made = {};
+  for (const side of ["l", "r"]) {
+    const own = new Set(
+      ["upperarm", "lowerarm", "lowerarm_twist_01"].map(
+        (bone) => kit.joint[`${bone}_${side}`],
+      ),
+    );
+    const list = ({ count, joints, weights } = {}) => {
+      const out = [];
+      for (let v = 0; joints && weights && v < count; v++) {
+        let much = 0;
+        for (let k = v * 4; k < v * 4 + 4; k++)
+          if (own.has(joints[k])) much += weights[k];
+        if (much > 127) out.push(v * 3);
+      }
+      return out;
+    };
+    made[side] = {
+      skin: list(kit.parts.body),
+      sleeve: list(kit.parts.bodice),
+    };
+  }
+  arms.set(kit, made);
+  return made;
+}
+
+/** Narrows the skin of the arms where the sleeves hide it, as `tuck_legs` does that of the legs. */
+export function tuck_arms(kit, parts, joints) {
+  const { body, bodice } = parts;
+  if (!body || !bodice) return;
+  for (const [side, { skin, sleeve }] of Object.entries(arms_of(kit))) {
+    const [a, b] = ["upperarm", "lowerarm"].map((bone) => {
+      const j = kit.joint[`${bone}_${side}`];
+      return j === undefined ? null : joints.subarray(j * 3, j * 3 + 3);
+    });
+    if (!a || !b || !skin.length || !sleeve.length) continue;
+    // along the arm, and two ways across it
+    const along = unit([0, 1, 2].map((c) => b[c] - a[c])),
+      across = unit(cross(along, [0, 1, 0])),
+      other = cross(along, across);
+    const seen = (list, i) => {
+      const d = [0, 1, 2].map((c) => list[i + c] - a[c]);
+      return [dot(d, across), dot(d, other), dot(d, along)];
+    };
+    const end = edge_of(
+      sleeve.map((i) => seen(bodice, i)),
+      1,
+    );
+    for (const i of skin) {
+      const [x, y, t] = seen(body, i),
+        to = end(x, y),
+        by = (1 - ARM.left) * (1 - smooth(to - ARM.until, to - ARM.from, t));
+      if (!by) continue;
+      for (let c = 0; c < 3; c++)
+        body[i + c] -= (across[c] * x + other[c] * y) * by;
     }
   }
 }
