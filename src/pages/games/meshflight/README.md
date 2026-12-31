@@ -22,17 +22,140 @@ inventory contains 20 level 3 roots and the 55 level 10 route files.
 Other destinations have limited detail. Browser caching applies to all
 hosts. Use the tiles service benchmark for uncached HTTP timings.
 
+### Browser loading benchmark
+
+Run `npm run benchmark:mesh-loading -- 5` in `servers/fracto-ui` with the
+sample available on port 3104. Each pair starts a fresh headless browser
+profile, then reloads the page on the same origin. This preserves IndexedDB
+while recreating the scene, GPU resources and workers. Both runs fetch plans
+directly from the tiles service with HTTP caching disabled. The server and OS
+file caches are left alone. Browser startup and script loading are excluded.
+
+The clock starts when the autopilot selects W4-F1b. The 960×540 scene uses
+automatic detail, the largest triangle budget and 25% haze.
+
+- `planReady` records the first frame with a route manifest.
+- `manifestMs` records validation and route construction before frame sampling.
+  `firstRequestMs` and `firstBodyMs` are elapsed times to the first file request
+  and first completed body. Both are null when the browser serves every file.
+  `emptyCacheConfirmed` indicates that the initial queue could skip probes.
+- `firstTerrain` and `firstLevel10` record the first render submissions with
+  visible terrain and level 10 detail respectively. GPU completion is asynchronous.
+- `routeReady` ends when the main thread receives the last of 55 decoded route
+  meshes. `allDecoded` includes the 20 level 3 roots. `queueDrained` also waits
+  for the staging queue to empty. Offscreen geometry uploads stay deferred.
+- `downloadSpanMs` spans the first file request through the last response body.
+  Average worker times cover IndexedDB hits, decode with integrity checks,
+  and relief and color preparation. Geometry and texture submission use the
+  stream's recent CPU averages. These stages overlap across workers and frames.
+
+The flight decoder verifies each compressed file against its plan digest.
+The benchmark checks the sorted tile codes and digests against the original
+75-file sample. It requires 8,314,682 downloaded bytes on a cold run and
+75 verified cache hits on a warm run. After timing, it advances the autopilot
+through a full lap, allowing terrain selection at 96 positions. Any additional
+mesh download fails the run. This accelerated check does not measure frame rate.
+
+### W4-F1b baseline, 2026-12-30
+
+Five cold and warm pairs on the local tiles server (port 3104), headless
+Chrome 158, Intel Arc 140V, 960 × 540, four workers. Times are medians in ms.
+
+| Milestone | Cold | Warm |
+| --- | ---: | ---: |
+| First level 10 draw submitted | 558 | 369 |
+| All 55 route meshes ready | 1,214 | 1,133 |
+| All 75 meshes decoded | 1,408 | 1,618 |
+| Staging queue empty | 1,438 | 2,056 |
+
+Route readiness ranged from 776 to 1,351 ms cold and 472 to 1,192 ms warm.
+All warm runs served all 75 meshes from IndexedDB. All ten additional laps
+required zero mesh downloads. Warm runs finished decoding later in three
+pairs. The median of the per-run mean decode and verification times rose
+from 16.4 to 35.6 ms per mesh.
+
+### Prepared terrain and bounded decoding, 2026-12-30
+
+Five more pairs with the same files, browser, hardware and settings.
+Median times in ms include the prepared cache read and verification
+on a hit. The worker decode timer excludes waiting for its turn.
+
+| Milestone | Cold | Warm |
+| --- | ---: | ---: |
+| First terrain draw submitted | 337 | 113 |
+| First level 10 draw submitted | 374 | 113 |
+| All 55 route meshes ready | 1,105 | 265 |
+| All 75 meshes ready | 1,304 | 286 |
+| Staging queue empty | 1,307 | 288 |
+
+Route readiness ranged from 961 to 1,655 ms cold and 156 to 411 ms warm.
+All five warm runs reused all 75 prepared entries without any mesh downloads.
+All ten additional laps used zero extra downloads. These measurements cover
+initial loading and lap coverage. They do not establish frame rate.
+
+## Initial terrain delivery
+
+On startup the stream requests inventory, both world plans and the selected
+destination window concurrently. A newer world plan triggers a fresh inventory
+check. An older destination window is requested again against the validated
+catalog. The initial camera view can start downloads immediately after validation.
+The stream checks IndexedDB occupancy in parallel. Only a confirmed empty store
+allows skipping the first probe for each code in the initial queue. Retries,
+later destinations and uncertain storage state use normal cache probes.
+The limit remains four concurrent downloads. Where supported, an IndexedDB
+database listing avoids opening a new database to count zero files. While
+the first destination request is pending, the renderer gives it up to 50 ms
+before submitting the initial fallback grid. This keeps first-time shader
+compilation from blocking plan processing. A running scene never pauses.
+
+### Cold startup comparison
+
+Six alternating pairs of new Chrome profiles compared sequential world,
+inventory and destination reads with the optimized startup on the same 75
+files. The control also disabled the early view, empty-cache shortcut and
+initial grid delay. This comparison ended at queue drain. The full benchmark
+separately checks persistence and lap coverage. Median elapsed times in ms
+include all startup work after destination selection.
+
+| Milestone | Sequential | Optimized |
+| --- | ---: | ---: |
+| Validated manifest | 171 | 47 |
+| First file requested | 203 | 60 |
+| First response body complete | 226 | 87 |
+| First terrain draw submitted | 332 | 216 |
+| All 55 route meshes ready | 928 | 916 |
+| All 75 meshes ready | 1,193 | 1,072 |
+
+The final five full W4-F1b pairs measured median validation at 70 ms cold
+and 44 ms warm. The first cold request started at 72 ms and its first
+completed response arrived at 112 ms. First level 10 draw took 217 ms
+cold (156–328 ms) and 91 ms warm. All 55 route files were ready at
+1,002 ms cold and 238 ms warm. All 75 files were ready at 1,240 ms cold
+and 266 ms warm. Each warm run had 75 prepared hits and all ten extra
+laps required zero mesh downloads. Use the alternating comparison above
+to estimate startup savings because machine load varied across runs.
+
 ## Browser mesh cache
 
 `MeshFlightCache.js` keeps up to 512 compressed files of at most 1 MiB each in
 IndexedDB (`fracto-flight-meshes`). The decode worker reads by namespace, profile
 version, code and file digest. Unrelated inventory revisions leave hits usable.
-Live plans still decide which files are current. Every hit repeats digest,
-decode and identity checks. Bad entries are removed and fetched again.
+Live plans still decide which files are current. Every hit checks the
+compressed digest. Bad compressed entries are removed and fetched again.
 An access index evicts the least recently used file. Storage is optional and
 browser site-data clearing removes the cache. Expanded telemetry counts validated
 persistent hits and network mesh reads for this stream. GPU reuse and plan
 requests do not increment those counters.
+
+On localhost and HTTPS with Web Crypto, a second IndexedDB store keeps up
+to 80 prepared meshes of at most 1 MiB each and evicts the oldest writes.
+This additional space is separate from the compressed MB counter.
+`MeshFlightPrepared.js` stores elevation and coast masks for both grids,
+validity, pixels and metadata. SHA-256 covers those bytes, the source key
+and the preparation revision. Bump that revision when changing stride,
+relief or pixel generation. Missing, stale or damaged entries rebuild from
+the verified compressed file. Plain HTTP without Web Crypto uses only the
+compressed cache. GPU objects always remain local to the scene.
 
 Expand frames/s to see the following measurements.
 
@@ -45,7 +168,7 @@ Expand frames/s to see the following measurements.
 
 Read-only GETs for v3 mesh 013 (25,059 bytes) on .98 and .182 took 1.9 to 14.2 seconds to headers in repeated sequential tests. Body transfer took 3 to 40 ms. A separate paired run saw 33 ms on .98 for the same file. Simultaneous greeting and inventory requests sometimes waited over a second, but also returned in 81 and 131 ms while the mesh took 6.9 seconds on .182.
 
-Both services reported active production and bidirectional replication with at least 10,001 pending outbox entries each (the counter cap). Timer lag samples reached 649 ms on .98 and 525 ms on .182. The normal ready-file path reads the file, inflates it, checks window metadata and digest, then checks the digest again and verifies the validation receipt. Local SDK inflation of the same bytes took 8 to 26 ms across 12 trials. This points to service contention. There is no per-stage server timing to separate filesystem, scheduling and validation delays. Instrument those stages before tuning replication or changing the validated read path.
+Both services reported active production and bidirectional replication with at least 10,001 pending outbox entries each (the counter cap). Timer lag samples reached 649 ms on .98 and 525 ms on .182. At the time of these measurements, the server inflated each file and checked its metadata, digest and validation receipt. Local SDK inflation took 8 to 26 ms across 12 trials. The current Mesh v3 server verifies the compressed digest and receipt and sends the gzip bytes directly. The historical lab measurements do not isolate filesystem, scheduling and validation delays.
 
 ## Destination detail
 
@@ -57,7 +180,7 @@ The v3 window is centered between the core and octave. Its native level follows 
 
 `MeshFlightSelection.js` requests two whole-world `mesh_terrain` plans (2048 and 4096) and checks their epoch, namespace and profile against `mesh_inventory`. V3 allows newer inventory revisions during production. Each download uses namespace and profile, then the worker verifies the planned file digest and tile identity. A revision change rechecks the level 3–5 catalog and retains the scene when those files are unchanged. Both plans include child quartets. For levels 6–10 the selector requests local 4×4 parent blocks with child quartets, with two plans in flight and 256 cached blocks. It checks the camera frustum and haze distance and uses projected grid spacing with 1.05 and 0.85 pixel thresholds. The selector runs at most ten times a second on movement, setting changes or file arrivals.
 
-`MeshFlightStream.js` allows up to 16 cache probes independently of four downloads, cancels obsolete work, pins the roots and bounds the remaining cache to 176 non-root files. `MeshFlight.worker.js` checks the compressed SHA-256, decodes the compact profile and window metadata, and prepares stored-tone RGBA pixels. Two to four workers share decoding. Once a file is ready, the renderer admits up to three installs per frame within an estimated 2 ms budget. An individual install can exceed that budget. Slow frames or reduced detail limit installs to one every 50 ms. Both hemisphere placements share elevation and texture data.
+`MeshFlightStream.js` allows up to 16 cache probes independently of four downloads, cancels obsolete work and allows 176 non-root files alongside the roots. Each of two to four workers runs one decode or prepared mesh read at a time. Offscreen roots and future route meshes bypass the GPU queue until needed. The renderer admits up to three visible installs per frame within an estimated 2 ms budget. An individual install can exceed that budget. Slow frames or reduced detail limit installs to one every 50 ms. Both hemisphere placements share elevation and texture data.
 
 `MeshFlightTerrain.js` uses the SDK validity-aware topology and the same triangles for height queries. Full detail uses stride 4 at levels 3 and 4 and stride 2 at levels 5–9, with native stride 1 at level 10. A fixed scale keeps the coast stable as the visible tiles change. World endpoints use double precision relative to the eye, divided by flight altitude. East is positive X and north is negative Z. The renderer uses mipmaps and squared-distance haze. Mixed-level edges are not welded. Stored tones can change across tile boundaries.
 

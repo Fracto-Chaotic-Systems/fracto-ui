@@ -1,6 +1,5 @@
 // contributors: Mike Hall (browser cache), OpenAI Codex (GPT-6) (implementation).
-// Only compressed, digest-verified files are persistent. GPU resources and
-// derived relief stay session-local. The same file can serve either lab mirror.
+// Compressed files are authoritative. Prepared terrain is independently bounded.
 const MAX_FILES = 512;
 const MAX_FILE_BYTES = 1024 * 1024;
 let opening;
@@ -12,9 +11,11 @@ export function mesh_cache_key({ namespace, profile, short_code, sha256 }) {
 function database() {
   if (!opening)
     opening = new Promise((resolve, reject) => {
-      const request = indexedDB.open("fracto-flight-meshes", 2);
+      const request = indexedDB.open("fracto-flight-meshes", 3);
       request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result;
+        db.createObjectStore("prepared").createIndex("created", "time");
+        if (oldVersion === 2) return;
         if (oldVersion === 1) {
           for (const name of ["files", "access"]) {
             const store = request.transaction.objectStore(name);
@@ -105,6 +106,54 @@ async function transact(key, operation, bytes) {
 }
 
 export const mesh_storage = {
+  async empty() {
+    try {
+      // A new origin can skip opening and upgrading a database just to
+      // establish that there are no files. Workers create it on first save.
+      if (indexedDB.databases && !opening) {
+        const databases = await indexedDB.databases();
+        if (!databases.some((db) => db.name === "fracto-flight-meshes"))
+          return true;
+      }
+      const db = await database();
+      return await new Promise((resolve, reject) => {
+        const request = db.transaction("files").objectStore("files").count();
+        request.onsuccess = () => resolve(request.result === 0);
+        request.onerror = () => reject(request.error);
+      });
+    } catch {
+      return false;
+    }
+  },
+  async prepared(key, entry) {
+    let timer;
+    try {
+      const db = await database();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("prepared", entry ? "readwrite" : "readonly");
+        const store = tx.objectStore("prepared");
+        tx.onabort = () => reject(tx.error);
+        if (!entry) {
+          const read = store.get(key);
+          read.onsuccess = () => resolve(read.result);
+          timer = setTimeout(resolve, 250);
+          return;
+        }
+        store.put(entry, key);
+        const count = store.count();
+        count.onsuccess = () => {
+          if (count.result <= 80) return;
+          const oldest = store.index("created").openKeyCursor();
+          oldest.onsuccess = () => store.delete(oldest.result.primaryKey);
+        };
+        tx.oncomplete = () => resolve();
+      });
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
   async size() {
     try {
       const db = await database();

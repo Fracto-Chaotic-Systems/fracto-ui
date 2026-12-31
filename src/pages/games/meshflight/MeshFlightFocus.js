@@ -59,9 +59,30 @@ function centered(record) {
 
 // Size a single native manifest for both lobes and their surroundings.
 // Changing the requested pixel count with the scope preserves tile depth.
-export async function flight_focus(api, catalog, destination, signal) {
+export async function request_focus_plan(api, destination, signal) {
   const { core, octave, magnitude } = destination;
   const level = Math.min(10, Math.ceil(Math.log2(8 / magnitude)));
+  if (level <= 5) return null;
+  const edge = 2 ** (2 - level);
+  const radius = Math.hypot(octave.x - core.x, octave.y - core.y);
+  const span = Math.max(
+    4,
+    Math.ceil((2 * (radius + corridor(magnitude, edge))) / edge),
+  );
+  return api.mesh_terrain(
+    {
+      focal_point_x: (core.x + octave.x) / 2,
+      focal_point_y: Math.abs((core.y + octave.y) / 2),
+      scope: span * edge,
+      aspect_ratio: 1,
+      minimum_resolution: span * 256,
+    },
+    { signal, cache: "no-store" },
+  );
+}
+
+export async function flight_focus(api, catalog, destination, signal, early) {
+  const level = Math.min(10, Math.ceil(Math.log2(8 / destination.magnitude)));
   const records = new Map();
   const { namespace, profile, inventory_epoch, inventory_revision } =
     catalog.plan;
@@ -73,22 +94,10 @@ export async function flight_focus(api, catalog, destination, signal) {
       records.set(code, centered(fine.get(code)));
     return records;
   }
-  const edge = 2 ** (2 - level);
-  const radius = Math.hypot(octave.x - core.x, octave.y - core.y);
-  const span = Math.max(
-    4,
-    Math.ceil((2 * (radius + corridor(magnitude, edge))) / edge),
-  );
-  const plan = await api.mesh_terrain(
-    {
-      focal_point_x: (core.x + octave.x) / 2,
-      focal_point_y: Math.abs((core.y + octave.y) / 2),
-      scope: span * edge,
-      aspect_ratio: 1,
-      minimum_resolution: span * 256,
-    },
-    { signal, cache: "no-store" },
-  );
+  // A speculative plan may predate a publication in the world catalog.
+  const plan = early && early.inventory_revision >= inventory_revision
+    ? early
+    : await request_focus_plan(api, destination, signal);
   if (
     plan.boundary_policy !== "neighbor-halo-v1" ||
     !Number.isSafeInteger(plan.inventory_revision) ||

@@ -4,6 +4,7 @@ import {
 } from "../src/pages/games/meshflight/MeshFlightRelief.js";
 import { cached_mesh, mesh_cache_key, mesh_storage } from "../src/pages/games/meshflight/MeshFlightCache.js";
 import { decode_flight_mesh } from "../src/pages/games/meshflight/MeshFlightDecode.js";
+import { read_prepared, save_prepared } from "../src/pages/games/meshflight/MeshFlightPrepared.js";
 import { tile_code_for_point } from "@fracto/sdk/FractoTileGeometry.js";
 import { WORLD_LAYOUTS } from "@fracto/sdk/game/WorldLayouts.js";
 import { destination_plan, DEFAULT_FLIGHT_PLAN } from "../src/pages/games/flight/FlightPlan.js";
@@ -122,6 +123,16 @@ function api() {
     },
   };
 }
+
+test("parallel inventory reads recheck a newer world plan once", async () => {
+  let reads = 0;
+  const result = await flight_catalog({
+    ...api(),
+    mesh_inventory: async () => ({ ...summary, revision: 8 + reads++ }),
+  });
+  assert.equal(reads, 2);
+  assert.equal(result.revision, 9);
+});
 
 test("two compatible read-only plans supply 3-5, rejecting revision drift and conflicting bytes", async () => {
   const a = api(),
@@ -801,6 +812,53 @@ test("mesh storage keys follow content across revisions and reject corrupt files
   await mesh_storage.save(key, new ArrayBuffer(8));
 });
 
+test("prepared terrain round trips both grids and rejects damaged or mismatched entries", async () => {
+  let entry;
+  const storage = { prepared: async (_, value) => (entry = value ?? entry) };
+  for (const [code, stride] of [["033", 4], ["0330000000", 1]]) {
+    const tile = { ...record(code), namespace, profile: v3 };
+    const grid = (stride) => ({
+      stride,
+      elevation: new Float32Array(257 ** 2).fill(0.25),
+      masks: new Uint8Array((256 / stride + 1) ** 2).fill(2),
+    });
+    const mesh = {
+      metadata: { short_code: code, namespace, profile: v3 },
+      relief: grid(stride),
+      fallback: grid(stride * 2),
+      validity: new Uint8Array(8257).fill(1),
+      pixels: new Uint8ClampedArray(256 * 256 * 4).fill(123),
+    };
+    await save_prepared(tile, mesh, storage);
+    assert.deepEqual(await read_prepared(tile, storage), mesh);
+    assert.equal(await read_prepared({ ...tile, sha256: "a".repeat(64) }, storage), null);
+    entry.bytes[entry.bytes.length - 1] ^= 1;
+    assert.equal(await read_prepared(tile, storage), null);
+  }
+});
+
+test("offscreen worker results bypass the frame budget and promote when visible", async (t) => {
+  const pending = [];
+  const worker = { postMessage: (msg) => pending.push(msg), terminate() {} };
+  const stream = new FlightStream(api(), {
+    use_storage: true, create_worker: () => worker,
+    on_error: assert.fail, refresh: assert.fail,
+  });
+  t.after(() => stream.dispose());
+  await stream.ready;
+  stream.queue = [root];
+  stream.wanted.set(root, Infinity);
+  stream.pump();
+  const mesh = { metadata: { namespace, profile: v3, short_code: root } };
+  worker.onmessage({ data: { id: pending[0].id, code: root, hit: true, mesh } });
+  assert.equal(stream.prefetched.get(root), mesh);
+  assert.equal(stream.staging.length, 0);
+  stream.select(state, view);
+  assert.equal(stream.staging[0].mesh, mesh);
+  assert.equal(stream.prefetched.size, 0);
+  assert.equal(pending.length, 1);
+});
+
 test("persistent hits avoid fetch, misses use one read, stale lookups do nothing", async (t) => {
   for (const hit of [true, false]) {
     let reads = 0;
@@ -892,6 +950,55 @@ test("route files queue before they enter view without adding draws or repeating
   assert(upcoming.every(code => warm.wanted.has(code)));
 });
 
+test("destination overlaps world reads but waits for validation before the first download", async (t) => {
+  const inventory = Promise.withResolvers();
+  let requested = 0;
+  const files = [];
+  const stream = new FlightStream({
+    mesh_inventory: () => inventory.promise,
+    mesh_terrain: async (query) => {
+      const plan = await api().mesh_terrain(query);
+      if (query.scope === 4) return plan;
+      requested++;
+      return {
+        ...plan,
+        inventory_revision: requested === 1 ? 8 : 9,
+        level: 10,
+        tiles: [record("0330000000")],
+      };
+    },
+    mesh_file(code) {
+      files.push(code);
+      return new Promise(() => {});
+    },
+  }, {
+    use_storage: false,
+    create_worker: () => ({ terminate() {} }),
+    initialView: () => ({ state, size: view }),
+    watch: () => () => {},
+    refresh: assert.fail,
+    on_error: assert.fail,
+  });
+  t.after(() => stream.dispose());
+  stream.settings({
+    mode: "auto", budget: 2000000,
+    destination: {
+      core: { x: -0.4995, y: 0.499 },
+      octave: { x: -0.4985, y: 0.499 },
+      magnitude: 0.001,
+    },
+  });
+  await setImmediate();
+  assert.equal(requested, 1);
+  assert.deepEqual(files, []);
+  inventory.resolve(summary);
+  await stream.ready;
+  await setImmediate();
+  assert.equal(requested, 2);
+  assert.deepEqual(stream.catalog.route, ["0330000000"]);
+  assert(files.length > 0 && files.length <= 4);
+});
+
 test("changing destinations aborts outstanding prefetch and ignores late plans", async (t) => {
   const plans = [];
   const service = {
@@ -938,6 +1045,35 @@ test("changing destinations aborts outstanding prefetch and ignores late plans",
   assert(task.signal.aborted);
   assert.equal(stream.stats(state).routeTotal, 0);
   plans[2]("0330000000");
+});
+
+test("a confirmed empty cache skips initial probes once with four transfers at most", async (t) => {
+  const probes = [], reads = [];
+  const stream = new FlightStream({
+    ...api(),
+    mesh_file(code) {
+      reads.push(code);
+      return new Promise(() => {});
+    },
+  }, {
+    use_storage: true,
+    create_worker: () => ({ postMessage: msg => probes.push(msg), terminate() {} }),
+    on_error: assert.fail,
+    refresh: assert.fail,
+  });
+  t.after(() => stream.dispose());
+  await stream.ready;
+  stream.emptyAtStart = true;
+  stream.queue = [root, ...quartet];
+  stream.pump();
+  assert.deepEqual(reads, stream.queue.slice(0, 4));
+  assert.equal(probes.length, 0);
+  stream.active.get(root).abort();
+  stream.active.delete(root);
+  stream.pump();
+  assert.equal(probes.length, 1);
+  assert.equal(probes[0].record.short_code, root);
+  assert.deepEqual(reads, stream.queue);
 });
 
 test("cache hits pass four stalled downloads and workers share the probes", async (t) => {

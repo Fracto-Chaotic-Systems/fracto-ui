@@ -6,19 +6,31 @@ import {
 } from "./MeshFlightCache.js";
 import { flight_relief, flight_stride } from "./MeshFlightRelief.js";
 import { decode_flight_mesh } from "./MeshFlightDecode.js";
+import { read_prepared, save_prepared } from "./MeshFlightPrepared.js";
+import { stored_digest } from "../../assets/WindowMeshReader.js";
 import { terrain_pixels_v2 } from "@fracto/sdk/terrain/TonePixels.js";
 
-self.onmessage = async ({
-  data: { record, bytes, id, lookup, persist },
-}) => {
+// Probe IndexedDB concurrently, but keep only one inflating mesh per worker.
+let available = Promise.resolve();
+self.onmessage = async ({ data: { record, bytes, id, lookup, persist } }) => {
   const code = record.short_code;
   try {
-    let decodeMs;
-    const decode = async (buffer, identity) => {
-      const start = performance.now();
-      const result = await decode_flight_mesh(buffer, identity);
-      decodeMs = performance.now() - start;
-      return result;
+    let decodeMs, lookupMs, prepared;
+    const accelerate = persist && !!globalThis.crypto?.subtle;
+    const lookupStart = lookup && performance.now();
+    const decode = (buffer, identity) => {
+      if (lookup) lookupMs = performance.now() - lookupStart;
+      const job = available.then(async () => {
+        const start = performance.now();
+        if (lookup && accelerate) prepared = await read_prepared(identity);
+        if (prepared && stored_digest(buffer) !== identity.sha256)
+          throw Error("Flight mesh changed");
+        const result = prepared ?? (await decode_flight_mesh(buffer, identity));
+        decodeMs = performance.now() - start;
+        return result;
+      });
+      available = job.catch(() => {});
+      return job;
     };
     const decoded = lookup
       ? await cached_mesh(record, decode)
@@ -31,17 +43,24 @@ self.onmessage = async ({
       void mesh_storage.save(mesh_cache_key(record), bytes);
     const start = performance.now();
     const { metadata, validity } = decoded;
-    const relief = flight_relief(decoded, flight_stride(code));
-    const fallback = flight_relief(decoded, relief.stride * 2);
-    const pixels = terrain_pixels_v2(decoded);
+    const relief =
+      prepared?.relief ?? flight_relief(decoded, flight_stride(code));
+    const fallback =
+      prepared?.fallback ?? flight_relief(decoded, relief.stride * 2);
+    const pixels = prepared?.pixels ?? terrain_pixels_v2(decoded);
+    const mesh = { metadata, relief, fallback, validity, pixels };
+    const reliefMs = performance.now() - start;
+    if (!prepared && accelerate) void save_prepared(record, mesh);
     self.postMessage(
       {
         id,
         code,
         hit: !!lookup,
         decodeMs,
-        reliefMs: performance.now() - start,
-        mesh: { metadata, relief, fallback, validity, pixels },
+        lookupMs,
+        reliefMs,
+        preparedHit: !!prepared,
+        mesh,
       },
       [
         ...new Set([

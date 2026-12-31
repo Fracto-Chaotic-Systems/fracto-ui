@@ -1,5 +1,13 @@
 # UI data preparation
 
+`npm run benchmark:mesh-loading -- 5` runs five cold/warm W4-F1b pairs
+against the development tiles server on port 3104. The launcher
+`benchmark_mesh_loading.mjs` bundles the flight runtime and worker, serves
+them on loopback, and starts Chrome or Edge with a temporary profile.
+Set `CHROME_PATH` to select another Chromium executable. The default is
+three pairs. Use `npm run --silent benchmark:mesh-loading -- 5` for JSON
+on stdout. See the [measurement definitions](../src/pages/games/meshflight/README.md#browser-loading-benchmark).
+
 `telemetry_plugin.js` instruments the Vite server process. It starts each emitter
 when that HTTP server begins listening and awaits durable shutdown after HTTP
 drains. Vite prepares the next generation before closing the old one, so starting

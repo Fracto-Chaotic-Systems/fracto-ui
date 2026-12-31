@@ -53,8 +53,9 @@ export function flight_record(catalog, code) {
 // Two small whole-world plans seed levels 3–5.
 export async function flight_catalog(api, signal) {
   const options = { signal, cache: "no-store" };
-  const plans = await Promise.all(
-    [2048, 4096].map((minimum_resolution) =>
+  const [inventory, ...plans] = await Promise.all([
+    api.mesh_inventory(options),
+    ...[2048, 4096].map((minimum_resolution) =>
       api.mesh_terrain(
         {
           focal_point_x: 0,
@@ -66,8 +67,12 @@ export async function flight_catalog(api, signal) {
         options,
       ),
     ),
-  );
-  const summary = await api.mesh_inventory(options);
+  ]);
+  // A publication may finish after the parallel inventory read. Confirm
+  // newer plans against one fresh summary before accepting either plan.
+  const summary = plans.some(p => p.inventory_revision > inventory.revision)
+    ? await api.mesh_inventory(options)
+    : inventory;
   if (
     !/^[0-9a-f]{32}$/.test(summary.namespace) ||
     !summary.inventory_epoch ||
@@ -205,7 +210,7 @@ export function select_flight(
       ),
     );
     if (code.length === 3 || Number.isFinite(near))
-      request(code, Number.isFinite(near) ? near : 1e9);
+      request(code, near);
     if (resident.has(code)) for (const m of [false, true]) visit(code, m);
   }
   for (const { code } of placements) reserved += triangles(code);
@@ -290,7 +295,7 @@ export function select_flight(
   // order, then other refinements and distant whole-world roots.
   const priority = code => {
     if (urgent.has(code)) return 0;
-    if (code.length === 3 && wanted.get(code) < 1e9) return 1;
+    if (code.length === 3 && Number.isFinite(wanted.get(code))) return 1;
     if (ahead.has(code)) return 2;
     return 3;
   };

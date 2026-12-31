@@ -121,6 +121,7 @@ export function start_mesh_flight_scene(
   let active = true,
     frame = null,
     sized = false;
+  let drewFrame = false;
   const draw = (time) => {
     frame = null;
     if (!active) return;
@@ -137,7 +138,19 @@ export function start_mesh_flight_scene(
       viewSize.haze = uniforms.u_haze.value;
       if (stream) stream.update(state, viewSize, time);
       else terrain?.update(state, viewSize.haze);
+      // The first grid shader can block the main thread while plans arrive.
+      // Give the initial destination a short head start, never delay a
+      // subsequent frame or wait on a slow service to show the grid.
+      if (
+        !drewFrame &&
+        stream?.focusTask &&
+        started - stream.start < 50
+      ) {
+        frame = target_window.requestAnimationFrame(draw);
+        return;
+      }
       renderer.render(scene, camera);
+      drewFrame = true;
       if (stream?.visible.length && stream.first === null)
         stream.first = target_window.performance.now() - stream.start;
       on_frame?.(
@@ -174,12 +187,17 @@ export function start_mesh_flight_scene(
     connect(api, refresh) {
       clear();
       stream = terrain = new FlightStream(api, {
+        initialView: () =>
+          sized && !target_document.hidden
+            ? { state: flight_state.get_snapshot(), size: { ...viewSize, haze: uniforms.u_haze.value } }
+            : null,
         refresh,
         on_error,
         upload: (texture) => renderer.initTexture(texture),
       });
       scene.add(stream.group);
       plane.visible = true;
+      return stream;
     },
     configure(options) {
       stream?.settings(options);

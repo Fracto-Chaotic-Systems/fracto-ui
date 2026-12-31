@@ -1,7 +1,7 @@
 // contributors: OpenAI Codex (GPT-6) (flight loading pipeline and diagnostics).
 import { mesh_storage } from "./MeshFlightCache.js";
 import { compact_profile } from "../../assets/WindowMeshReader.js";
-import { flight_focus, route_meshes } from "./MeshFlightFocus.js";
+import { flight_focus, request_focus_plan, route_meshes } from "./MeshFlightFocus.js";
 import { FlightGovernor, use_fine_grid } from "./MeshFlightGovernor.js";
 import { flight_stride, relief_preferences } from "./MeshFlightRelief.js";
 import * as THREE from "three";
@@ -128,6 +128,7 @@ export class FlightStream {
         ),
       ),
       upload = () => {},
+      initialView,
       on_error,
       refresh,
       watch = watch_flight,
@@ -140,6 +141,13 @@ export class FlightStream {
     this.start = performance.now();
     this.api = api;
     this.use_storage = use_storage;
+    this.initialView = initialView;
+    if (use_storage)
+      mesh_storage.empty().then((empty) => {
+        if (empty && !this.serial) this.emptyAtStart = true;
+      });
+    const { signal } = this.controller;
+    this.seed = flight_catalog(api, signal);
     this.upload = upload;
     this.workers = Array.from({ length: worker_count }, () => create_worker());
     for (const worker of this.workers) {
@@ -159,17 +167,17 @@ export class FlightStream {
         this.measure("relief", data.reliefMs);
         this.active.delete(data.code);
         if (data.error) this.failures.add(data.code);
+        else if (this.wanted.get(data.code) === Infinity) this.install(data);
         else this.staging.push(data);
         this.dirty = true;
         this.pump();
       };
     }
-    const { signal } = this.controller;
-    this.ready = flight_catalog(api, signal)
+    this.ready = this.seed
       .then(async (catalog) => {
         if (signal.aborted) return;
         this.catalog = catalog;
-        this.focus();
+        if (!this.focusTask) this.focus();
         this.stop = watch(
           api,
           catalog,
@@ -187,11 +195,13 @@ export class FlightStream {
   focus() {
     this.focusTask?.abort();
     this.focusFailed = false;
-    const { catalog, destination } = this;
-    if (!catalog) return;
-    catalog.focus = null;
-    catalog.route = [];
+    const { destination } = this;
+    if (this.catalog) {
+      this.catalog.focus = null;
+      this.catalog.route = [];
+    }
     this.prefetched.clear();
+    this.coldQueue = null;
     this.dirty = true;
     if (!destination) return;
     // Release slots occupied by old, often distant roots on a teleport.
@@ -206,9 +216,15 @@ export class FlightStream {
       this.controller.signal,
       AbortSignal.timeout(60000),
     ]);
-    flight_focus(this.api, catalog, destination, signal)
+    const plan = this.catalog ? null : request_focus_plan(this.api, destination, signal);
+    Promise.all([this.seed, plan])
+      .then(([catalog, early]) => {
+        signal.throwIfAborted();
+        return flight_focus(this.api, catalog, destination, signal, early);
+      })
       .then((records) => {
         if (signal.aborted) return;
+        const { catalog } = this;
         catalog.focus = records;
         catalog.route = route_meshes(destination, records);
         this.routeStart = performance.now();
@@ -222,7 +238,13 @@ export class FlightStream {
       .finally(() => {
         if (this.focusTask === task) {
           this.focusTask = null;
+          this.last = -Infinity;
           this.dirty = true;
+          // Prime the normal priority queue before the next animation frame.
+          if (!signal.aborted && this.catalog && !this.serial && this.initialView) {
+            const view = this.initialView();
+            if (view) this.select(view.state, view.size);
+          }
         }
       });
   }
@@ -257,6 +279,12 @@ export class FlightStream {
   }
   pump() {
     if (this.focusTask) return;
+    // Only the first request for each initial code can skip a known miss.
+    // A revisit, retry or destination change must consult storage again.
+    if (this.emptyAtStart && this.queue.length) {
+      this.coldQueue = new Set(this.queue);
+      this.emptyAtStart = false;
+    }
     // Misses stay in current view order and consume neither a probe nor a
     // download slot. Limit completed and in-progress decodes to bound memory.
     let network = 0,
@@ -277,18 +305,20 @@ export class FlightStream {
           this.staging.some((s) => s.code === code)
         )
           continue;
-        if (pending >= 16 || (!this.use_storage && network >= 4)) continue;
+        const probe = this.use_storage && !this.coldQueue?.has(code);
+        if (pending >= 16 || (!probe && network >= 4)) continue;
         const record = flight_record(this.catalog, code);
         if (!record) continue;
         task = new AbortController();
         task.id = this.serial = (this.serial ?? 0) + 1;
         this.active.set(code, task);
         task.record = record;
-        if (this.use_storage) {
+        if (probe) {
           pending++;
           this.decode(task);
           continue;
         }
+        this.coldQueue?.delete(code);
       }
       if (network < 4 && pending + network < 20) {
         network++;
@@ -427,6 +457,8 @@ export class FlightStream {
     this.measure("upload", performance.now() - prepared);
     this.cache.set(code, tile);
     this.group.add(tile.group);
+    // Show the first terrain without waiting for the next pose sample.
+    if (!this.visible.length) this.last = -Infinity;
     this.dirty = true;
   }
   select(state, view) {

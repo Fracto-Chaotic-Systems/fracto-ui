@@ -1,5 +1,11 @@
 # UI tests
 
+`mesh_loading_browser.js` is the browser entry for `npm run benchmark:mesh-loading`.
+It exercises the flight autopilot, WebGL scene, worker pool and IndexedDB using
+the local W4-F1b meshes. It verifies the original sample fingerprint, byte count,
+cache hits and lap coverage. Run it separately from the Node tests because
+it requires a populated development tiles service and WebGL2.
+
 `npm run test:telemetry` covers summary replay/freshness, correlated event order, bounded logical topology, credentialed service-prefix transport, chunked live bootstrap/access denial, deferred React batches, server-tab navigation and Vite emitter generation/shutdown handoff. Browser review exercises React Flow selection and real retained error/action lookup.
 
 `games_play_grass_variant.test.js` checks the pinned Ladybug zoomies binding,
