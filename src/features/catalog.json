@@ -2966,7 +2966,7 @@
         "Creator, source, license and attribution edits; modification notes",
         "Local asset folders with Blender .blend, GLB/glTF, FBX, OBJ/MTL or 3DS files, ZIP downloads and textures",
         "Grasses 2 preview density from 0x to 8x, without modifying model or catalog files",
-        "Torch rooms: design mode with all docents on their pedestals; walls, door and torches, pedestals, beams and docents shown or hidden; light besides the fires; movement; drop in again; full screen"
+        "Torch rooms: design mode with all docents on their pedestals; walls, door and torches, pedestals, beams and docents shown or hidden; light besides the fires; movement; drop in again; full screen; walk through on the carpet, with the on-screen game controller, keys or by dragging"
       ],
       "access": "service-api",
       "environment": [],

@@ -29,7 +29,8 @@ const Picture = styled.div`
  * A 3D picture of a page that can fill the screen. Then its settings are where those of the game are: in
  * the drawer behind the gear in the upper right corner (SettingsDrawer.jsx). On the page they are in its
  * own panel, so there is no gear. `screen`: of `useFullScreen(frame)`; `picture`: the ref that the
- * scene is drawn into; `picture_key`: a new one gives it a fresh element; `children`: the settings.
+ * scene is drawn into; `picture_key`: a new one gives it a fresh element; `over`: what lies on the
+ * picture, such as a game controller; `children`: the settings.
  */
 export default function FullScreenDisplay({
   frame,
@@ -37,6 +38,7 @@ export default function FullScreenDisplay({
   picture,
   picture_key,
   style,
+  over,
   children,
 }) {
   const { full } = screen,
@@ -52,6 +54,7 @@ export default function FullScreenDisplay({
   return (
     <Frame ref={frame} style={style}>
       <Picture ref={picture} key={picture_key} />
+      {over}
       {full && (
         <SettingsDrawer bounds={bounds} open={open} on_open={set_open}>
           {children}

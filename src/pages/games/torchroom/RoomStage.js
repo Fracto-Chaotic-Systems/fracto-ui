@@ -9,6 +9,7 @@ import { cast_marked_shadows, shadow_turns } from "../InventoryShadows.js";
 import { create_material_effects } from "../effects/MaterialEffects.js";
 import { long_arrival } from "../pedestal/Arrival.js";
 import {
+  PEDESTAL_HEIGHT,
   create_arrival_light,
   letter_nameplates,
 } from "../pedestal/Pedestal.js";
@@ -19,6 +20,7 @@ import { hsv } from "../population/KitGenes.js";
 export const ROOM_PARTS = ["walls", "door", "pedestals", "beams"];
 /** Metres from which docents drop: where the dark is complete. */
 export const FALL = 10;
+const DISK_LIGHT = { wide: 2, high: 3 }; // times the light of a pedestal: one is in the midst of it
 const FADE = 0.3; // seconds in which a beam goes out under the feet of a docent, or comes back
 const NEAR = 0.12; // metres by which stones may stand out of the wall
 const ROOM_ID = /^torch-room-(\d\d)$/;
@@ -186,6 +188,12 @@ export function create_room_stage({ asset, model }) {
   model.traverse((part) => part.name === "beam" && beams.push(part));
   const taken = new Set(); // pedestals on which somebody stands
   const door_at = layout.plan.wall * metre - 0.3;
+  // The light in which the player comes down on the disk, as docents do on their pedestals.
+  const disk = new THREE.Group();
+  disk.scale.set(DISK_LIGHT.wide, DISK_LIGHT.high, DISK_LIGHT.wide);
+  disk.position.y = -PEDESTAL_HEIGHT * DISK_LIGHT.high; // it begins at the floor
+  root.add(disk);
+  let disk_light = null;
   let turns = null;
 
   const show = () => {
@@ -197,6 +205,7 @@ export function create_room_stage({ asset, model }) {
   return {
     root,
     radius,
+    places,
     arrival: long_arrival(FALL),
     place_of: (code) => by_code.get(code) ?? null,
     /** Once the renderer is there: shadows of the torches. */
@@ -238,6 +247,12 @@ export function create_room_stage({ asset, model }) {
       Object.assign(shown, next);
       show();
     },
+    /** The light over the disk, from 0 to 1, in the torch's colour. */
+    light_disk(amount, colour) {
+      if (!disk_light && amount <= 0) return;
+      disk_light ??= create_arrival_light(disk, colour);
+      disk_light.set(amount);
+    },
     /** `share`: from 0 to 1, as `room_light`. */
     set_light(share) {
       middle.intensity = MIDDLE.strength * share;
@@ -267,6 +282,7 @@ export function create_room_stage({ asset, model }) {
     },
     dispose() {
       effects.dispose();
+      disk_light?.dispose();
       const free = new Set(own);
       model.traverse(({ geometry, material }) => {
         if (geometry) free.add(geometry);

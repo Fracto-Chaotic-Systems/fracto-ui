@@ -36,6 +36,7 @@ const SCRIPT_REST = 2; // seconds after a script, before it begins again
 
 const TORCHLIGHT = 0.5; // of a torch in the hand, as a lamp's strength
 
+const VIEW = 30; // degrees, from top to bottom
 const TELL_MS = 500;
 const ROUND = 1.1; // metres about the hips that hold all of a docent, hair and hop
 const LEAVES = 1.15; // times that, before somebody in sight counts as out of it
@@ -96,7 +97,7 @@ export function create_population_scene(
   host.prepend(canvas);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60),
+  const camera = new THREE.PerspectiveCamera(VIEW, 1, 0.05, 60),
     controls = new OrbitControls(camera, canvas);
   controls.minDistance = 0.3;
   controls.maxDistance = room ? 45 : 25;
@@ -171,6 +172,8 @@ export function create_population_scene(
     seen = null, // the view last asked for
     unframed = false, // it was asked for before anyone was there to follow
     followed = new THREE.Vector3(), // how far the view has gone along with the docent
+    walker = null, // whose eyes one sees with, instead of looking on
+    left_at = null, // where one looked from before that
     playing = true,
     clock = 0,
     last = null,
@@ -494,7 +497,16 @@ export function create_population_scene(
           a.place.distanceTo(camera.position) -
           b.place.distanceTo(camera.position),
       );
+    // the player's own drop comes before everybody else's
+    const own = walker?.now().light ?? 0;
+    if (own > 0) lit.unshift(null);
     lamps.forEach((lamp, i) => {
+      if (own > 0 && i === 0) {
+        lamp.intensity = 1.1 * own;
+        lamp.color.copy(walker.colour);
+        lamp.position.set(0, 0.6, 0);
+        return;
+      }
       const item = lit[i],
         pedestal = item && pedestals.get(item.character.id);
       lamp.intensity = pedestal
@@ -601,6 +613,7 @@ export function create_population_scene(
     let arrivals = false;
     if (!rough.ready)
       rough.work(Math.max(queue.length ? WORK_MS * 5 : WORK_MS, delta * 400));
+    if (walker) see_through(walker, delta);
     set_near();
     share();
     if (script) perform();
@@ -648,7 +661,7 @@ export function create_population_scene(
             !movement?.stage && // there it is beside the pedestal
             (arriving === null || arriving >= arriving_as.touch),
         );
-    controls.update();
+    if (!walker) controls.update();
     room?.update(playing ? delta : 0, camera, renderer.domElement.height);
     renderer.render(scene, camera);
     measure(now);
@@ -656,14 +669,24 @@ export function create_population_scene(
       queue.length ||
       !rough.ready ||
       arrivals ||
+      (walker && !document.hidden) ||
       ((movement || script) && playing && !document.hidden)
     )
       wake();
     else last = null;
   }
 
+  /** The next moment of whoever walks here, seen with their eyes. */
+  function see_through(one, delta) {
+    one.step(delta);
+    const { at, yaw, pitch } = one.now();
+    camera.position.set(...at);
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+  }
+
   function look(view) {
     seen = view;
+    if (walker) return;
     followed.set(0, 0, 0);
     unframed = !!script && !present.size;
     const one = wanted[0]?.person,
@@ -865,6 +888,25 @@ export function create_population_scene(
       wake();
     },
     look,
+    /**
+     * Sees with the eyes of somebody who walks here: { step(seconds), now(), colour, view }, as of
+     * `create_room_walk` (torchroom/RoomWalk.js), `view` in degrees; null: looks on from outside again.
+     */
+    walk(one) {
+      if (one && !walker)
+        left_at = [camera.position.clone(), controls.target.clone()];
+      if (!one && walker) {
+        camera.position.copy(left_at[0]);
+        controls.target.copy(left_at[1]);
+      }
+      walker = one;
+      controls.enabled = !one;
+      camera.fov = one?.view ?? VIEW;
+      camera.updateProjectionMatrix();
+      last = null;
+      wake();
+    },
+    canvas,
     /** Only the stage, without anybody on it, or not. */
     set_crowd(visible) {
       crowd.visible = visible;

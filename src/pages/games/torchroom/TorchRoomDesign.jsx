@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Color } from "three";
+import styled from "styled-components";
+import Switch from "@mui/material/Switch";
 import AppSettings from "../../../AppSettings.jsx";
 import AppText from "../../../AppText.jsx";
-import { KEY_GAMES_TORCH_ROOM_DETAIL } from "../../../settings/GamesSettings.jsx";
+import {
+  KEY_GAMES_PLAY_FLIGHT_CONTROLS,
+  KEY_GAMES_TORCH_ROOM_DETAIL,
+} from "../../../settings/GamesSettings.jsx";
 import {
   KEY_GAMES_PLAY_DISPLAY,
   POPULATION_TEXT,
@@ -11,6 +17,8 @@ import {
 import { load_inventory_model } from "../InventoryModelLoader.js";
 import FullScreenDisplay, { FullScreenSwitch } from "../FullScreenDisplay.jsx";
 import { SettingsSection, SliderItem, ToggleItem } from "../SettingsStyles.jsx";
+import GameController from "../controllers/GameController.jsx";
+import { create_controller_input } from "../controllers/ControllerInput.js";
 import useFullScreen from "../useFullScreen.js";
 import { InventoryCaption } from "../InventoryStyles.jsx";
 import { ARRIVAL_MOVEMENT } from "../pedestal/Arrival.js";
@@ -22,9 +30,17 @@ import {
   load_population,
 } from "../population/PopulationApi.js";
 import { act_label } from "../population/PopulationActs.js";
-import { review_of, with_genes } from "../population/PopulationReview.js";
-import { create_population_scene } from "../population/PopulationScene.js";
 import {
+  pattern_hue,
+  review_of,
+  with_genes,
+} from "../population/PopulationReview.js";
+import { create_population_scene } from "../population/PopulationScene.js";
+import { hsv } from "../population/KitGenes.js";
+import { WALK, create_room_walk, eyes_of } from "./RoomWalk.js";
+import { bind_walk_input } from "./RoomWalkInput.js";
+import {
+  FALL,
   ROOM_PARTS,
   create_room_stage,
   layout_of,
@@ -36,11 +52,20 @@ const text = (key) => AppText.get(TORCH_ROOM_TEXT[key]);
 const USUAL_LIGHT = 35; // percent
 const BUDGETS = [500000, 750000, 1000000, 2000000, 3000000]; // or "auto", or "full"
 const PARTS = [...ROOM_PARTS, "docents"];
+const Pad = styled.div`
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  width: clamp(190px, 26%, 300px);
+  aspect-ratio: 276 / 232;
+  transform: translateX(-50%);
+`;
 const ALL_SHOWN = Object.fromEntries(PARTS.map((name) => [name, true]));
 
 /**
  * Design mode of a torch room on the areas page: the room with all its docents on their pedestals, looked
- * into from outside, over the wall that is nearest. What of it is seen can be chosen. `controls_host`: where
+ * into from outside, over the wall that is nearest, or walked through with the eyes of a docent, with the game's
+ * on-screen controller. What of it is seen can be chosen. `controls_host`: where
  * in the right panel its controls go; in full screen they are in the drawer behind the gear.
  */
 export default function TorchRoomDesign({
@@ -65,7 +90,11 @@ export default function TorchRoomDesign({
     ),
     [movement, set_movement] = useState("idle"),
     [playing, set_playing] = useState(true),
-    [picked, set_picked] = useState(null);
+    [picked, set_picked] = useState(null),
+    [walking, set_walking] = useState(false),
+    [walk_shows, set_walk_shows] = useState(null); // for the panel of the controller
+  const [pad] = useState(create_controller_input),
+    walk = useRef(null);
   const screen = useFullScreen(frame),
     { full } = screen;
   // The controls move between the panel and the picture; the count goes along.
@@ -172,6 +201,53 @@ export default function TorchRoomDesign({
     };
   }, [there, movement, library]);
 
+  useEffect(() => {
+    if (!there || !walking) return undefined;
+    const layout = layout_of(there.id),
+      calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+      { kit, population } = data,
+      stage = room.current,
+      colour = new Color(...hsv(pattern_hue(kit, layout.world), 0.9, 1));
+    const input = bind_walk_input({
+      canvas: scene.current.canvas,
+      pad,
+      get_settings: () => AppSettings.get(KEY_GAMES_PLAY_FLIGHT_CONTROLS),
+    });
+    walk.current = create_room_walk(layout, {
+      eyes: eyes_of(
+        population.individuals
+          .filter((person) => person.world === layout.world)
+          .map(
+            (person) =>
+              with_genes(person, review_of(population, person.id)).genes[
+                kit.height.gene
+              ],
+          ),
+      ),
+      pedestals: stage.places,
+      arrival: calm ? null : stage.arrival,
+      height: FALL,
+    });
+    const { now, step } = walk.current;
+    scene.current.walk({
+      colour,
+      view: WALK.view,
+      now,
+      step(seconds) {
+        step(input.read(), seconds);
+        stage.light_disk(now().light, colour);
+      },
+    });
+    set_walk_shows(input.shown);
+    return () => {
+      input.dispose();
+      stage.light_disk(0, colour);
+      scene.current?.walk(null);
+      walk.current = null;
+      set_walk_shows(null);
+    };
+  }, [there, walking, data, pad]);
+
   const acts = data?.movements,
     groups = acts?.groups.length
       ? acts.groups
@@ -182,6 +258,13 @@ export default function TorchRoomDesign({
       <SettingsSection open={!full}>
         <summary>{AppText.get(KEY_GAMES_PLAY_DISPLAY)}</summary>
         <FullScreenSwitch screen={screen} />
+        <ToggleItem>
+          {text("walk")}
+          <Switch
+            checked={walking}
+            onChange={(event) => set_walking(event.target.checked)}
+          />
+        </ToggleItem>
         <SliderItem>
           {text("light")}
           <output>{light}%</output>
@@ -221,9 +304,15 @@ export default function TorchRoomDesign({
           </select>
         </ToggleItem>
         <ToggleItem as="div">
-          <button type="button" onClick={() => scene.current?.look("whole")}>
-            {text("face_door")}
-          </button>
+          {walking ? (
+            <button type="button" onClick={() => walk.current?.again()}>
+              {text("walk_again")}
+            </button>
+          ) : (
+            <button type="button" onClick={() => scene.current?.look("whole")}>
+              {text("face_door")}
+            </button>
+          )}
         </ToggleItem>
       </SettingsSection>
       <SettingsSection open={!full}>
@@ -282,7 +371,7 @@ export default function TorchRoomDesign({
         {doing === "ready"
           ? picked
             ? text("picked").replace("{code}", picked)
-            : text("help")
+            : text(walking ? "walk_help" : "help")
           : AppText.get(POPULATION_TEXT[doing])}
       </InventoryCaption>
       <InventoryCaption ref={count_here} />
@@ -295,6 +384,13 @@ export default function TorchRoomDesign({
         screen={screen}
         picture={host}
         picture_key={`${asset.id}:${retry}`}
+        over={
+          walk_shows && (
+            <Pad>
+              <GameController input={pad} flight_controls={walk_shows} />
+            </Pad>
+          )
+        }
         style={{ background: "#000000", flexBasis: "78%" }}
       >
         {controls}

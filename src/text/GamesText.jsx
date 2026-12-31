@@ -360,6 +360,9 @@ export const KEY_GAMES_POPULATION_TITLE = `${GAMES_FOLDER}/population_title`;
 export const TORCH_ROOM_TEXT = Object.fromEntries(
   [
     "design_mode",
+    "walk",
+    "walk_again",
+    "walk_help",
     "shown",
     "part_walls",
     "part_door",
@@ -1702,6 +1705,10 @@ export const APP_GAMES_TEXT = {
   [KEY_GAMES_POPULATION]: "docents",
   [KEY_GAMES_POPULATION_TITLE]: "all docents",
   [TORCH_ROOM_TEXT.design_mode]: "Design mode",
+  [TORCH_ROOM_TEXT.walk]: "walk through",
+  [TORCH_ROOM_TEXT.walk_again]: "drop onto the disk again",
+  [TORCH_ROOM_TEXT.walk_help]:
+    "The carpet is the way. Left stick or arrow keys: walk and turn. Right stick, or drag the picture: look round; a tap on the stick looks straight ahead.",
   [TORCH_ROOM_TEXT.shown]: "shown",
   [TORCH_ROOM_TEXT.part_walls]: "walls",
   [TORCH_ROOM_TEXT.part_door]: "door and torches",

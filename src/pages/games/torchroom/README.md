@@ -25,4 +25,19 @@ are hidden or a movement takes them off.
 Hiding the torches puts their lights out but keeps them in the scene: another number of lights makes the browser build every
 shader anew.
 
-Tests: `test/torch_room_stage.test.js`.
+## Walking through
+
+The switch "walk through" (under "display") lets the player drop onto the disk as docents drop onto their pedestals, 10 m in the torch's
+light, facing the door, and then walk: on the carpet and nowhere else.
+
+- `RoomWalk.js`: pure numbers. The carpet is that of `torch_room_floor` in the SDK, so a change of the layouts needs no change here. Along an edge
+  one slides. Levels change only on the west aisle, a step at a time, as docents go (C-0003); beside the way to the door the carpets of the
+  tiers end at stone. In torch rooms 1, 3 and 7 pedestals stand on that aisle: one gets past, closely.
+- The eyes are as high as those of the room's docents, on average (about 1.15 m); who stands on a pedestal is 0.10 m higher.
+- `RoomWalkInput.js`: the game's on-screen controller (`../controllers/`), keys, and dragging the picture. The left stick walks and turns, so that one hand, or a mouse, is enough. Dead zone and sensitivity are as set for the game;
+  assignments made for flying are not used, nor is the quarter strength of the sticks.
+- `PopulationScene.walk` sees with the walker's eyes; leaving it gives back the view from outside.
+- Who asks the system for less movement stands on the disk at once.
+- **No text here may say that the player is a docent:** that stays hidden at first (I-0020).
+
+Tests: `test/torch_room_stage.test.js`, `test/torch_room_walk.test.js`.
