@@ -291,6 +291,16 @@ function soles_of(body) {
   return (body.soles = soles.includes(null) ? null : soles);
 }
 
+/** How high the lowest point of a sole is. */
+function height_of_sole(body, turns, places, { foot, ball, points, toe }) {
+  const at = chain(body, turns, places, foot),
+    front = chain(body, turns, places, ball);
+  return min(
+    ...points.map((point) => at.p[2] + rotate(at.q, point)[2]),
+    front.p[2] + rotate(front.q, toe)[2],
+  );
+}
+
 const FINGERS = ["thumb", "index", "middle", "ring", "pinky"];
 /** What a species' shared movement must leave to the individual's own measures. */
 const RULES = {
@@ -335,8 +345,9 @@ const RULES = {
   /**
    * The lowest sole is as high above the floor as `high` says for each frame: the hips go
    * up or down for it. The same turns bring feet to other heights on longer or shorter legs.
+   * `side`: of the leg that carries, if only that one counts.
    */
-  soles_on_floor(body, turns, { high }, f, movement, values, places) {
+  soles_on_floor(body, turns, { high, side }, f, movement, values, places) {
     const pelvis = body.joint.pelvis,
       up = body.parent[pelvis],
       soles = soles_of(body);
@@ -344,17 +355,55 @@ const RULES = {
     const i = min(high.length - 1, Math.floor(f)),
       wanted =
         high[i] + (high[min(high.length - 1, i + 1)] - high[i]) * (f - i);
-    let low = Infinity;
-    for (const { foot, ball, points, toe } of soles) {
-      const at = chain(body, turns, places, foot);
-      for (const point of points)
-        low = min(low, at.p[2] + rotate(at.q, point)[2]);
-      const front = chain(body, turns, places, ball);
-      low = min(low, front.p[2] + rotate(front.q, toe)[2]);
-    }
+    const low = min(
+      ...soles
+        .filter((_, k) => !side || "lr"[k] === side)
+        .map((sole) => height_of_sole(body, turns, places, sole)),
+    );
     const lift = wanted * body.reach[pelvis] - low,
       move = rotate(inverse(up < 0 ? [0, 0, 0, 1] : turns[up]), [0, 0, lift]);
     places[pelvis] = places[pelvis].map((x, k) => x + move[k]);
+  },
+  /**
+   * The foot of a leg that does not carry comes down to the floor, or up to it: hip and knee bend for it, the foot
+   * stays turned as it is. After `soles_on_floor`.
+   */
+  foot_on_floor(body, turns, { side }, f, movement, values, places) {
+    const sole = soles_of(body)?.["lr".indexOf(side)];
+    if (!sole) return;
+    const [thigh, calf] = ["thigh", "calf"].map(
+        (name) => body.joint[`${name}_${side}`],
+      ),
+      [hip, knee, ankle] = [thigh, calf, sole.foot].map((j) =>
+        chain(body, turns, places, j),
+      ),
+      less = (a, b) => a.map((x, k) => x - b[k]),
+      dot = (a, b) => a.reduce((sum, x, k) => sum + x * b[k], 0),
+      to = [...ankle.p];
+    to[2] -= height_of_sole(body, turns, places, sole);
+    const upper = less(knee.p, hip.p),
+      a = hypot(...upper),
+      b = hypot(...less(ankle.p, knee.p)),
+      way = less(to, hip.p),
+      long = min(hypot(...way), 0.9995 * (a + b)),
+      along = way.map((x) => x / hypot(...way)),
+      out = upper.map((x, k) => x - along[k] * dot(upper, along)), // where the knee points
+      far = hypot(...out) || 1,
+      ahead = (a * a - b * b + long * long) / (2 * long),
+      bent = sqrt(max(0, a * a - ahead * ahead)) / far,
+      now = along.map((x, k) => x * ahead + out[k] * bent),
+      q_thigh = multiply(swing(upper, now), hip.q),
+      q_calf = multiply(
+        swing(
+          less(ankle.p, knee.p),
+          along.map((x, k) => x * long - now[k]),
+        ),
+        knee.q,
+      ),
+      above = chain(body, turns, places, body.parent[thigh]).q;
+    turns[thigh] = multiply(inverse(above), q_thigh);
+    turns[calf] = multiply(inverse(q_thigh), q_calf);
+    turns[sole.foot] = multiply(inverse(q_calf), ankle.q);
   },
   /**
    * The fingers of one hand take a shape: a name (`shapes` of the kit's hands, KitHandShape.js), or words

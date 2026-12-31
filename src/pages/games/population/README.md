@@ -55,7 +55,7 @@ front to back are those of the torch room's plan (`TeamStage.js`); the worlds of
 light of the torch's colour, with the species' movement "drop"; "Arrive again" repeats it, and choosing "drop" plays it over and over. "hop" ends in the middle of
 the carpet and rests there before it begins again. With "reduced motion" set in the system, arrivals are only the light. "walk" and "run" are shown on the carpet, along it,
 without going anywhere: a movement's `stage` says where (from the pedestal), `cycle` that it goes on without a stop. Their rule `soles_on_floor` (`KitMovement.js`) keeps the
-feet of every docent on the floor, whatever its legs are like; the ends of the sash cling to the skirt then (`KitTies.js`).
+feet of every docent on the floor, whatever its legs are like (with `side`, that of the leg that carries; the rule `foot_on_floor` then brings the other foot to the floor by hip and knee, as in "contrapposto"); the ends of the sash cling to the skirt then (`KitTies.js`).
 
 The right panel has four tabs. "Motion" and "script" are what docents can be told to do, one or a whole team: a click starts it, another click starts it again. Their groups
 ("Eyes") come from the species' own `movements/index.json` and `scripts/index.json` (asset server); what is in no group is listed under "Not sorted yet" (`PopulationActs.js`).

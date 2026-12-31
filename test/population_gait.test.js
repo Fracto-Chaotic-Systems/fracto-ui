@@ -64,9 +64,9 @@ const stride = (high) => {
   });
 };
 /** How high the lowest point under heel, ball and toes is. */
-const lowest = (body, { turns, places }) =>
+const lowest = (body, { turns, places }, sides = ["l", "r"]) =>
   Math.min(
-    ...["l", "r"].flatMap((s) =>
+    ...sides.flatMap((s) =>
       [
         [`foot_${s}`, 0.038],
         [`foot_${s}`, -0.127],
@@ -85,6 +85,65 @@ test("whatever the legs are like, the lowest sole is on the floor", () => {
     const body = body_with(hips),
       pose = pose_at(body, stride(0), 0);
     assert.ok(Math.abs(lowest(body, pose)) < 1e-6, `${lowest(body, pose)}`);
+  }
+});
+
+/** Three joints of each leg, as docents have them: hip, knee, ankle. */
+function body_with_knees(hips) {
+  const body = body_with(hips),
+    from = Object.keys(body.joint);
+  for (const s of ["l", "r"]) {
+    const foot = body.joint[`foot_${s}`],
+      calf = from.push(`calf_${s}`) - 1,
+      head = [body.head[foot][0], 0, 0.5 * (hips + 0.08)];
+    body.joint[`calf_${s}`] = calf;
+    body.head.push(head);
+    body.parent.push(body.joint[`thigh_${s}`]);
+    body.parent[foot] = calf;
+    for (const list of [body.rest, body.rest_turn]) list.push(STILL);
+    body.reach.push(1);
+  }
+  body.rest_place = body.head.map((h, i) =>
+    body.parent[i] < 0 ? h : h.map((v, k) => v - body.head[body.parent[i]][k]),
+  );
+  return body;
+}
+
+test("on one leg, the free foot comes down to the floor by hip and knee, turned as it was", () => {
+  const sin = (degrees) => Math.sin((degrees * Math.PI) / 360),
+    cos = (degrees) => Math.cos((degrees * Math.PI) / 360),
+    about_x = (degrees) =>
+      pack([sin(degrees), 0, 0, cos(degrees)], 32767).toString("base64");
+  const on_one_leg = (rules) =>
+    open_movement({
+      schema: "fracto-movement/1",
+      name: "x",
+      fps: 30,
+      frames: 1,
+      rules,
+      turns: { thigh_l: about_x(-50), calf_l: about_x(80) },
+      places: {},
+      values: {},
+    });
+  const stands = { rule: "soles_on_floor", high: [0], side: "r" };
+  for (const hips of [0.5, 0.6, 0.72]) {
+    const body = body_with_knees(hips),
+      foot = body.joint.foot_l,
+      before = pose_at(body, on_one_leg([stands]), 0),
+      after = pose_at(
+        body,
+        on_one_leg([stands, { rule: "foot_on_floor", side: "l" }]),
+        0,
+      );
+    assert.ok(lowest(body, before) > -1e-6);
+    const [was, is] = [before, after].map(({ turns, places }) =>
+      chain(body, turns, places, foot),
+    );
+    was.q.forEach((x, k) => assert.ok(Math.abs(x - is.q[k]) < 1e-6));
+    assert.ok(is.p[2] < was.p[2] - 0.005, "it was in the air");
+    for (const side of ["l", "r"])
+      assert.ok(Math.abs(lowest(body, after, [side])) < 1e-6, side);
+    assert.deepEqual(after.places[1], before.places[1]);
   }
 });
 

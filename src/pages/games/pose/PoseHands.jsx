@@ -1,0 +1,564 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import styled from "styled-components";
+import AppSettings from "../../../AppSettings.jsx";
+import AppText from "../../../AppText.jsx";
+import { KEY_GAMES_HAND_DRAFTS } from "../../../settings/GamesSettings.jsx";
+import { HAND_POSE_TEXT } from "../../../text/GamesText.jsx";
+import { PreviewRange } from "../InventoryPreviewControls.jsx";
+import {
+  InventoryCaption,
+  InventoryControls,
+  InventoryStatus,
+} from "../InventoryStyles.jsx";
+import { act_label } from "../population/PopulationActs.js";
+import {
+  create_movement_library,
+  kit_url,
+  load_hands,
+  load_population,
+  save_hand,
+} from "../population/PopulationApi.js";
+import { load_kit } from "../population/KitFile.js";
+import { hands_of } from "../population/KitHand.js";
+import { known_shape } from "../population/KitHandShape.js";
+import { body_of } from "../population/KitCharacter.js";
+import { full_genome, shape_of } from "../population/KitGenes.js";
+import {
+  DIGITS,
+  REST,
+  WRIST_LIMITS,
+  bends_at_rest,
+  limits_of,
+  rounded,
+  shape_of_known,
+  until_touch,
+} from "./HandPose.js";
+import { VIEWS, create_hand_stage } from "./HandStage.js";
+import { create_hand_shapes } from "./HandShapes.js";
+import { begin, change, redo, settle, undo } from "./History.js";
+
+const SPECIES = "docent";
+const GLIDE_MS = 800;
+const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const MOVING = ["J", "Z"];
+const text = (key) => AppText.get(HAND_POSE_TEXT[key]);
+
+const Workspace = styled.div`
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 0.75rem;
+  padding: 0.75rem;
+`;
+const Stage = styled.div`
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+`;
+const Letters = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  button {
+    min-width: 1.9rem;
+    padding: 0.3rem 0;
+    border: 1px solid #aab6b9;
+    border-radius: 3px;
+    background: #ffffff;
+    cursor: pointer;
+  }
+  button[data-begun="true"] {
+    background: #d6e9df;
+    font-weight: bold;
+  }
+  button[aria-pressed="true"] {
+    outline: 3px solid #487f9a;
+  }
+`;
+const Picture = styled.div`
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid #bdc9cc;
+  border-radius: 6px;
+  overflow: hidden;
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+`;
+const Row = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  button {
+    padding: 0.35rem 0.6rem;
+    cursor: pointer;
+  }
+`;
+
+/** Docents to look at a shape on: an average one, the smallest and the largest hand, and the oldest. */
+function samples({ individuals }) {
+  const by = (gene) =>
+      [...individuals].sort((a, b) => a.genes[gene] - b.genes[gene]),
+    size = by("hand.scale");
+  return [
+    ["typical", size[size.length >> 1]],
+    ["small", size[0]],
+    ["large", size.at(-1)],
+    ["old", by("age").at(-1)],
+  ];
+}
+
+/** Shapes that the kit has by name, in angles, from the hand of one docent: they are the same for all. */
+function known_shapes(kit, person) {
+  const shape = shape_of(kit, full_genome(kit, person.genes), person.id),
+    body = body_of(kit, shape.joints),
+    { r } = hands_of(kit, body, shape.parts.body);
+  return {
+    hand: r,
+    shapes: Object.fromEntries(
+      Object.keys(kit.hands.shapes).map((name) => [
+        name,
+        rounded(shape_of_known(r, known_shape(kit, name, "r"))),
+      ]),
+    ),
+  };
+}
+
+/** What this browser has kept until it is in the project. */
+const open_shapes = () =>
+  create_hand_shapes({
+    drafts: Object.fromEntries(
+      Object.entries(AppSettings.get(KEY_GAMES_HAND_DRAFTS) ?? {}).filter(
+        ([letter]) => LETTERS.includes(letter),
+      ),
+    ),
+    load: () => load_hands(SPECIES),
+    save: (name, body) => save_hand(SPECIES, name, body),
+    keep: (drafts) =>
+      AppSettings.on_settings_changed({ [KEY_GAMES_HAND_DRAFTS]: drafts }),
+  });
+
+/**
+ * The first trial of the pose editor: shapes of a hand, letter by letter, made by pulling the fingers of a docent.
+ * Every change is saved to the project by itself (HandShapes.js).
+ */
+export default function PoseHands() {
+  const host = useRef(null),
+    stage = useRef(null),
+    from = useRef(null), // the shape before a drag, or a slider's way
+    glide = useRef(null), // the slider that is being moved
+    latest = useRef(null);
+  const [data, set_data] = useState(null),
+    [problem, set_problem] = useState(null),
+    [store] = useState(open_shapes),
+    [{ shapes: drafts, status, clash }, set_kept] = useState(store.state),
+    [letter, set_letter] = useState("A"),
+    [history, set_history] = useState(() => begin(drafts.A ?? REST)),
+    [who, set_who] = useState("typical"),
+    [side, set_side] = useState("r"),
+    [bones, set_bones] = useState(true),
+    [touch, set_touch] = useState(true),
+    [chosen, set_chosen] = useState(null),
+    [finger, set_finger] = useState("index"),
+    [copied, set_copied] = useState(null);
+  const shape = history.now;
+  useEffect(() => {
+    latest.current = shape;
+  }, [shape]);
+  useEffect(() => store.listen(set_kept), [store]);
+
+  useEffect(() => {
+    let current = true;
+    const library = create_movement_library(SPECIES);
+    Promise.all([
+      load_kit(kit_url(SPECIES)),
+      load_population(SPECIES),
+      library("raise_hand"),
+      store.start(),
+    ])
+      .then(([kit, population, layer]) => {
+        if (!current) return;
+        const people = samples(population);
+        set_history(begin(store.shape("A") ?? REST));
+        set_data({
+          kit,
+          layer,
+          people,
+          ...known_shapes(kit, people[0][1]),
+        });
+      })
+      .catch((error) => {
+        console.error(error);
+        if (current) set_problem("failed");
+      });
+    return () => {
+      current = false;
+      store.close();
+    };
+  }, [store]);
+
+  const keep = (next) => store.change(letter, next);
+  /**
+   * Another shape. `coming`: still on its way, under the pointer. `by`: the slider it comes from; what one slider does in
+   * one go is one step to undo.
+   */
+  const show = (next, { coming = false, by = null } = {}) => {
+    const now = performance.now(),
+      goes_on =
+        by && glide.current?.by === by && now - glide.current.at < GLIDE_MS;
+    glide.current = by ? { by, at: now } : null;
+    if (coming) from.current ??= latest.current;
+    const was = from.current;
+    latest.current = next;
+    if (!coming) {
+      from.current = null;
+      keep(next);
+    }
+    set_history((current) =>
+      coming || goes_on || !was
+        ? change(current, next, coming || goes_on)
+        : settle({ ...current, now: next }, was),
+    );
+  };
+  const go = (step) => {
+    const next = step(history);
+    if (next.now === history.now) return;
+    set_history(next);
+    keep(next.now);
+  };
+
+  const heard = useRef({});
+  useEffect(() => {
+    heard.current = { show };
+  });
+  const known = useMemo(() => Object.values(data?.shapes ?? {}), [data]);
+  useEffect(() => {
+    if (!data) return undefined;
+    try {
+      stage.current = create_hand_stage(host.current, {
+        kit: data.kit,
+        file_url: kit_url(SPECIES),
+        layer: data.layer,
+        label: text("view"),
+        known,
+        on_shape: (next, when) =>
+          heard.current.show(next, { coming: when === "during" }),
+        on_choose: (what) => {
+          set_chosen(what);
+          if (what) set_finger(what.finger);
+        },
+        on_failed: (what) => what === "webgl" && set_problem("failed"),
+      });
+    } catch (error) {
+      console.error(error);
+      queueMicrotask(() => set_problem("failed"));
+      return undefined;
+    }
+    return () => {
+      stage.current.dispose();
+      stage.current = null;
+    };
+  }, [data, known]);
+  useEffect(() => {
+    if (data)
+      stage.current?.set_person(
+        data.people.find(([name]) => name === who)[1],
+        side,
+      );
+  }, [data, who, side]);
+  useEffect(() => {
+    stage.current?.set_shape(shape);
+  }, [data, shape]);
+  useEffect(() => {
+    stage.current?.choose(chosen);
+  }, [data, chosen]);
+  useEffect(() => {
+    stage.current?.set_options({ bones, touch });
+  }, [data, bones, touch]);
+
+  const settle_clash = (own) => {
+    store.settle(letter, own);
+    if (own) return;
+    from.current = null;
+    set_history(change(history, store.shape(letter) ?? REST));
+  };
+  const go_to = (next) => {
+    from.current = null;
+    set_letter(next);
+    set_history(begin(drafts[next] ?? REST));
+  };
+  const keys = (event) => {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    event.preventDefault();
+    go(key === "y" || event.shiftKey ? redo : undo);
+  };
+  const copy = () =>
+    navigator.clipboard.writeText(JSON.stringify(drafts, null, 1)).then(
+      () => set_copied("copied"),
+      () => set_copied("copy_failed"),
+    );
+
+  // -- sliders: a finger's angles as one says them, from the straight finger
+  const slide = (joint, angle, value) => {
+    const next = shape.fingers[finger].map((angles) => [...angles]);
+    next[joint][angle] = value;
+    const angles = touch
+      ? until_touch(data.hand, finger, shape.fingers, next)
+      : next;
+    show(
+      { ...shape, fingers: { ...shape.fingers, [finger]: angles } },
+      { by: `${finger} ${joint} ${angle}` },
+    );
+  };
+  const slider = (key, joint, angle) => {
+    const [least, most] = limits_of(data.hand, finger, joint, known)[angle],
+      straight = angle ? 0 : bends_at_rest(data.hand, finger)[joint];
+    return (
+      <PreviewRange
+        key={key}
+        label={text(key)}
+        value={Math.round(shape.fingers[finger][joint][angle] + straight)}
+        min={Math.round(least + straight)}
+        max={Math.round(most + straight)}
+        step={1}
+        suffix="°"
+        on_change={(value) => slide(joint, angle, value - straight)}
+      />
+    );
+  };
+  const thumb = finger === "thumb";
+  return (
+    <Workspace onKeyDown={keys}>
+      <Stage>
+        <Letters role="group" aria-label={text("letter")}>
+          {LETTERS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={name === letter}
+              data-begun={!!drafts[name]}
+              onClick={() => go_to(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </Letters>
+        <Picture>
+          <div ref={host} style={{ position: "absolute", inset: 0 }} />
+          {(problem || !data) && (
+            <InventoryStatus role="status">
+              {text(problem ?? "loading")}
+            </InventoryStatus>
+          )}
+        </Picture>
+        <Row>
+          <button
+            type="button"
+            disabled={!history.past.length}
+            onClick={() => go(undo)}
+          >
+            {text("undo")}
+          </button>
+          <button
+            type="button"
+            disabled={!history.next.length}
+            onClick={() => go(redo)}
+          >
+            {text("redo")}
+          </button>
+          <span>{text("look")}</span>
+          {Object.keys(VIEWS).map((view) => (
+            <button
+              key={view}
+              type="button"
+              onClick={() => stage.current?.look(view)}
+            >
+              {text(`look_${view}`)}
+            </button>
+          ))}
+        </Row>
+        <InventoryCaption>
+          {MOVING.includes(letter) && `${text("moves")} `}
+          {text("help")}
+        </InventoryCaption>
+      </Stage>
+      <InventoryControls>
+        {data && (
+          <>
+            <label>
+              {text("begin")}
+              <select
+                value=""
+                onChange={(event) =>
+                  show(
+                    event.target.value === "rest"
+                      ? REST
+                      : data.shapes[event.target.value],
+                  )
+                }
+              >
+                <option value="" disabled>
+                  …
+                </option>
+                <option value="rest">{text("begin_rest")}</option>
+                {Object.keys(data.shapes).map((name) => (
+                  <option key={name} value={name}>
+                    {act_label(name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div>
+              <label>
+                {text("finger")}
+                <select
+                  value={finger}
+                  onChange={(event) => {
+                    set_finger(event.target.value);
+                    set_chosen(null);
+                  }}
+                >
+                  {DIGITS.map((name) => (
+                    <option key={name} value={name}>
+                      {text(`digit_${name}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {slider("joint_1", 0, 0)}
+              {slider("aside_1", 0, 1)}
+              {slider("joint_2", 1, 0)}
+              {thumb && slider("aside_2", 1, 1)}
+              {slider("joint_3", 2, 0)}
+              {thumb && slider("aside_3", 2, 1)}
+              <PreviewRange
+                label={text("roll_1")}
+                value={Math.round(shape.fingers[finger][0][2])}
+                min={thumb ? -60 : -30}
+                max={thumb ? 60 : 30}
+                step={1}
+                suffix="°"
+                on_change={(value) => slide(0, 2, value)}
+              />
+              <Row>
+                <button
+                  type="button"
+                  onClick={() =>
+                    show({
+                      ...shape,
+                      fingers: {
+                        ...shape.fingers,
+                        [finger]: REST.fingers[finger],
+                      },
+                    })
+                  }
+                >
+                  {text("reset_finger")}
+                </button>
+                <button type="button" onClick={() => show(REST)}>
+                  {text("reset_hand")}
+                </button>
+              </Row>
+            </div>
+            <div>
+              <strong>{text("wrist")}</strong>
+              {["bend", "aside", "turn"].map((name, i) => (
+                <PreviewRange
+                  key={name}
+                  label={text(`wrist_${name}`)}
+                  value={Math.round(shape.wrist[i])}
+                  min={WRIST_LIMITS[i][0]}
+                  max={WRIST_LIMITS[i][1]}
+                  step={1}
+                  suffix="°"
+                  on_change={(value) =>
+                    show(
+                      {
+                        ...shape,
+                        wrist: shape.wrist.map((x, k) => (k === i ? value : x)),
+                      },
+                      { by: name },
+                    )
+                  }
+                />
+              ))}
+            </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={bones}
+                onChange={(event) => set_bones(event.target.checked)}
+              />
+              {text("bones")}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={touch}
+                onChange={(event) => set_touch(event.target.checked)}
+              />
+              {text("touch")}
+            </label>
+            <label>
+              {text("docent")}
+              <select
+                value={who}
+                onChange={(event) => set_who(event.target.value)}
+              >
+                {data.people.map(([name, { id }]) => (
+                  <option key={name} value={name}>
+                    {text(`docent_${name}`).replace("{code}", id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {text("side")}
+              <select
+                value={side}
+                onChange={(event) => set_side(event.target.value)}
+              >
+                <option value="r">{text("side_r")}</option>
+                <option value="l">{text("side_l")}</option>
+              </select>
+            </label>
+            <InventoryCaption role="status">
+              {text("drafted").replace("{count}", Object.keys(drafts).length)}
+              {". "}
+              {(copied || !clash.length) && text(copied ?? status)}
+            </InventoryCaption>
+            {clash.map((name) => (
+              <div key={name} role="alert">
+                {text("clash").replace("{letter}", name)}
+                {name === letter && (
+                  <Row>
+                    <button type="button" onClick={() => settle_clash(true)}>
+                      {text("clash_mine")}
+                    </button>
+                    <button type="button" onClick={() => settle_clash(false)}>
+                      {text("clash_theirs")}
+                    </button>
+                  </Row>
+                )}
+              </div>
+            ))}
+            <button type="button" onClick={copy}>
+              {text("copy")}
+            </button>
+          </>
+        )}
+      </InventoryControls>
+    </Workspace>
+  );
+}

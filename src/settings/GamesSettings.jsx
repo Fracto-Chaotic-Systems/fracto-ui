@@ -21,6 +21,7 @@ export const KEY_GAMES_SECTION = `${GAMES_FOLDER}/games_section`;
 export const KEY_GAMES_LAYOUTS_SELECTION = `${GAMES_FOLDER}/layouts_selection`;
 export const KEY_GAMES_POPULATION_SELECTION = `${GAMES_FOLDER}/population_selection`;
 export const KEY_GAMES_POPULATION_DETAIL = `${GAMES_FOLDER}/population_detail`;
+export const KEY_GAMES_HAND_DRAFTS = `${GAMES_FOLDER}/hand_drafts`;
 export const KEY_GAMES_TORCH_ROOM_DETAIL = `${GAMES_FOLDER}/torch_room_detail`;
 export const KEY_GAMES_POPULATION_EFFECTS = `${GAMES_FOLDER}/population_effects`;
 export const KEY_GAMES_POPULATION_TREE_STATE = `${GAMES_FOLDER}/population_tree_state`;
@@ -71,6 +72,14 @@ export const APP_GAMES_SETTINGS = {
     description:
       "selected entry of the docents tree (torch:<t>, world:<n> or a room code, W5-N2b); a small team on a first visit",
     persist: true,
+  },
+  [KEY_GAMES_HAND_DRAFTS]: {
+    data_type: TYPE_OBJECT,
+    default_value: {},
+    description:
+      "hand shapes made on the expressions page that are not saved to the project yet, by letter: { fingers, wrist } in degrees",
+    persist: true,
+    max_persist_length: 40000, // all 26 letters need about 10000; the usual 1000 would drop them without a word
   },
   [KEY_GAMES_TORCH_ROOM_DETAIL]: {
     data_type: TYPE_STRING,

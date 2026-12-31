@@ -92,6 +92,23 @@ export function create_movement_library(species, request = fetch, base) {
   );
 }
 
+/** Shapes of the hand that were made in the app, by name: { shapes }. */
+export const load_hands = (species, request = fetch, base) =>
+  send(request, `${root(species, base)}/hands`, { cache: "no-store" });
+
+export const save_hand = (
+  species,
+  name,
+  { revision, shape },
+  request = fetch,
+  base,
+) =>
+  send(request, `${root(species, base)}/hands/${encodeURIComponent(name)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision, shape }),
+  });
+
 export const save_review = (
   species,
   id,
