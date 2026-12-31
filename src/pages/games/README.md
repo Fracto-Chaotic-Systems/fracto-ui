@@ -1258,7 +1258,10 @@ Flame colors are the orbital pattern colors: `cardinality` is one of 1, 3, 5, 7,
 and `light_offset` places the light (x/z model axes, y world up; default 0.35 x `size` up). The SDK (`FractoMaterialEffects.js`) validates the list; the
 asset server passes it with the listing and the construction runtime, and an invalid
 list shows no effects. Fire always rises along world up, so a model mounted at an
-angle keeps a vertical flame. `effects/` renders them (see its README). The materials preview
+angle keeps a vertical flame. `effects/` renders them (see its README). A model whose nodes carry the glTF extra
+`casts_shadow` (the torch rooms: torches and doorway) gets shadows from its own fires in the
+preview, which then dims its daylight to a quarter (`InventoryShadows.js`; two
+fires in each picture draw their shadows anew, by turns). The materials preview
 attaches them to the model, runs its animation loop for them, and offers a
 preview-only Flame color choice (with a swatch) over the same cardinalities.
 

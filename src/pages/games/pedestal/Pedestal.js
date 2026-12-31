@@ -186,6 +186,24 @@ function beam_geometry() {
   return geometry;
 }
 
+/** Etches a code into a blank nameplate and draws the plate in to fit; returns what is its own now. */
+export function letter_nameplate(plate, code) {
+  const width = plate_width(code),
+    brass = plate.material.clone();
+  brass.map = etched(brass.map, code, width);
+  plate.material = brass;
+  plate.geometry = fitted(plate.geometry, width);
+  return [brass, brass.map, plate.geometry];
+}
+
+/** Letters every plate of a model that says what stands on it (glTF `extras.nameplate`). */
+export function letter_nameplates(model) {
+  model.traverse((part) => {
+    if (part.isMesh && part.userData.nameplate)
+      letter_nameplate(part, part.userData.nameplate);
+  });
+}
+
 /**
  * Loads the model once and makes pedestals of it.
  * `create({ code, hue })` gives { root, light(0..1), detail(level), dispose }; `costs`: the
@@ -243,23 +261,18 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
       root.traverse((part) => part.isMesh && parts.push(part));
       let level = 0,
         plate_list = null; // its own, full
-      const copy = (name, change) => {
+      const copy = (name) => {
         const part = root.getObjectByName(name);
         part.material = part.material.clone();
+        part.material.userData.rest = part.material.emissive.clone();
         own.push(part.material);
-        change(part.material);
         return part.material;
       };
-      copy("designation", (brass) => {
-        const width = plate_width(code);
-        brass.map = etched(brass.map, code, width);
-        const plate = root.getObjectByName("designation");
-        plate.geometry = fitted(plate.geometry, width);
-        plate_list = plate.geometry.index;
-        own.push(brass.map, plate.geometry);
-      });
-      const ring = copy("light", (glass) => glass.emissive.copy(colour)),
-        deck = copy("platform", (metal) => metal.emissive.copy(colour)),
+      const plate = root.getObjectByName("designation");
+      own.push(...letter_nameplate(plate, code));
+      plate_list = plate.geometry.index;
+      const ring = copy("light"),
+        deck = copy("platform"),
         glow = new THREE.MeshBasicMaterial({
           color: colour,
           vertexColors: true,
@@ -273,8 +286,15 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
       own.push(glow);
       root.add(beam);
       const light = (amount) => {
-        ring.emissiveIntensity = 2.4 * amount;
-        deck.emissiveIntensity = 0.3 * amount;
+        // over the white they always give
+        for (const [part, much] of [
+          [ring, 2.4],
+          [deck, 0.3],
+        ])
+          part.emissive
+            .copy(colour)
+            .multiplyScalar(much * amount)
+            .add(part.userData.rest);
         glow.opacity = 0.3 * amount;
         beam.visible = amount > 0.002;
       };

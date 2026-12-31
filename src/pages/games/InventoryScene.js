@@ -6,11 +6,18 @@ import { load_inventory_model } from "./InventoryModelLoader.js";
 import { create_material_effects } from "./effects/MaterialEffects.js";
 import { create_grass_density } from "./InventoryGrassDensity.js";
 import { repair_fbx_cutouts } from "./InventoryMaterialPreview.js";
+import { cast_marked_shadows, shadow_turns } from "./InventoryShadows.js";
+import { letter_nameplates } from "./pedestal/Pedestal.js";
+import { light_pedestals } from "./pedestal/PedestalLight.js";
 import {
   inventory_camera_position,
   inventory_camera_target,
   inventory_head_view,
 } from "./InventoryCamera.js";
+
+// The share of the preview's own light that is left where a model is lit by its fires,
+// or it would drown their colours and shadows.
+const BY_FIRELIGHT = 0.25;
 
 export const DEFAULT_INVENTORY_PREVIEW = {
   scale: 1,
@@ -119,6 +126,8 @@ export function create_inventory_scene(
     rig = null,
     clock = 0,
     effects = null,
+    daylight = 1,
+    shadows = null,
     frame = null,
     last_frame = null,
     extent = 1,
@@ -162,6 +171,7 @@ export function create_inventory_scene(
         const delta = Math.min((time - last_frame) / 1000, 0.1);
         if (animation?.count || waving()) pose(delta);
         effects?.update(delta, camera, canvas.height);
+        shadows?.next();
       }
       last_frame = time;
       render();
@@ -220,7 +230,7 @@ export function create_inventory_scene(
     else stop_animation();
     const angle = THREE.MathUtils.degToRad(options.lighting);
     light.position.set(Math.cos(angle) * 4, 3, Math.sin(angle) * 4);
-    light.intensity = options.strength;
+    light.intensity = options.strength * daylight;
     reference.visible = options.reference;
     ruler.visible = options.reference;
     effects?.set_cardinality(
@@ -257,6 +267,7 @@ export function create_inventory_scene(
         }
       });
     }
+    shadows?.all();
     if (reframe) reset_camera();
     else render();
   };
@@ -301,6 +312,7 @@ export function create_inventory_scene(
         dispose_tree(loaded);
         return;
       }
+      letter_nameplates(loaded);
       rig = create_inventory_rig(loaded);
       animation = create_inventory_animation(loaded);
       // A posed limb can leave the bounds measured at rest.
@@ -358,9 +370,15 @@ export function create_inventory_scene(
       };
       if (asset.id === "grasses-2") density = create_grass_density(model);
       // Effects sit in the model's source units, after bounds and counts.
+      light_pedestals(centered);
       effects = create_material_effects(asset.effects);
       if (effects.count) {
         centered.add(effects.object);
+        if (cast_marked_shadows(renderer, centered)) {
+          shadows = shadow_turns(effects.object);
+          daylight = BY_FIRELIGHT;
+          hemi.intensity *= daylight;
+        }
         model_info = { ...model_info, effects: effects.count };
       }
       scene.add(model);

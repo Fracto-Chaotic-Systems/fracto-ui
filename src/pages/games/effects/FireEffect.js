@@ -83,7 +83,9 @@ const GLOW_FRAGMENT = /* glsl */ `
     vec2 d = (vUv - vec2(0.5, 0.42)) * vec2(1.0, 0.8);
     float r = length(d) * 2.0;
     float pulse = 0.85 + 0.15 * sin(uTime * 7.3) * sin(uTime * 3.1);
-    float a = pow(max(1.0 - r, 0.0), 3.0) * 0.16 * uIntensity * pulse;
+    // The sheet ends below before the glow does; it fades out there, or its edge shows.
+    float a = pow(max(1.0 - r, 0.0), 3.0) * 0.16 * uIntensity * pulse
+      * smoothstep(0.0, 0.3, vUv.y);
     gl_FragColor = vec4(uBody * a, 0.0);
     #include <colorspace_fragment>
   }
