@@ -172,7 +172,10 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-/** `parts`: the meshes of one pedestal. Returns a function that makes a beam to add to a pedestal. */
+/**
+ * `parts`: the meshes of one pedestal. Returns a function that makes a beam to add to a pedestal; its
+ * `userData.level`, 0 to 1, is how much of it there is.
+ */
 export function define_beam(parts) {
   const pattern = deck_pattern(parts),
     { data, offsets, turns, places } = beam_table(pattern),
@@ -217,6 +220,12 @@ export function define_beam(parts) {
     beam.name = "beam";
     beam.raycast = () => {};
     beam.userData.inventory_effect = true;
+    beam.userData.level = 1;
+    // One material for all: each has its own strength just as it is drawn.
+    beam.onBeforeRender = () => {
+      material.uniforms.uStrength.value = BEAM.strength * beam.userData.level;
+      material.uniformsNeedUpdate = true;
+    };
     return beam;
   };
 }

@@ -98,6 +98,58 @@ export function share_out(people, budget, errors, scale) {
   };
 }
 
+const MOVED = [0.04, 0.15]; // share of the distance, and metres, by which somebody may sway
+const MORE = 1.1; // times the budget, before it is worth sharing out again
+
+/**
+ * `share_out`, but only when something has changed: somebody has come, gone or moved, the picture has another
+ * size, or there are fewer triangles or clearly more. Otherwise those who sway as they breathe would change
+ * places in the row, and everybody near the edge between two levels would flicker.
+ */
+export function create_sharing(errors) {
+  let last = null;
+  const same = (people, budget, scale) =>
+    last !== null &&
+    scale === last.scale &&
+    people.length === last.people.size &&
+    (budget >= last.result.triangles || budget === last.budget) &&
+    (budget <= last.budget || budget <= Math.abs(last.budget) * MORE) &&
+    people.every(({ id, distance, costs, blur = 0 }) => {
+      const was = last.people.get(id);
+      return (
+        was !== undefined &&
+        was.full === costs[0] &&
+        Math.abs(blur - was.blur) < 0.5 &&
+        Math.abs(distance - was.distance) <=
+          Math.max(MOVED[0] * was.distance, MOVED[1])
+      );
+    });
+  return (people, budget, scale) => {
+    if (!same(people, budget, scale))
+      last = {
+        budget,
+        scale,
+        people: new Map(
+          people.map(({ id, distance, costs, blur = 0 }) => [
+            id,
+            { distance, full: costs[0], blur },
+          ]),
+        ),
+        result: share_out(people, budget, errors, scale),
+      };
+    return last.result;
+  };
+}
+
+const NEAREST = 0.05, // metres: what is nearer to the eye is not drawn
+  FARTHEST = 2;
+/**
+ * From where on to draw, `distance` metres from the nearest docent. The farther the better: how finely the
+ * picture can tell what lies in front, such as cloth on skin, depends on it (at 19 m: 0.4 mm, or 0.01 mm).
+ */
+export const near_of = (distance) =>
+  Math.min(FARTHEST, Math.max(NEAREST, distance * 0.1));
+
 export const BUDGETS = { least: 150_000, most: 3_000_000 };
 const SLOW = 18, // milliseconds a frame, as in the flight
   FAST = 17,

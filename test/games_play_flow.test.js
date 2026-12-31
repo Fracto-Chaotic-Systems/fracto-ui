@@ -82,7 +82,7 @@ test("development launch, Reset to prelude, explicit completion, repeated reset 
     Prelude = Symbol("prelude"),
     Settings = Symbol("settings"),
     Grass = Symbol("grass"),
-    Drawer = Symbol("drawer");
+    Drawer = Symbol("drawer"); // gear and drawer, SettingsDrawer.jsx
   vm.runInNewContext(code("GamesPlay.jsx"), {
     module,
     exports: module.exports,
@@ -91,9 +91,6 @@ test("development launch, Reset to prelude, explicit completion, repeated reset 
     ...h,
     INITIAL_PLAY_FLOW,
     play_flow_reducer,
-    settings_drawer_layout,
-    MIN_SETTINGS_POSITION: 0.5,
-    MAX_SETTINGS_POSITION: 0.95,
     GamesPlayInteractive: Interactive,
     GamesPlayTv: "tv",
     GamesPlayPrelude: Prelude,
@@ -101,20 +98,11 @@ test("development launch, Reset to prelude, explicit completion, repeated reset 
     GamesPlayIntroTitle: "intro-title",
     GamesPlaySettings: Settings,
     GamesPlayGrass: Grass,
-    AppSettings: { get: () => 0.7 },
     AppText: { get: (key) => key },
     styles: { SectionTitle: "h1" },
     useCrtMediaFeed: () => ({ playlist: [] }),
-    KEY_GAMES_PLAY_SETTINGS_POSITION: "position",
     KEY_GAMES_PLAY_TITLE: "play",
-    KEY_GAMES_PLAY_SETTINGS: "settings",
-    KEY_GAMES_PLAY_SETTINGS_TITLE: "Settings",
-    KEY_GAMES_PLAY_SETTINGS_CLOSE: "close",
-    Drawer,
-    ClickAwayListener: "clickaway",
-    FontAwesomeIcon: "icon",
-    faXmark: "x",
-    faGear: "gear",
+    SettingsDrawer: Drawer,
   });
   const render = () => {
     h.rewind();
@@ -143,7 +131,8 @@ test("development launch, Reset to prelude, explicit completion, repeated reset 
   assert.equal(find(Grass).props.key, "grass-0");
   assert.equal(find(Grass).props.introduction, false);
   const tv_key = find("tv").props.key;
-  tree.find((n) => n.props["aria-haspopup"] === "dialog").props.onClick();
+  assert.equal(find(Drawer).props.gear, true);
+  find(Drawer).props.on_open(true);
   tree = render();
   assert.equal(find(Drawer).props.open, true);
   find(Settings).props.on_reset();
@@ -155,7 +144,7 @@ test("development launch, Reset to prelude, explicit completion, repeated reset 
     !find(Grass),
     "Background reveal starts after the last word disappears",
   );
-  assert.ok(!tree.find((n) => n.props["aria-haspopup"] === "dialog"));
+  assert.equal(find(Drawer).props.gear, false);
   assert.equal(find("tv").props.visible, false);
   find(Prelude).props.on_prepare();
   tree = render();
@@ -195,7 +184,7 @@ test("development launch, Reset to prelude, explicit completion, repeated reset 
     "The same audio clock continues through confirmation",
   );
   assert.equal(find(Grass).props.introduction, true);
-  assert.ok(!tree.find((n) => n.props["aria-haspopup"] === "dialog"));
+  assert.equal(find(Drawer).props.gear, false);
   tree
     .find((node) => node.props.onKeyDownCapture)
     .props.onKeyDownCapture({
@@ -339,7 +328,11 @@ test("interactive sessions own fresh input, flight state and effect cleanups", (
     });
     const tree = module.exports.default({ width_px: 1000, height_px: 700 });
     const dashboard = nodes(tree).find((node) => node.type === "controls");
-    assert.equal(dashboard.props.auto_pilot, true, "fresh gameplay starts engaged");
+    assert.equal(
+      dashboard.props.auto_pilot,
+      true,
+      "fresh gameplay starts engaged",
+    );
     dashboard.props.on_auto_pilot_change(false);
     const stops = h.effects.map((effect) => effect());
     return {
@@ -363,4 +356,82 @@ test("interactive sessions own fresh input, flight state and effect cleanups", (
   assert.deepEqual(fresh.state.get_snapshot(), INITIAL_FLIGHT_STATE);
   assert.equal(fresh.input.get_snapshot().connected, false);
   second.stop();
+});
+
+test("the settings drawer opens from its gear, and closes from it, by Escape and by a click beside it", () => {
+  const h = hooks(),
+    module = { exports: {} },
+    saved = [];
+  let focused = 0;
+  vm.runInNewContext(code("SettingsDrawer.jsx"), {
+    module,
+    exports: module.exports,
+    React: Object.assign({ Fragment: "fragment" }, React),
+    styled,
+    ...h,
+    settings_drawer_layout,
+    MIN_SETTINGS_POSITION: 0.5,
+    MAX_SETTINGS_POSITION: 0.95,
+    AppSettings: {
+      get: () => 0.7,
+      on_settings_changed: (value) => saved.push(value),
+    },
+    AppText: { get: (key) => key },
+    KEY_GAMES_PLAY_SETTINGS_POSITION: "position",
+    KEY_GAMES_PLAY_SETTINGS: "settings",
+    KEY_GAMES_PLAY_SETTINGS_TITLE: "Settings",
+    KEY_GAMES_PLAY_SETTINGS_CLOSE: "close",
+    CoolSplitter: "splitter",
+    SPLITTER_TYPE_VERTICAL: "vertical",
+    SPLITTER_LAYOUT_FLOW: "flow",
+    SPLITTER_WIDTH_PX: 6,
+    Drawer: "drawer",
+    ClickAwayListener: "clickaway",
+    FontAwesomeIcon: "icon",
+    faXmark: "x",
+    faGear: "gear",
+  });
+  let open = false;
+  const inside = {},
+    gear_ref = {
+      current: { contains: (node) => node === inside, focus: () => focused++ },
+    };
+  const render = (props) => {
+    h.rewind();
+    const tree = nodes(
+      module.exports.default({
+        bounds: { width: 1000, height: 600 },
+        open,
+        on_open: (value) => (open = value),
+        gear_ref,
+        children: "content",
+        ...props,
+      }),
+    );
+    return {
+      gear: tree.find((n) => n.props["aria-haspopup"] === "dialog"),
+      find: (type) => tree.find((n) => n.type === type),
+    };
+  };
+  let view = render();
+  assert.equal(view.gear.props["aria-expanded"], false);
+  assert.equal(view.find("icon").props.icon, "gear");
+  view.gear.props.onClick();
+  view = render();
+  assert.equal(open, true);
+  assert.equal(view.find("icon").props.icon, "x");
+  assert.equal(view.find("drawer").props.slotProps.paper.style.width, 300);
+  view.find("splitter").props.on_change(600);
+  view = render();
+  assert.equal(view.find("drawer").props.slotProps.paper.style.width, 400);
+  assert.equal(saved.at(-1).position, 0.6);
+  view.find("clickaway").props.onClickAway({ target: inside });
+  assert.equal(open, true, "the gear closes by its own click");
+  view.find("clickaway").props.onClickAway({ target: {} });
+  assert.equal(open, false);
+  open = true;
+  view = render();
+  view.find("drawer").props.onKeyDown({ key: "Escape", stopPropagation() {} });
+  assert.deepEqual([open, focused], [false, 1]);
+  assert.equal(render({ gear: false }).gear, undefined);
 });

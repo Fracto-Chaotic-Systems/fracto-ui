@@ -5,7 +5,9 @@ import {
   PER_PIXEL,
   blur_of,
   create_budget,
+  create_sharing,
   first_budget,
+  near_of,
   pixels_of,
   share_out,
 } from "../src/pages/games/population/CrowdDetail.js";
@@ -117,6 +119,36 @@ test("detail does not flicker where two levels meet", () => {
   assert.equal(at(distance * 1.05, 1), 1);
   assert.equal(at(distance * 1.05, 0), 0);
   assert.equal(at(distance * 1.3, 0), 1);
+});
+
+test("swaying changes nobody's detail, moving and another budget do", () => {
+  const share = create_sharing(LEVEL_ERRORS),
+    scale = 4000,
+    at = (sway, budget = 400_000) =>
+      share(
+        crowd(23).map((one) => ({
+          ...one,
+          distance: 9 + one.id * 0.01 + sway * Math.sin(one.id * 7),
+        })),
+        budget,
+        scale,
+      ).levels,
+    first = at(0);
+  for (let t = 0; t < 60; t++)
+    assert.equal(at(0.1 * Math.sin(t), 400_000 + 500 * t), first);
+  assert.notEqual(at(0.5), first);
+  const now = at(0.5);
+  assert.notEqual(at(0.5, 600_000), now);
+  const less = at(0.5, 200_000);
+  assert.ok(
+    [...less.values()].reduce((sum, l) => sum + COSTS[l], 0) <= 200_000,
+  );
+});
+
+test("drawing begins farther away when everybody is far, and never in front of a face", () => {
+  assert.equal(near_of(0.3), 0.05);
+  assert.ok(near_of(18) > 1.5);
+  for (const d of [0.6, 2, 9, 40]) assert.ok(near_of(d) <= d * 0.1 + 1e-9);
 });
 
 /** Frames of `ms(value)` for some seconds. */

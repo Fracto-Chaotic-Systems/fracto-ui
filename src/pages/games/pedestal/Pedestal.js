@@ -205,6 +205,56 @@ export function letter_nameplates(model) {
 }
 
 /**
+ * The torch's light on one pedestal while a docent arrives: { set(0..1), dispose }. It comes on top of
+ * the white that ring and deck always give.
+ */
+export function create_arrival_light(root, colour, shaft = null) {
+  const own = [],
+    glowing = [];
+  root.traverse((part) => {
+    const much = { light: 2.4, "white metal": 0.3 }[part.material?.name];
+    if (!part.isMesh || !much) return;
+    part.material = part.material.clone();
+    own.push(part.material);
+    glowing.push({
+      emissive: part.material.emissive,
+      rest: part.material.emissive.clone(),
+      much,
+    });
+  });
+  if (!shaft) own.push((shaft = beam_geometry()));
+  const glow = new THREE.MeshBasicMaterial({
+      color: colour,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }),
+    beam = new THREE.Mesh(shaft, glow);
+  own.push(glow);
+  root.add(beam);
+  const set = (amount) => {
+    for (const { emissive, rest, much } of glowing)
+      emissive
+        .copy(colour)
+        .multiplyScalar(much * amount)
+        .add(rest);
+    glow.opacity = 0.3 * amount;
+    beam.visible = amount > 0.002;
+  };
+  set(0);
+  return {
+    set,
+    dispose() {
+      for (const item of own) item.dispose();
+      beam.removeFromParent();
+    },
+  };
+}
+
+/**
  * Loads the model once and makes pedestals of it.
  * `create({ code, hue })` gives { root, light(0..1), detail(level), dispose }; `costs`: the
  * triangles of one pedestal at each level.
@@ -261,48 +311,14 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
       root.traverse((part) => part.isMesh && parts.push(part));
       let level = 0,
         plate_list = null; // its own, full
-      const copy = (name) => {
-        const part = root.getObjectByName(name);
-        part.material = part.material.clone();
-        part.material.userData.rest = part.material.emissive.clone();
-        own.push(part.material);
-        return part.material;
-      };
       const plate = root.getObjectByName("designation");
       own.push(...letter_nameplate(plate, code));
       plate_list = plate.geometry.index;
-      const ring = copy("light"),
-        deck = copy("platform"),
-        glow = new THREE.MeshBasicMaterial({
-          color: colour,
-          vertexColors: true,
-          transparent: true,
-          opacity: 0,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          toneMapped: false,
-        }),
-        beam = new THREE.Mesh(shaft, glow);
-      own.push(glow);
-      root.add(beam);
-      const light = (amount) => {
-        // over the white they always give
-        for (const [part, much] of [
-          [ring, 2.4],
-          [deck, 0.3],
-        ])
-          part.emissive
-            .copy(colour)
-            .multiplyScalar(much * amount)
-            .add(part.userData.rest);
-        glow.opacity = 0.3 * amount;
-        beam.visible = amount > 0.002;
-      };
-      light(0);
+      const arrival = create_arrival_light(root, colour, shaft);
       return {
         root,
         colour,
-        light,
+        light: arrival.set,
         detail(next) {
           if (next === level) return;
           level = next;
@@ -317,6 +333,7 @@ export async function load_pedestals(renderer, url = pedestal_url()) {
         dispose() {
           // the rougher lists are everybody's
           root.getObjectByName("designation").geometry.setIndex(plate_list);
+          arrival.dispose();
           for (const item of own) item.dispose();
           root.removeFromParent();
         },

@@ -357,6 +357,27 @@ export const KEY_GAMES_CHARACTERS = `${GAMES_FOLDER}/characters`;
 export const KEY_GAMES_CHARACTERS_TITLE = `${GAMES_FOLDER}/characters_title`;
 export const KEY_GAMES_POPULATION = `${GAMES_FOLDER}/population`;
 export const KEY_GAMES_POPULATION_TITLE = `${GAMES_FOLDER}/population_title`;
+export const TORCH_ROOM_TEXT = Object.fromEntries(
+  [
+    "design_mode",
+    "shown",
+    "part_walls",
+    "part_door",
+    "part_pedestals",
+    "part_beams",
+    "part_docents",
+    "light",
+    "movement",
+    "play",
+    "arrive",
+    "face_door",
+    "help",
+    "picked",
+    "budget",
+    "budget_help",
+    "triangles",
+  ].map((key) => [key, `${GAMES_FOLDER}/torch_room/${key}`]),
+);
 export const POPULATION_TEXT = Object.fromEntries(
   [
     "view",
@@ -1680,6 +1701,25 @@ export const APP_GAMES_TEXT = {
   [KEY_GAMES_CHARACTERS_TITLE]: "all characters",
   [KEY_GAMES_POPULATION]: "docents",
   [KEY_GAMES_POPULATION_TITLE]: "all docents",
+  [TORCH_ROOM_TEXT.design_mode]: "Design mode",
+  [TORCH_ROOM_TEXT.shown]: "shown",
+  [TORCH_ROOM_TEXT.part_walls]: "walls",
+  [TORCH_ROOM_TEXT.part_door]: "door and torches",
+  [TORCH_ROOM_TEXT.part_pedestals]: "pedestals",
+  [TORCH_ROOM_TEXT.part_beams]: "beams of empty pedestals",
+  [TORCH_ROOM_TEXT.part_docents]: "docents",
+  [TORCH_ROOM_TEXT.light]: "added light",
+  [TORCH_ROOM_TEXT.movement]: "movement",
+  [TORCH_ROOM_TEXT.play]: "play",
+  [TORCH_ROOM_TEXT.arrive]: "drop in again",
+  [TORCH_ROOM_TEXT.face_door]: "face the door",
+  [TORCH_ROOM_TEXT.help]:
+    "Drag to turn, scroll to come nearer. Click a docent for its room code.",
+  [TORCH_ROOM_TEXT.picked]: "Docent of {code}",
+  [TORCH_ROOM_TEXT.budget]: "triangle budget",
+  [TORCH_ROOM_TEXT.budget_help]:
+    "The most triangles to draw, room and docents together. The room is always drawn in full, and the nearest docents get the finest detail. Automatic finds what this device can draw smoothly.",
+  [TORCH_ROOM_TEXT.triangles]: "{count} triangles drawn, {overall} overall",
   [POPULATION_TEXT.view]: "Docents",
   [POPULATION_TEXT.loading]: "Loading docents…",
   [POPULATION_TEXT.load_failed]:

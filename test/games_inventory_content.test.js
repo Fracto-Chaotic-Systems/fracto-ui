@@ -53,6 +53,9 @@ function fixture(assets = []) {
       AppText: { get: (key) => key },
       INVENTORY_TEXT: text,
       INVENTORY_CATALOG_TEXT: text,
+      TORCH_ROOM_TEXT: text,
+      TorchRoomDesign: "torch-room",
+      layout_of: (id) => (id.startsWith("torch-room-") ? {} : null),
       create_inventory_scene: () => ({}),
       DEFAULT_INVENTORY_PREVIEW: {},
       catalog_category_kind,
@@ -140,4 +143,26 @@ test("a page can own folder selection; the details panel follows it", () => {
   );
   f.find(tree, "tree").props.on_folder_select("Other");
   assert.deepEqual(chosen, ["Other"]);
+});
+
+test("torch rooms open in design mode, and can be looked at as the bare model", () => {
+  const { render, find } = fixture([
+      { id: "torch-room-09", name: "Torch room 9" },
+    ]),
+    props = { category: "area" };
+  let tree = render(props);
+  assert.ok(find(tree, "torch-room"));
+  assert.equal(find(tree, "scale-controls"), undefined);
+  const { onChange } = find(tree, "input").props;
+  onChange({ target: { checked: false } });
+  tree = render(props);
+  assert.equal(find(tree, "torch-room"), undefined);
+  assert.ok(find(tree, "scale-controls"));
+});
+
+test("other areas have no design mode", () => {
+  const { render, find } = fixture([{ id: "meadow", name: "Meadow" }]),
+    tree = render({ category: "area" });
+  assert.equal(find(tree, "torch-room"), undefined);
+  assert.ok(find(tree, "scale-controls"));
 });

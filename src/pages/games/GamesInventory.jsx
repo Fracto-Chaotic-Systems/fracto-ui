@@ -6,6 +6,8 @@ import {
   PreviewLightingControls,
   PreviewFlameColor,
 } from "./InventoryPreviewControls.jsx";
+import TorchRoomDesign from "./torchroom/TorchRoomDesign.jsx";
+import { layout_of } from "./torchroom/RoomStage.js";
 import InventoryRigControls from "./InventoryRigControls.jsx";
 import MaterialMetadataPanel from "./MaterialMetadataPanel.jsx";
 import InventoryMediaPreview, {
@@ -31,6 +33,7 @@ import useInventoryAssets from "./useInventoryAssets.js";
 import {
   INVENTORY_TEXT,
   INVENTORY_CATALOG_TEXT,
+  TORCH_ROOM_TEXT,
 } from "../../text/GamesText.jsx";
 import {
   create_inventory_scene,
@@ -151,6 +154,11 @@ export default function GamesInventory({
   const [midi_transport_host, set_midi_transport_host] = useState(null);
   const [expression_controls_host, set_expression_controls_host] =
     useState(null);
+  // Torch rooms open in design mode, with their docents, or as the bare model.
+  const [room_controls_host, set_room_controls_host] = useState(null);
+  const [design_mode, set_design_mode] = useState(true);
+  const torch_room = model && !!asset && !!layout_of(asset.id),
+    designing = torch_room && design_mode;
   const [reset, set_reset] = useState(0),
     [retry, set_retry] = useState(0);
   const set_option = (key, value) =>
@@ -269,6 +277,13 @@ export default function GamesInventory({
                       controls_host={expression_controls_host}
                       on_changed={(id) => inventory.reload(id)}
                     />
+                  ) : designing ? (
+                    <TorchRoomDesign
+                      asset={asset}
+                      retry={retry}
+                      on_status={set_status}
+                      controls_host={room_controls_host}
+                    />
                   ) : (
                     <InventoryPreview
                       asset={asset}
@@ -305,7 +320,7 @@ export default function GamesInventory({
                     role="region"
                     aria-label={AppText.get(INVENTORY_CATALOG_TEXT.title)}
                   >
-                    {model && (
+                    {model && !designing && (
                       <InventoryCaption>
                         {text(options.reference ? "units" : "units_grid")}
                       </InventoryCaption>
@@ -395,7 +410,23 @@ export default function GamesInventory({
                     <div ref={set_midi_controls_host} />
                   </>
                 )}
-                {asset && !selected_folder && model && (
+                {torch_room && !selected_folder && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={design_mode}
+                      onChange={(event) => {
+                        set_status("loading");
+                        set_design_mode(event.target.checked);
+                      }}
+                    />{" "}
+                    {AppText.get(TORCH_ROOM_TEXT.design_mode)}
+                  </label>
+                )}
+                {designing && !selected_folder && (
+                  <div ref={set_room_controls_host} />
+                )}
+                {asset && !selected_folder && model && !designing && (
                   <>
                     {status === "ready" && model_info?.material_repairs > 0 && (
                       <InventoryCaption>

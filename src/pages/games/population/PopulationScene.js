@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { create_budget, first_budget, share_out } from "./CrowdDetail.js";
+import {
+  create_budget,
+  create_sharing,
+  first_budget,
+  near_of,
+} from "./CrowdDetail.js";
 import {
   create_character,
   create_kit_materials,
@@ -33,6 +38,7 @@ const TORCHLIGHT = 0.5; // of a torch in the hand, as a lamp's strength
 
 const TELL_MS = 500;
 const ROUND = 1.1; // metres about the hips that hold all of a docent, hair and hop
+const LEAVES = 1.15; // times that, before somebody in sight counts as out of it
 const WORK_MS = 8; // a frame, for the kit's rougher versions; more while docents are assembled
 let found = null; // the budget that suited this device, for the next scene
 
@@ -44,7 +50,9 @@ const device = () => ({
 
 /** The unsteady light of a flame, about 0.8 to 1. */
 const flicker = (t) =>
-  0.9 + 0.06 * Math.sin(t * 9.1) * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 17.3);
+  0.9 +
+  0.06 * Math.sin(t * 9.1) * Math.sin(t * 2.3) +
+  0.04 * Math.sin(t * 17.3);
 
 const PEDESTAL = { at: [0, 0, 0], turn: 0 };
 /** Where a movement is to be looked at, from the pedestal: { at, turn }, in the kit's axes. */
@@ -58,7 +66,10 @@ export const stage_of = (movement) => movement?.stage ?? PEDESTAL;
  * playing "drop" does it over and over. `perform(script)` plays a script instead
  * (KitScript.js); `on_step` hears which of its steps the first docent is at.
  * Triangles are shared out by distance within a budget (CrowdDetail.js); `on_detail` hears
- * { triangles, budget } as drawn, budget null without one.
+ * { triangles, budget, overall }: as drawn, without what is drawn for shadows only; budget null without one;
+ * overall: all that is there, in full detail, in sight or not.
+ * `room`: a torch room to stand in, everybody on their own pedestal (torchroom/RoomStage.js), instead of
+ * lines on a strip of it.
  */
 export function create_population_scene(
   host,
@@ -72,6 +83,7 @@ export function create_population_scene(
     on_pick,
     on_step,
     on_detail,
+    room = null,
   },
 ) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -87,7 +99,7 @@ export function create_population_scene(
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60),
     controls = new OrbitControls(camera, canvas);
   controls.minDistance = 0.3;
-  controls.maxDistance = 25;
+  controls.maxDistance = room ? 45 : 25;
   controls.maxPolarAngle = Math.PI * 0.55;
   // Soft and even: hard shadows in the cheeks make a kind face look grim. The lamps stand
   // low and the ground gives light back, or the chest, which faces up, looks like another
@@ -109,6 +121,7 @@ export function create_population_scene(
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.002;
+  ground.visible = !room;
   scene.add(ground);
 
   // -- what they stand on
@@ -118,8 +131,18 @@ export function create_population_scene(
     // a few lights of the torches' colour, lent to whoever is arriving
     lamps = Array.from({ length: 3 }, () => new THREE.PointLight(0, 0, 3, 1.6));
   let make = null; // makes pedestals, once the model is there
-  scene.add(floor.root, ...lamps);
-  load_pedestals(renderer).then(
+  const crowd = new THREE.Group(); // the docents and their shadows
+  scene.add(...lamps, crowd);
+  if (room) {
+    room.attach(renderer);
+    scene.add(room.root);
+  } else scene.add(floor.root);
+  const arriving_as = room?.arrival ?? {
+    at: arrival_at,
+    touch: TOUCH_SECONDS,
+    seconds: ARRIVAL_SECONDS,
+  };
+  (room ? Promise.resolve(room.pedestals) : load_pedestals(renderer)).then(
     (made) => {
       if (disposed) return made.dispose();
       make = made;
@@ -163,17 +186,67 @@ export function create_population_scene(
   // -- how much detail
   const budget = create_budget(found ?? first_budget(device())),
     rough = detail_of(kit),
+    share_out = create_sharing(LEVEL_ERRORS),
     view = new THREE.Frustum(),
     sphere = new THREE.Sphere(),
     seen_through = new THREE.Matrix4();
   let choice = "auto", // or a number of triangles, or "full"
     limited = false,
     scenery = 0, // triangles that are not docents
+    for_shadows = 0, // drawn into the shadow maps, of a few lamps by turns
     told = -Infinity,
     later = null, // when there is more to tell
     said = "";
   const allowed = () =>
     choice === "auto" ? budget.value : choice === "full" ? Infinity : choice;
+  // The renderer counts them with the picture, but their number is another in every frame.
+  const draw_shadows = renderer.shadowMap.render;
+  renderer.shadowMap.render = (...all) => {
+    const { render } = renderer.info,
+      before = render.triangles;
+    draw_shadows.apply(renderer.shadowMap, all);
+    for_shadows = render.triangles - before;
+  };
+  /** Triangles of all that is there, in full detail. */
+  function count_all() {
+    let sum = 0;
+    const count = (part) => {
+      if (part === crowd) return;
+      const { geometry } = part;
+      if (part.isMesh && geometry)
+        sum +=
+          ((geometry.index ?? geometry.attributes.position)?.count ?? 0) *
+          ((part.isInstancedMesh ? part.count : geometry.instanceCount) ?? 1);
+      part.children.forEach(count);
+    };
+    count(scene);
+    sum /= 3;
+    for (const { character } of present.values())
+      sum += character.costs?.[0] ?? character.full_cost;
+    // on their own these are drawn at the level of whoever stands there
+    for (const [id] of room ? [] : pedestals)
+      sum +=
+        (make?.costs[0] ?? 0) -
+        (make?.costs[present.get(id)?.character.level ?? 0] ?? 0);
+    return Math.round(sum);
+  }
+  /** What is far away is told apart as finely as what is near. */
+  function set_near() {
+    let distance = Infinity;
+    for (const { place } of wanted)
+      distance = Math.min(
+        distance,
+        Math.hypot(
+          camera.position.x - place.x,
+          camera.position.y - place.y - 0.7,
+          camera.position.z - place.z,
+        ) - ROUND,
+      );
+    const near = near_of(Number.isFinite(distance) ? distance : 0);
+    if (near === camera.near) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
   /** Decides, for every frame, who is in sight and who gets how much detail. */
   function share() {
     camera.updateMatrixWorld();
@@ -191,7 +264,7 @@ export function create_population_scene(
         sphere.center.copy(character.root.position);
         sphere.center.y += character.height * 0.5;
       }
-      sphere.radius = ROUND;
+      sphere.radius = ROUND * (item.sees ? LEAVES : 1);
       const sees = view.intersectsSphere(sphere);
       character.out_of_sight(!sees);
       item.sees = sees;
@@ -224,7 +297,6 @@ export function create_population_scene(
         ),
       })),
       choice === "full" ? Infinity : allowed() - scenery,
-      LEVEL_ERRORS,
       choice === "full" ? Infinity : scale,
     );
     limited = result.limited;
@@ -235,7 +307,7 @@ export function create_population_scene(
   }
   /** After a frame: what it cost, and whether the device keeps up. */
   function measure(now) {
-    const { triangles } = renderer.info.render;
+    const triangles = renderer.info.render.triangles - for_shadows;
     let docents = 0;
     for (const item of present.values()) {
       const { character } = item;
@@ -263,7 +335,11 @@ export function create_population_scene(
     }
     told = now;
     said = line;
-    on_detail?.({ triangles, budget: Number.isFinite(most) ? most : null });
+    on_detail?.({
+      triangles,
+      budget: Number.isFinite(most) ? most : null,
+      overall: count_all(),
+    });
   }
   const report = (name) => !disposed && on_status?.(name);
   const dropping = () =>
@@ -294,11 +370,12 @@ export function create_population_scene(
         pedestal.dispose();
         pedestals.delete(id);
       }
-    floor.lay(
-      lines,
-      family ? team_width(lines) : 1.3,
-      wanted.length ? pattern_hue(kit, wanted[0].person.world) : 0,
-    );
+    if (!room)
+      floor.lay(
+        lines,
+        family ? team_width(lines) : 1.3,
+        wanted.length ? pattern_hue(kit, wanted[0].person.world) : 0,
+      );
     if (!make) return;
     for (const { person, place } of wanted) {
       if (!pedestals.has(person.id)) {
@@ -315,12 +392,14 @@ export function create_population_scene(
   /** Where a docent stands: with its feet in the middle of the deck. */
   const stand = (root, place) => {
     const { at, turn } = stage_of(movement),
-      way = THREE.MathUtils.degToRad(turn);
+      faces = place.turn ?? 0,
+      way = THREE.MathUtils.degToRad(turn) + faces,
+      [c, s] = [Math.cos(faces), Math.sin(faces)];
     root.rotation.z = way;
     root.position.set(
-      place.x + at[0] - FEET * Math.sin(way),
+      place.x + at[0] * c - at[1] * s - FEET * Math.sin(way),
       place.y + (make ? PEDESTAL_HEIGHT + at[2] : 0),
-      place.z - at[1] - FEET * Math.cos(way),
+      place.z - at[0] * s - at[1] * c - FEET * Math.cos(way),
     );
   };
   const take_places = () => {
@@ -344,7 +423,7 @@ export function create_population_scene(
     remove(person.id);
     stand(character.root, place);
     character.root.userData.id = person.id;
-    scene.add(character.root);
+    crowd.add(character.root);
     // waiting for its row; nobody drops onto a pedestal to be seen beside it
     const arriving =
       family && !known && !script && !movement?.stage ? -Infinity : null;
@@ -353,7 +432,7 @@ export function create_population_scene(
         rods_of(kit.joint, character.body, character.height),
       ),
       item = { character, shadow, key: version, place, arriving };
-    scene.add(shadow.root);
+    crowd.add(shadow.root);
     lay_shadow(item);
     present.set(person.id, item);
     // in a family nobody moves in step
@@ -370,7 +449,7 @@ export function create_population_scene(
   const falling = () =>
     [...present.values()].some(
       ({ arriving }) =>
-        Number.isFinite(arriving ?? NaN) && arriving < TOUCH_SECONDS + 0.2,
+        Number.isFinite(arriving ?? NaN) && arriving < arriving_as.touch + 0.2,
     );
 
   /** One moment of an arrival. Whoever chose to play the drop sees it, others may ask for calm. */
@@ -380,10 +459,14 @@ export function create_population_scene(
     item.arriving += delta;
     const at = quiet()
       ? { drop: Infinity, light: quiet_light_at(item.arriving) }
-      : arrival_at(item.arriving);
+      : arriving_as.at(item.arriving);
     character.root.visible = at.drop !== null;
     pedestals.get(character.id)?.light(at.light);
-    if (item.arriving >= ARRIVAL_SECONDS) {
+    if (room) {
+      stand(character.root, item.place);
+      character.root.position.y += at.above ?? 0;
+    }
+    if (item.arriving >= arriving_as.seconds) {
       item.arriving = null;
       pedestals.get(character.id)?.light(0);
     }
@@ -393,11 +476,13 @@ export function create_population_scene(
   const lit_for = (item) => (script ? item.since : item.arriving) ?? -Infinity;
   const shine = () => {
     const lit = [...present.values()]
-      .filter((item) => lit_for(item) > 0 && lit_for(item) < ARRIVAL_SECONDS)
+      .filter(
+        (item) => lit_for(item) > 0 && lit_for(item) < arriving_as.seconds,
+      )
       .sort(
         (a, b) =>
-          Math.abs(lit_for(a) - TOUCH_SECONDS) -
-          Math.abs(lit_for(b) - TOUCH_SECONDS),
+          Math.abs(lit_for(a) - arriving_as.touch) -
+          Math.abs(lit_for(b) - arriving_as.touch),
       );
     // the lamps that are left go to the torches in their hands, the nearest first
     const flames = [...present.values()]
@@ -416,7 +501,7 @@ export function create_population_scene(
         ? 1.1 *
           (quiet()
             ? quiet_light_at(lit_for(item))
-            : arrival_at(lit_for(item)).light)
+            : arriving_as.at(lit_for(item)).light)
         : 0;
       if (!pedestal) {
         const flame = flames.shift();
@@ -428,9 +513,9 @@ export function create_population_scene(
       }
       lamp.color.copy(pedestal.colour);
       lamp.position.set(
-        item.place.x,
+        item.place.x + 0.3 * Math.sin(item.place.turn ?? 0),
         item.place.y + PEDESTAL_HEIGHT + 0.25,
-        item.place.z + 0.3,
+        item.place.z + 0.3 * Math.cos(item.place.turn ?? 0),
       );
     });
   };
@@ -516,6 +601,7 @@ export function create_population_scene(
     let arrivals = false;
     if (!rough.ready)
       rough.work(Math.max(queue.length ? WORK_MS * 5 : WORK_MS, delta * 400));
+    set_near();
     share();
     if (script) perform();
     for (const item of script ? [] : present.values()) {
@@ -554,7 +640,16 @@ export function create_population_scene(
       character.root.updateMatrixWorld();
       shadow.follow(character.bones);
     }
+    if (room)
+      for (const [id, { character, arriving }] of present)
+        pedestals.get(id)?.stand?.(
+          crowd.visible &&
+            character.root.visible &&
+            !movement?.stage && // there it is beside the pedestal
+            (arriving === null || arriving >= arriving_as.touch),
+        );
     controls.update();
+    room?.update(playing ? delta : 0, camera, renderer.domElement.height);
     renderer.render(scene, camera);
     measure(now);
     if (
@@ -573,7 +668,8 @@ export function create_population_scene(
     unframed = !!script && !present.size;
     const one = wanted[0]?.person,
       tall = one?.genes[kit.height.gene] ?? 1.3;
-    if (family) {
+    if (room) room.look(camera, controls);
+    else if (family) {
       const { y, z } = lines.at(-1),
         wide = team_width(lines),
         tall = 1.75 + y,
@@ -672,8 +768,14 @@ export function create_population_scene(
       family = many;
       failed = false;
       if (other) [...present.keys()].forEach(remove);
-      lines = team_lines(people);
-      const places = many ? team_places(lines) : [{ x: 0, y: 0, z: 0, row: 0 }];
+      lines = room ? [] : team_lines(people);
+      const places = room
+        ? people
+            .map((person) => ({ person, ...room.place_of(person.id) }))
+            .sort((a, b) => a.row - b.row)
+        : many
+          ? team_places(lines)
+          : [{ x: 0, y: 0, z: 0, row: 0 }];
       wanted = (many ? places.map(({ person }) => person) : people).map(
         (person, i) => ({
           person,
@@ -763,6 +865,16 @@ export function create_population_scene(
       wake();
     },
     look,
+    /** Only the stage, without anybody on it, or not. */
+    set_crowd(visible) {
+      crowd.visible = visible;
+      wake();
+    },
+    /** What of the room is shown (`ROOM_PARTS`). */
+    set_parts(parts) {
+      room?.set_parts(parts);
+      wake();
+    },
     /** Looks from one point at another, in metres. */
     eye(from, to) {
       camera.position.set(...from);
@@ -806,6 +918,7 @@ export function create_population_scene(
       set_stage();
       make?.dispose();
       floor.dispose();
+      room?.dispose();
       shadows.dispose();
       ground.geometry.dispose();
       ground.material.dispose();

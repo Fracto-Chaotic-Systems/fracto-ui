@@ -106,6 +106,17 @@ test("every pedestal of a room gets the same beam, and the stone their light", (
   assert.equal(beams.length, 2);
   assert.equal(beams[0].geometry, beams[1].geometry);
   assert.ok(beams.every(({ userData }) => userData.inventory_effect));
+  // Each has its own strength, though they share a material.
+  const { uStrength } = beams[0].material.uniforms;
+  beams[0].userData.level = 0.25;
+  for (const [i, strength] of [
+    [0, BEAM.strength / 4],
+    [1, BEAM.strength],
+  ]) {
+    beams[i].onBeforeRender();
+    assert.equal(uStrength.value, strength);
+    assert.ok(beams[i].material.uniformsNeedUpdate);
+  }
   assert.equal(beams[0].material, beams[1].material);
   assert.ok(BEAM.strength < 0.03, "far fainter than an arrival");
   // Parallel, as wide as the white of the deck, and up into the dark.

@@ -21,6 +21,7 @@ export const KEY_GAMES_SECTION = `${GAMES_FOLDER}/games_section`;
 export const KEY_GAMES_LAYOUTS_SELECTION = `${GAMES_FOLDER}/layouts_selection`;
 export const KEY_GAMES_POPULATION_SELECTION = `${GAMES_FOLDER}/population_selection`;
 export const KEY_GAMES_POPULATION_DETAIL = `${GAMES_FOLDER}/population_detail`;
+export const KEY_GAMES_TORCH_ROOM_DETAIL = `${GAMES_FOLDER}/torch_room_detail`;
 export const KEY_GAMES_POPULATION_EFFECTS = `${GAMES_FOLDER}/population_effects`;
 export const KEY_GAMES_POPULATION_TREE_STATE = `${GAMES_FOLDER}/population_tree_state`;
 export const KEY_GAMES_LAYOUTS_TREE_STATE = `${GAMES_FOLDER}/layouts_tree_state`;
@@ -69,6 +70,13 @@ export const APP_GAMES_SETTINGS = {
     default_value: "world:3",
     description:
       "selected entry of the docents tree (torch:<t>, world:<n> or a room code, W5-N2b); a small team on a first visit",
+    persist: true,
+  },
+  [KEY_GAMES_TORCH_ROOM_DETAIL]: {
+    data_type: TYPE_STRING,
+    default_value: "auto",
+    description:
+      "how many triangles design mode of a torch room may draw: auto (as the device keeps up), a number, or full",
     persist: true,
   },
   [KEY_GAMES_POPULATION_DETAIL]: {
@@ -192,7 +200,7 @@ export const APP_GAMES_SETTINGS = {
     data_type: TYPE_NUMBER,
     default_value: 0.7,
     description:
-      "settings drawer left-edge fraction of game play content width (0.5–0.95); default 0.7 gives a 30% drawer width",
+      "settings drawer left-edge fraction of the picture's width, on the play page and in every full-screen 3D display (0.5–0.95); default 0.7 gives a 30% drawer width",
     persist: true,
   },
   [KEY_GAMES_WORDNET_SPLITTER_POS_PX]: {

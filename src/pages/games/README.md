@@ -809,7 +809,10 @@ See [controllers/README.md](controllers/README.md).
   restores focus to the gear. Clicking outside the drawer also closes it while
   preserving focus on the clicked control. Portaled settings menus count as
   inside the drawer, and the gear continues to toggle it. GamesPlay owns the
-  drawer's open state.
+  drawer's open state. Gear and drawer are `SettingsDrawer.jsx`, shared with every 3D picture that fills
+  the screen: `FullScreenDisplay.jsx` (with `useFullScreen.js`) wraps a scene, shows the gear in full screen
+  only, and gives the switch for it; the width of the drawer is one setting for all. `SettingsStyles.jsx`
+  has the sections, switches and sliders in it. First used by the torch rooms' design mode.
 - GamesPlaySettings.jsx owns the drawer's collapsible settings sections. The
   first section, **display**, starts collapsed and reveals a **full screen**
   switch when expanded.
@@ -1261,7 +1264,8 @@ list shows no effects. Fire always rises along world up, so a model mounted at a
 angle keeps a vertical flame. `effects/` renders them (see its README). A model whose nodes carry the glTF extra
 `casts_shadow` (the torch rooms: torches and doorway) gets shadows from its own fires in the
 preview, which then dims its daylight to a quarter (`InventoryShadows.js`; two
-fires in each picture draw their shadows anew, by turns). The materials preview
+fires in each picture draw their shadows anew, by turns). Torch rooms open in design mode instead, with
+their docents (`torchroom/`, see its README); a checkbox leads to the bare model. The materials preview
 attaches them to the model, runs its animation loop for them, and offers a
 preview-only Flame color choice (with a swatch) over the same cardinalities.
 

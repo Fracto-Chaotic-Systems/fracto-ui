@@ -36,3 +36,40 @@ export function arrival_at(seconds) {
 /** Without movement, for those who asked for less of it: only the light, softly. */
 export const quiet_light_at = (seconds) =>
   0.5 * ease(seconds / 0.6) * (1 - ease((seconds - 0.9) / FADE));
+
+const CLIP = 1.93; // metres from which "drop" itself falls, and
+const PULL = (2 * CLIP) / FALL ** 2; // how fast it gets faster
+/**
+ * The same from further up, `height` metres: { at(seconds), touch, seconds }. `at` also says how far
+ * `above` its fall in "drop" the docent is, in metres. It falls freely all the way, and as it lands it
+ * is in "drop" as ever.
+ */
+export function long_arrival(height) {
+  const fall = Math.sqrt((2 * height) / PULL),
+    before = max(0, fall - FALL), // it falls so long before "drop" begins
+    touch = WAIT + before + FALL;
+  return {
+    touch,
+    seconds: ARRIVAL_SECONDS + before,
+    at(seconds) {
+      const falling = seconds - WAIT,
+        drop = falling - before,
+        of = (from, part) => from * (1 - min(1, max(0, part)) ** 2);
+      return {
+        // the light is there when the fall begins, and brightest as it ends
+        light: arrival_at(
+          falling < 0
+            ? seconds
+            : WAIT +
+                max(0, min(falling / fall, 1) * FALL) +
+                max(0, falling - fall),
+        ).light,
+        drop: falling >= 0 ? max(0, drop) : null,
+        above:
+          falling >= 0
+            ? max(0, of(height, falling / fall) - of(CLIP, drop / FALL))
+            : 0,
+      };
+    },
+  };
+}

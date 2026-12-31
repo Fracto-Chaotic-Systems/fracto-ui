@@ -95,10 +95,9 @@ function mount({
       return [states[index], (value) => (states[index] = value)];
     },
     useEffect: (effect) => effects.push(effect),
-    styled: Object.assign(() => () => "label", {
-      details: () => "details",
-      label: () => "label",
-    }),
+    SettingsSection: "details",
+    ToggleItem: "label",
+    SliderItem: "label",
     Switch: "switch",
     AppText: { get: (key) => key },
     AppSettings: {
