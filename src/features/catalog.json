@@ -2793,18 +2793,13 @@
         "text": "all expressions",
         "source": "src/text/GamesText.jsx"
       },
-      "settings": [
-        {
-          "key": "games/hand_drafts",
-          "source": "src/settings/GamesSettings.jsx"
-        }
-      ],
+      "settings": [],
       "availability": "implemented",
       "purpose": "Browse facial expression recipes and preview ARKit face-shape weights on a catalog character; save edited expressions and variants.",
       "inputs": [
         "Character selection, expression intensity, family and the face-shape controls of that family",
         "Save expression weights, create variants and capture thumbnails",
-        "Hands: shape a docent's hand for each letter by pulling its fingers, turning joints by rings, or with sliders; undo; views; stop at touch"
+        "Hands: shape a docent's hand for each letter by pulling its fingers, turning joints by rings, or with sliders; bend and turn the wrist; positions in time for letters that move; play them, or a double letter; undo; views; stop at touch"
       ],
       "access": "service-api",
       "environment": [],
@@ -2962,12 +2957,7 @@
         "text": "all areas",
         "source": "src/text/GamesText.jsx"
       },
-      "settings": [
-        {
-          "key": "games/torch_room_detail",
-          "source": "src/settings/GamesSettings.jsx"
-        }
-      ],
+      "settings": [],
       "availability": "implemented",
       "purpose": "Browse database-registered areas with shared model preview, import and attribution tools.",
       "inputs": [

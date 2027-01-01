@@ -3,8 +3,11 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   DIGITS,
+  DIRECTIONS,
   REST,
+  WRIST_LIMITS,
   axes_of,
+  bend_to,
   depth_of,
   is_shape,
   lie_on,
@@ -14,12 +17,40 @@ import {
   pose_hand,
   pull_to,
   reach,
+  reach_wrist,
   rounded,
   shape_of_known,
   slide_to,
+  straight_up,
   swap_arms,
   until_touch,
+  turn_wrist,
+  wrist_axes,
+  wrist_of,
+  wrist_turn,
 } from "../src/pages/games/pose/HandPose.js";
+import {
+  split_at_arm,
+  stands_before,
+} from "../src/pages/games/pose/DocentGhost.js";
+import {
+  SHAKE_SECONDS,
+  add_position,
+  motion_at,
+  positions_of,
+  remove_position,
+  seconds_of,
+  shake_at,
+  with_position,
+  with_step,
+} from "../src/pages/games/pose/HandMotion.js";
+import {
+  ARM_LIMITS,
+  centimetre_of,
+  from_character,
+  raise_to_sign,
+  to_hand_from_shoulder,
+} from "../src/pages/games/pose/SigningArm.js";
 import { create_hand_shapes } from "../src/pages/games/pose/HandShapes.js";
 import { serialize_persisted_object } from "../src/settings/AppSettingsPersistence.js";
 import {
@@ -120,6 +151,7 @@ test("a fingertip that is pulled comes under the pointer, within what joints can
   });
   far.forEach((angles, joint) =>
     angles.forEach((x, k) => {
+      if (joint && k) return; // turned aside by the hinge
       const [least, most] = limits_of(hand, "index", joint)[k];
       assert.ok(x >= least - 1e-9 && x <= most + 1e-9);
     }),
@@ -208,6 +240,60 @@ test("a fingertip that has come close to something comes to lie on it", () => {
       depth_of(hand, "index", near) + 1e-4,
   );
   assert.equal(lie_on(hand, "index", REST.fingers), REST.fingers.index);
+});
+
+test("a finger curves inward as it closes, and points straight up when it is straight", () => {
+  const fist = [
+      [43, 18.7, -13.1],
+      [92.5, 32.2, -33.6],
+      [52.1, 25.6, -12.7],
+    ],
+    open = [1, 2].reduce(
+      (angles, joint) => bend_to(hand, "pinky", angles, joint, 0),
+      fist,
+    );
+  open.slice(1).forEach((angles) => close(angles, [0, 0, 0], 1e-3));
+  // closed again it curves as before, and more the more it closes
+  const again = bend_to(hand, "pinky", open, 1, 92.5);
+  close(again[1], fist[1], 0.5);
+  const half = bend_to(hand, "pinky", open, 1, 45)[1][1];
+  assert.ok(half > 10 && half < 32.2);
+  // one that was bent without it stays as it was made
+  const plain = [
+    [40, 0, 0],
+    [60, 0, 0],
+    [20, 0, 0],
+  ];
+  assert.deepEqual(bend_to(hand, "pinky", plain, 1, 70)[1], [70, 0, 0]);
+  // pulled up by its tip it loses what is left of the fist
+  const left = [
+      [-11.6, 1, -13.1],
+      [-12.3, 32.2, -33.6],
+      [0.2, 25.6, -12.7],
+    ],
+    tip = place_finger(hand, "pinky", left).points[3],
+    pulled = reach(hand, "pinky", left, 3, {
+      from: [tip[0] + 0.01, tip[1] - 0.005, 1],
+      along: [0, 0, -1],
+    });
+  assert.ok(Math.abs(pulled[1][1]) < 6 && Math.abs(pulled[2][1]) < 6);
+  const crooked = hand_with(RIGHT);
+  crooked.fingers.pinky.parts.forEach((part, i) => {
+    part.way = [0.9 - i * 0.1, 0.3, -0.25].map(
+      (x, _, all) => x / Math.hypot(0.9 - i * 0.1, all[1], all[2]),
+    );
+    crooked.fingers.pinky.places[i + 1] = crooked.fingers.pinky.places[i].map(
+      (x, k) => x + part.long * part.way[k],
+    );
+    const s = [0, 0, 1].map((x, k) => x - part.way[k] * part.way[2]);
+    part.side = s.map((x) => x / Math.hypot(...s));
+  });
+  const { points } = place_finger(
+    crooked,
+    "pinky",
+    straight_up(crooked, "pinky"),
+  );
+  close(points[3].slice(1), points[0].slice(1), 1e-6);
 });
 
 test("the rings turn a joint where it is, about its own axes", () => {
@@ -374,6 +460,224 @@ test("arms change places as in a mirror, and back", () => {
   close(at(now, "r"), was[0]);
 });
 
+test("a hand pulled at a knuckle bends at the wrist, and its rings turn it about its own axes", () => {
+  const knuckle = [0.1, 0, 0.01],
+    to = rotate(wrist_turn([50, -20, 30]), knuckle),
+    line = { from: [to[0], to[1], 1], along: [0, 0, -1] },
+    wrist = reach_wrist([0, 0, 30], knuckle, line);
+  close(rotate(wrist_turn(wrist), knuckle).slice(0, 2), to.slice(0, 2), 2e-4);
+  assert.equal(wrist[2], 30, "pulling does not turn the forearm");
+  wrist.forEach((x, k) =>
+    assert.ok(x >= WRIST_LIMITS[k][0] && x <= WRIST_LIMITS[k][1]),
+  );
+  for (const at of [
+    [40, 15, 70],
+    [90, 0, 50],
+    [88, 2, 0],
+  ]) {
+    // square to one another, so no ring does what another one does
+    const axes = wrist_axes(at);
+    for (const [i, k] of [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ])
+      assert.ok(
+        Math.abs(axes[i].reduce((sum, x, n) => sum + x * axes[k][n], 0)) < 1e-9,
+      );
+    for (const k of [0, 1, 2])
+      close(
+        rotate(about(axes[k], -8), rotate(wrist_turn(at), knuckle)),
+        rotate(wrist_turn(turn_wrist(at, k, -8)), knuckle),
+        1e-6,
+      );
+    close(wrist_of(wrist_turn(at), at[2]), at, 1e-6);
+  }
+  // bent far down, the middle ring rolls the hand about its fingers
+  const down = [90, 0, 0],
+    rolled = wrist_turn(turn_wrist(down, 1, 20));
+  close(rotate(rolled, [1, 0, 0]), rotate(wrist_turn(down), [1, 0, 0]), 1e-6);
+  // farther than a wrist goes it does not go
+  assert.equal(turn_wrist(down, 0, 40)[0], WRIST_LIMITS[0][1]);
+  assert.equal(turn_wrist([0, 0, 170], 2, 40)[2], 180);
+});
+
+test("the hand is moved in centimetres, and never farther than the arm reaches", () => {
+  const one = body();
+  for (const side of ["r", "l"]) {
+    const way = (arm) =>
+        from_character(side, to_hand_from_shoulder(one, side, arm)),
+      by = way([3, -2, 4]).map((x, k) => x - way([0, 0, 0])[k]),
+      size = centimetre_of(one, side);
+    close(by, [3 * size, -2 * size, 4 * size]);
+    const far = ARM_LIMITS.map(([, most]) => most);
+    assert.ok(Math.hypot(...way(far)) < 36.1 * size);
+  }
+});
+
+test("where the hands of letters point", () => {
+  const points = (name) =>
+      rotate(wrist_turn(DIRECTIONS[name].wrist), [1, 0, 0]),
+    palm = (name) => rotate(wrist_turn(DIRECTIONS[name].wrist), [0, 1, 0]);
+  close(palm("reader"), [0, 1, 0]);
+  close(palm("profile"), [0, 0, 1]);
+  assert.ok(points("across")[2] > 0.95, "sideways, across the signer");
+  assert.ok(points("down")[1] > 0.95, "level, to the reader");
+});
+
+const place = (at, wrist, stop = false) => ({
+  at,
+  wrist,
+  arm: [0, 0, 0],
+  stop,
+});
+const MOVES = {
+  ...REST,
+  motion: {
+    finger: "index",
+    positions: [
+      place(0.3, [20, 0, 0]),
+      place(0.6, [40, 0, 0], true),
+      place(1, [40, 20, 0], true),
+    ],
+  },
+};
+
+test("a letter that moves goes through its positions and rests where it stops", () => {
+  const bend = (t) => motion_at(MOVES, t).wrist[0],
+    speed = (t) => Math.abs(bend(t + 1e-4) - bend(t - 1e-4)) / 2e-4;
+  assert.equal(seconds_of(MOVES), 1);
+  assert.deepEqual(motion_at(MOVES, -1).wrist, [0, 0, 0]);
+  close(motion_at(MOVES, 0.6).wrist, [40, 0, 0]);
+  close(motion_at(MOVES, 2).wrist, [40, 20, 0]);
+  assert.ok(speed(0.6) < 0.5, "at rest");
+  assert.ok(speed(0.3) > 50, "and on its way through the other");
+  // no jump anywhere
+  for (let t = 0; t < 1; t += 0.005)
+    assert.ok(Math.abs(bend(t + 0.005) - bend(t)) < 1.5);
+  assert.deepEqual(motion_at(REST, 1), { wrist: REST.wrist, arm: [0, 0, 0] });
+});
+
+test("a double letter is shaken ahead and comes back", () => {
+  const ahead = (t) => shake_at(REST, t).arm[2];
+  assert.equal(ahead(0), 0);
+  assert.ok(ahead(0.12) > 3);
+  assert.ok(Math.abs(ahead(SHAKE_SECONDS)) < 1e-9);
+});
+
+test("a still letter can have its hand in another place", () => {
+  const lifted = with_position(REST, 0, { arm: [2, 5, -3] });
+  assert.deepEqual(positions_of(lifted)[0].arm, [2, 5, -3]);
+  assert.deepEqual(rounded(lifted).arm, [2, 5, -3]);
+  assert.ok(is_shape(rounded(lifted)));
+  // as usual is not kept
+  assert.equal(rounded(with_position(REST, 0, {})).arm, undefined);
+  assert.equal(is_shape({ ...REST, arm: [1] }), false);
+  assert.equal(shake_at(lifted, 0).arm[1], 5);
+});
+
+test("positions are added, changed, timed and removed", () => {
+  const more = add_position(MOVES, 1);
+  assert.deepEqual(
+    positions_of(more).map(({ at }) => Math.round(at * 100) / 100),
+    [0, 0.3, 0.45, 0.6, 1],
+  );
+  close(positions_of(more)[2].wrist, motion_at(MOVES, 0.45).wrist);
+  const later = with_step(MOVES, 2, 0.5);
+  close(
+    positions_of(later).map(({ at }) => at),
+    [0, 0.3, 0.8, 1.2],
+  );
+  assert.deepEqual(
+    with_position(MOVES, 0, { wrist: [1, 2, 3] }).wrist,
+    [1, 2, 3],
+  );
+  assert.deepEqual(
+    with_position(MOVES, 2, { wrist: [1, 2, 3] }).motion.positions[1].wrist,
+    [1, 2, 3],
+  );
+  let still = MOVES;
+  for (let i = 0; i < 3; i++) still = remove_position(still, 1);
+  assert.equal(still.motion, undefined);
+  const one = add_position(still, 0);
+  assert.equal(one.motion.positions[0].stop, true);
+  assert.ok(is_shape(rounded(more)));
+  assert.equal(
+    is_shape({ ...MOVES, motion: { finger: "index", positions: [] } }),
+    false,
+  );
+});
+
+test("the hand that signs is upright in front of the shoulder however the forearm leans", () => {
+  // `body()` lies otherwise: here its axes are those of a character, z up and -y ahead
+  for (const side of ["r", "l"])
+    for (const arm of [undefined, [0, 8, 0], [-4, -6, 5]]) {
+      const one = body(),
+        turns = one.rest_turn.map((q) => [...q]),
+        lean = raise_to_sign(one, side, { turns, places: one.rest_place }, arm),
+        at = (name) =>
+          chain(one, turns, one.rest_place, one.joint[`${name}_${side}`]),
+        axes = (name) => {
+          const turned = multiply(
+            at(name).q,
+            inverse(one.rest[one.joint[`${name}_${side}`]]),
+          );
+          return one.hands[side].axes.map((axis) => rotate(turned, axis));
+        };
+      close(
+        at("hand").p.map((x, k) => x - at("upperarm").p[k]),
+        to_hand_from_shoulder(one, side, arm),
+      );
+      assert.ok(at("lowerarm").p[2] < at("hand").p[2], "the elbow is below");
+      close(axes("hand")[0], [0, 0, 1], 1e-6);
+      close(axes("hand")[1], [0, -1, 0], 1e-6);
+      // and the lean is that of the forearm, in the axes of the upright hand
+      const way = at("hand").p.map((x, k) => x - at("lowerarm").p[k]),
+        long = Math.hypot(...way),
+        said = rotate(lean, [1, 0, 0]);
+      close(
+        [0, 1, 2].map((k) =>
+          axes("hand").reduce((sum, axis, i) => sum + axis[k] * said[i], 0),
+        ),
+        way.map((x) => x / long),
+        1e-6,
+      );
+    }
+});
+
+test("the docent becomes a silhouette where it would stand before the hand", () => {
+  const points = [
+      [-0.25, 1.05, 0.11],
+      [-0.25, 1.22, 0.11],
+    ],
+    head = [0, 1.2, 0.06],
+    from = (x, y, z, before) =>
+      stands_before([x, y, z], points, head, 0.14, before);
+  assert.equal(from(-0.25, 1.15, 0.9), false, "the reader sees all of it");
+  assert.equal(from(0.05, 1.15, 0.9), false, "though the head is beside it");
+  assert.equal(from(-1, 1.15, 0.5), false, "and who stands beside the hand");
+  assert.equal(from(0.25, 1.2, -0.2), true, "from behind it is in the way");
+  assert.equal(from(0.6, 1.2, 0.1), true, "and from the side of the head");
+  assert.equal(from(0.05, 1.2, 0.2), true, "nobody looks out of the head");
+  assert.equal(
+    stands_before([0, 1, 1], [[0, 1, 0.2]], [0, 1, 0], 0.15),
+    false,
+    "a hand held before the chest hides the chest, not the other way round",
+  );
+});
+
+test("every triangle belongs to the arm or to the rest, whole", () => {
+  // points 0 to 2 follow bone 1, the arm; 3 follows bone 0 more
+  const joints = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+    weights = [1, 0, 0, 0, 1, 0, 0, 0, 0.6, 0.4, 0, 0, 0.4, 0.6, 0, 0],
+    is_arm = (joint) => joint === 1;
+  assert.deepEqual(split_at_arm([0, 1, 2, 1, 2, 3], joints, weights, is_arm), {
+    arm: [0, 1, 2],
+    rest: [1, 2, 3],
+  });
+  assert.equal(split_at_arm([1, 2, 3], joints, weights, is_arm).arm, null);
+});
+
 test("a known shape is read as angles, and what is kept is checked", () => {
   const { joints } = hand.fingers.middle,
     shape = shape_of_known(hand, [[joints[1], about([0, 0, 1], 65)]]);
@@ -483,6 +787,26 @@ test("what another window has saved is not written over unasked", async () => {
     assert.deepEqual(store.shape("A").fingers, bent(own ? 3 : 2).fingers);
     assert.deepEqual(store.state().clash, []);
   }
+});
+
+test("a letter keeps its movement in the project", async () => {
+  const { server, open, pass } = project(),
+    store = open({});
+  await store.start();
+  store.change("J", MOVES);
+  await pass();
+  assert.deepEqual(server.shapes.J.motion, rounded(MOVES).motion);
+  // only its time is another one: that is a change too
+  store.change("J", with_step(MOVES, 1, 0.4));
+  await pass();
+  assert.equal(server.shapes.J.motion.positions[0].at, 0.4);
+});
+
+test("an arm from before, in two angles, does not cost the letter", () => {
+  const { open } = project(),
+    store = open({ G: { ...bent(30), arm: [-15, 16] } });
+  assert.deepEqual(store.shape("G").fingers, bent(30).fingers);
+  assert.equal(store.shape("G").arm, undefined);
 });
 
 test("the whole alphabet fits into what the browser keeps", () => {

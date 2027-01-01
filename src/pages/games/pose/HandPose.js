@@ -63,12 +63,117 @@ const LIMITS = {
     ],
   ],
 };
+/**
+ * Of the hand against one that is upright with its palm to the reader: tipped toward the palm, tipped aside toward the thumb, and
+ * turned round, the palm toward the signer. What the wrist has to do for it depends on how the forearm leans.
+ */
 export const WRIST_LIMITS = [
-  [-75, 85],
-  [-35, 25],
-  [-170, 170],
+  [-45, 130],
+  [-60, 50],
+  [-60, 180],
 ];
+/** Ways in which the hand of a letter points. */
+export const DIRECTIONS = {
+  reader: { wrist: [0, 0, 0], arm: [0, 0, 0] }, // the palm to the reader, as most
+  profile: { wrist: [0, 0, 90], arm: [0, 0, 0] }, // the reader sees it from the side: C, O
+  across: { wrist: [90, 0, 80], arm: [0, 0, 0] }, // the fingers point sideways: G, H
+  down: { wrist: [100, 0, 0], arm: [0, 0, 0] }, // P, Q
+};
+/**
+ * The turn of the hand, in the axes of one that is upright: `bend` and `aside` tip it in one go,
+ * whichever way they point together, and then the forearm turns with it. One after the other they would come to the same
+ * thing when the hand is bent far down.
+ */
+export function wrist_turn([bend, aside, turned]) {
+  const tip = hypot(bend, aside);
+  return multiply(
+    about([1, 0, 0], turned),
+    tip < 1e-9 ? [0, 0, 0, 1] : about([0, -aside / tip, bend / tip], tip),
+  );
+}
+/** The three angles of such a turn; of the ways round, `turned` comes nearest to `near`. */
+export function wrist_of(turn, near = 0) {
+  const [x, y, z, w] = turn,
+    size = hypot(x, w);
+  if (size < 1e-9) return [0, 180, near];
+  let turned = (2 * atan2(x, w)) / DEGREE;
+  const [, ty, tz, tw] = multiply(inverse([x / size, 0, 0, w / size]), [
+      x,
+      y,
+      z,
+      w,
+    ]),
+    half = hypot(ty, tz),
+    tip = (2 * atan2(half, tw)) / DEGREE,
+    by = half < 1e-9 ? 0 : tip / half;
+  turned += 360 * Math.round((near - turned) / 360);
+  return [tz * by, -ty * by, turned];
+}
+/**
+ * The axes of its three rings: [bend, aside, turn]. They stand square to one another however the hand is bent, so none does what
+ * another does: the first tips the hand up and down, the last turns the forearm; the middle one tips a straight hand
+ * aside, and rolls one that is bent down about its own fingers.
+ */
+export const wrist_axes = ([, , turned]) => {
+  const round = about([1, 0, 0], turned);
+  return [rotate(round, [0, 0, 1]), rotate(round, [0, -1, 0]), [1, 0, 0]];
+};
+/** The wrist, turned by one of its rings by so many degrees. */
+export const turn_wrist = (wrist, ring, degrees) =>
+  wrist_of(
+    multiply(about(wrist_axes(wrist)[ring], degrees), wrist_turn(wrist)),
+    wrist[2],
+  ).map((x, k) => clamp(x, WRIST_LIMITS[k]));
 
+/**
+ * Two angles that bring something under the pointer. `off(angles)`: how far it is from there; `moved(angles, by)`: the angles
+ * changed, within their limits.
+ */
+function under_pointer(start, off, moved) {
+  let now = [...start],
+    miss = off(now);
+  for (let round = 0; round < 24 && hypot(...miss) > 5e-5; round++) {
+    const go = [
+      [1, 0],
+      [0, 1],
+    ].map((by) => {
+      const one = minus(off(moved(now, by)), miss);
+      if (hypot(...one) > 1e-9) return one;
+      const back = by.map((x) => -x); // at its limit: the other way
+      return minus(miss, off(moved(now, back)));
+    });
+    const step = least_squares(go, miss),
+      most = max(...step.map(abs)),
+      first = most > 12 ? 12 / most : 1;
+    let better = null;
+    for (let much = first; much > 0.01 * first && !better; much /= 2) {
+      const next = moved(
+          now,
+          step.map((x) => x * much),
+        ),
+        still = off(next);
+      if (hypot(...still) < hypot(...miss) - 1e-7) better = { next, still };
+    }
+    if (!better) break;
+    now = better.next;
+    miss = better.still;
+  }
+  return now;
+}
+const from_line = (point, line, along) => {
+  const from = minus(point, line.from);
+  return plus(from, along, -dot(from, along));
+};
+/** The wrist bends so that a point of the hand (in its own axes) comes under the pointer: a line, in those of a straight hand. */
+export function reach_wrist(wrist, point, line) {
+  const along = unit(line.along);
+  return under_pointer(
+    wrist,
+    (now) => from_line(rotate(wrist_turn(now), point), line, along),
+    (now, by) =>
+      now.map((x, k) => (k < 2 ? clamp(x + by[k], WRIST_LIMITS[k]) : x)),
+  );
+}
 const frame_of = ({ way, side }) => {
   let pad = cross(way, side);
   if (pad[1] < 0) pad = pad.map((x) => -x);
@@ -181,6 +286,91 @@ export function axes_of(hand, name, angles, joint) {
   };
 }
 
+// The hinges of the middle and the end joint are a little askew, so that a finger curves inward as it closes; here how they stand
+// in the fist of the kit. Straight, there is nothing of it left.
+const FIST = {
+  index: [
+    [97.2, 6.3, -7.2],
+    [45.6, 5.2, -2.2],
+  ],
+  middle: [
+    [97, 12.7, -14.3],
+    [42.7, 11.5, -4.5],
+  ],
+  ring: [
+    [97.1, 17.1, -19.4],
+    [49.5, 13.7, -6.3],
+  ],
+  pinky: [
+    [92.5, 32.2, -33.6],
+    [52.1, 25.6, -12.7],
+  ],
+};
+const HINGE_FROM = -40,
+  HINGE_STEP = 2,
+  hinges = new WeakMap();
+/** [aside, roll] that go with a bend by the hinge of a joint. */
+function by_hinge(hand, name, joint, bend) {
+  const part = hand.fingers[name].parts[joint];
+  if (!hinges.has(part)) {
+    const [x, y, z] = joint_turn(part, FIST[name][joint - 1]),
+      axis = unit([x, y, z]);
+    hinges.set(
+      part,
+      Array.from({ length: 96 }, (_, i) =>
+        joint_angles(part, about(axis, HINGE_FROM + i * HINGE_STEP)),
+      ),
+    );
+  }
+  const all = hinges.get(part);
+  let i = 1;
+  while (i < all.length - 1 && all[i][0] < bend) i++;
+  const [a, b] = [all[i - 1], all[i]],
+    t = clamp((bend - a[0]) / (b[0] - a[0]), [0, 1]);
+  return [1, 2].map((k) => a[k] + (b[k] - a[k]) * t);
+}
+/**
+ * One joint of a finger bent to so many degrees. What it is turned aside by its hinge goes with that: more as it closes, nothing
+ * when it is straight. A finger that was bent without it stays so until it has been straight.
+ */
+export function bend_to(hand, name, angles, joint, bend) {
+  const next = angles.map((each) => [...each]);
+  next[joint][0] = bend;
+  if (!joint || name === "thumb") return next;
+  const was = by_hinge(hand, name, joint, angles[joint][0])[0],
+    share = abs(was) > 2 ? clamp(angles[joint][1] / was, [0, 1]) : 1,
+    [aside, roll] = by_hinge(hand, name, joint, bend);
+  next[joint][1] = share * aside || 0;
+  next[joint][2] = share * roll || 0;
+  return next;
+}
+/** The angles of a finger that points straight up, along the hand. */
+export function straight_up(hand, name) {
+  let above = [0, 0, 0, 1];
+  return hand.fingers[name].parts.map((part, joint) => {
+    const { way, side, pad } = frame_of(part),
+      to = rotate(inverse(above), [1, 0, 0]),
+      limits = LIMITS.finger[joint][0].map(
+        (x) => x - bends_at_rest(hand, name)[joint],
+      ),
+      angles = [
+        clamp(atan2(dot(to, pad), dot(to, way)) / DEGREE, limits),
+        asin(clamp(dot(to, side), [-1, 1])) / DEGREE,
+        0,
+      ];
+    above = multiply(above, joint_turn(part, angles));
+    return angles;
+  });
+}
+
+/** The same angles, one of them another. */
+export function turned_to(hand, name, angles, joint, angle, to) {
+  if (!angle) return bend_to(hand, name, angles, joint, to);
+  const next = angles.map((each) => [...each]);
+  next[joint][angle] = to;
+  return next;
+}
+
 // What moves when a point of a finger is pulled, as [joint, angle, share]: the end joint goes along with the middle one.
 const PULLED = {
   finger: [
@@ -222,11 +412,15 @@ export function reach(
     return plus(from, along, -dot(from, along));
   };
   const moved = (now, i, by) => {
-    const next = now.map((joint) => [...joint]);
+    let next = now;
     for (const [joint, angle, share] of moves[i])
-      next[joint][angle] = clamp(
-        next[joint][angle] + by * share,
-        limits[joint][angle],
+      next = turned_to(
+        hand,
+        name,
+        next,
+        joint,
+        angle,
+        clamp(next[joint][angle] + by * share, limits[joint][angle]),
       );
     return next;
   };
@@ -418,9 +612,9 @@ export function pull_to(hand, name, fingers, point, line, known = []) {
   const crooked = [1, 2].map((i) => limits_of(hand, name, i, known)[0]);
   for (const [by, mid, crook] of OTHERWISE) {
     if (crook && name !== "thumb") continue;
-    const from = to.map((joint) => [...joint]);
+    let from = to.map((joint) => [...joint]);
     from[0][0] += by;
-    from[1][k] += mid;
+    if (mid) from = turned_to(hand, name, from, 1, k, from[1][k] + mid);
     if (crook) {
       from[1][0] = clamp(from[1][0] + crook, crooked[0]);
       from[2][0] = clamp(from[2][0] - crook, crooked[1]);
@@ -448,11 +642,18 @@ export function lie_on(hand, name, fingers, known = []) {
   for (const move of PULLED[name === "thumb" ? "thumb" : "finger"])
     for (const way of [1, -1]) {
       const turned = (by) => {
-        const next = from.map((joint) => [...joint]);
-        for (const [joint, angle, share] of move)
-          next[joint][angle] = clamp(
-            next[joint][angle] + way * by * share,
-            limits_of(hand, name, joint, known)[angle],
+        let next = from;
+        for (const [joint, angle, share] of by ? move : [])
+          next = turned_to(
+            hand,
+            name,
+            next,
+            joint,
+            angle,
+            clamp(
+              next[joint][angle] + way * by * share,
+              limits_of(hand, name, joint, known)[angle],
+            ),
           );
         return next;
       };
@@ -490,8 +691,14 @@ export function slide_to(hand, name, fingers, to) {
   return now;
 }
 
-/** Puts a shape into a pose of a docent (`pose_at`). Changes its turns. */
-export function pose_hand(body, side, { fingers, wrist }, turns) {
+/** Puts a shape into a pose of a docent whose arm is raised to sign; `lean`: what `raise_to_sign` answered. Changes its turns. */
+export function pose_hand(
+  body,
+  side,
+  { fingers, wrist },
+  turns,
+  lean = [0, 0, 0, 1],
+) {
   const hand = body.hands[side],
     put = (joint, own, from) => {
       const rest = body.rest[joint];
@@ -511,18 +718,10 @@ export function pose_hand(body, side, { fingers, wrist }, turns) {
     });
   const joint = body.joint[`hand_${side}`],
     twist = body.joint[`lowerarm_twist_01_${side}`],
-    [bend, aside, turned] = wrist;
-  put(
-    joint,
-    to_body(
-      hand,
-      multiply(
-        about([1, 0, 0], turned),
-        multiply(about([0, 0, 1], bend), about([0, -1, 0], aside)),
-      ),
-    ),
-    turns[joint],
-  );
+    own = wrist_turn(wrist),
+    // what the forearm really turns: the hand seen from it
+    turned = wrist_of(multiply(inverse(lean), own), wrist[2])[2];
+  put(joint, to_body(hand, own), turns[joint]);
   // the skin of the forearm goes half of the way
   if (twist !== undefined)
     put(twist, to_body(hand, about([1, 0, 0], turned / 2)), turns[twist]);
@@ -558,18 +757,42 @@ export function swap_arms(body, turns) {
 }
 
 const round = (x) => Math.round(x * 10) / 10 || 0;
-/** As it is kept: whole tenths of a degree. */
-export const rounded = ({ fingers, wrist }) => ({
+/** As it is kept: whole tenths of a degree, hundredths of a second. */
+export const rounded = ({ fingers, wrist, arm, motion }) => ({
   wrist: wrist.map(round),
+  ...(arm?.some(round) && { arm: arm.map(round) }),
   fingers: Object.fromEntries(
     DIGITS.map((name) => [name, fingers[name].map((j) => j.map(round))]),
   ),
+  ...(motion && {
+    motion: {
+      finger: motion.finger,
+      positions: motion.positions.map((each) => ({
+        at: Math.round(each.at * 100) / 100,
+        wrist: each.wrist.map(round),
+        arm: each.arm.map(round),
+        stop: !!each.stop,
+      })),
+    },
+  }),
 });
+const numbers = (list, count) =>
+  Array.isArray(list) && list.length === count && list.every(Number.isFinite);
+const is_motion = (motion) =>
+  DIGITS.includes(motion?.finger) &&
+  Array.isArray(motion.positions) &&
+  motion.positions.length > 0 &&
+  motion.positions.every(
+    ({ at, wrist, arm }, i, all) =>
+      at > (i ? all[i - 1].at : 0) && numbers(wrist, 3) && numbers(arm, 3),
+  );
 /** Whether something kept earlier is a shape at all. */
 export const is_shape = (value) =>
   Array.isArray(value?.wrist) &&
   value.wrist.length === 3 &&
   value.wrist.every(Number.isFinite) &&
+  (value.arm === undefined || numbers(value.arm, 3)) &&
+  (value.motion === undefined || is_motion(value.motion)) &&
   DIGITS.every(
     (name) =>
       value.fingers?.[name]?.length === 3 &&

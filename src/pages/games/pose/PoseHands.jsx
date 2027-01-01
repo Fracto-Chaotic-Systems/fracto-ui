@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faCopy,
+  faPaste,
+  faPlay,
+  faRotateLeft,
+  faRotateRight,
+} from "@fortawesome/free-solid-svg-icons";
 import styled from "styled-components";
 import AppSettings from "../../../AppSettings.jsx";
 import AppText from "../../../AppText.jsx";
@@ -25,22 +33,39 @@ import { body_of } from "../population/KitCharacter.js";
 import { full_genome, shape_of } from "../population/KitGenes.js";
 import {
   DIGITS,
+  DIRECTIONS,
   REST,
   WRIST_LIMITS,
   bends_at_rest,
   limits_of,
   rounded,
   shape_of_known,
+  straight_up,
+  turned_to,
   until_touch,
 } from "./HandPose.js";
+import {
+  SHAKE_SECONDS,
+  add_position,
+  motion_at,
+  positions_of,
+  remove_position,
+  seconds_of,
+  shake_at,
+  with_position,
+  with_step,
+} from "./HandMotion.js";
 import { VIEWS, create_hand_stage } from "./HandStage.js";
 import { create_hand_shapes } from "./HandShapes.js";
+import { ARM_LIMITS } from "./SigningArm.js";
 import { begin, change, redo, settle, undo } from "./History.js";
 
 const SPECIES = "docent";
 const GLIDE_MS = 800;
+const clock = () => performance.now();
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 const MOVING = ["J", "Z"];
+const MOST_POSITIONS = 16; // as the asset service has it
 const text = (key) => AppText.get(HAND_POSE_TEXT[key]);
 
 const Workspace = styled.div`
@@ -58,6 +83,31 @@ const Stage = styled.div`
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+`;
+const Top = styled.div`
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+`;
+const Tools = styled.div`
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  gap: 3px;
+  button {
+    width: 2.1rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid #aab6b9;
+    border-radius: 3px;
+    background: #ffffff;
+    color: #33505c;
+    cursor: pointer;
+  }
+  button:disabled {
+    color: #b9c4c7;
+    cursor: default;
+  }
 `;
 const Letters = styled.div`
   display: flex;
@@ -104,6 +154,29 @@ const Row = styled.div`
   }
 `;
 
+const Tool = ({ icon, label, disabled, on_click }) => (
+  <button
+    type="button"
+    title={label}
+    aria-label={label}
+    disabled={disabled}
+    onClick={on_click}
+  >
+    <FontAwesomeIcon icon={icon} />
+  </button>
+);
+
+/** A part of the panel that folds, as on the other pages. */
+const Section = ({ title, open, on_toggle, children }) => (
+  <details
+    open={open}
+    onToggle={(event) => on_toggle(event.currentTarget.open)}
+  >
+    <summary>{title}</summary>
+    {open && children}
+  </details>
+);
+
 /** Docents to look at a shape on: an average one, the smallest and the largest hand, and the oldest. */
 function samples({ individuals }) {
   const by = (gene) =>
@@ -148,7 +221,7 @@ const open_shapes = () =>
   });
 
 /**
- * The first trial of the pose editor: shapes of a hand, letter by letter, made by pulling the fingers of a docent.
+ * The pose editor for hands: letter by letter, made by pulling the fingers and the hand of a docent; some of them move.
  * Every change is saved to the project by itself (HandShapes.js).
  */
 export default function PoseHands() {
@@ -169,8 +242,23 @@ export default function PoseHands() {
     [touch, set_touch] = useState(true),
     [chosen, set_chosen] = useState(null),
     [finger, set_finger] = useState("index"),
-    [copied, set_copied] = useState(null);
-  const shape = history.now;
+    [wanted, set_position] = useState(0), // of a letter that moves; 0 is where it begins
+    [copied, set_copied] = useState(null),
+    [taken, set_taken] = useState(null), // { letter, shape } to be pasted
+    [open, set_open] = useState({ wrist: true });
+  const fold = (name, value) =>
+    set_open((current) =>
+      !!current[name] === value ? current : { ...current, [name]: value },
+    );
+  const section = (name) => ({
+    title: text(name),
+    open: !!open[name],
+    on_toggle: (value) => fold(name, value),
+  });
+  const shape = history.now,
+    positions = positions_of(shape),
+    position = Math.min(wanted, positions.length - 1),
+    here = positions[position];
   useEffect(() => {
     latest.current = shape;
   }, [shape]);
@@ -212,7 +300,7 @@ export default function PoseHands() {
    * one go is one step to undo.
    */
   const show = (next, { coming = false, by = null } = {}) => {
-    const now = performance.now(),
+    const now = clock(),
       goes_on =
         by && glide.current?.by === by && now - glide.current.at < GLIDE_MS;
     glide.current = by ? { by, at: now } : null;
@@ -236,9 +324,18 @@ export default function PoseHands() {
     keep(next.now);
   };
 
+  /** From the picture, or a slider: the fingers are those of the whole letter, the wrist that of the position one sees. */
+  const show_here = (
+    { fingers = latest.current.fingers, wrist = here.wrist, arm = here.arm },
+    how,
+  ) =>
+    show(
+      with_position({ ...latest.current, fingers }, position, { wrist, arm }),
+      how,
+    );
   const heard = useRef({});
   useEffect(() => {
-    heard.current = { show };
+    heard.current = { show_here };
   });
   const known = useMemo(() => Object.values(data?.shapes ?? {}), [data]);
   useEffect(() => {
@@ -251,10 +348,12 @@ export default function PoseHands() {
         label: text("view"),
         known,
         on_shape: (next, when) =>
-          heard.current.show(next, { coming: when === "during" }),
+          heard.current.show_here(next, { coming: when === "during" }),
         on_choose: (what) => {
           set_chosen(what);
-          if (what) set_finger(what.finger);
+          if (DIGITS.includes(what?.finger)) set_finger(what.finger);
+          // what is chosen on the hand is there to be set
+          if (what) fold(what.finger === "wrist" ? "wrist" : "finger", true);
         },
         on_failed: (what) => what === "webgl" && set_problem("failed"),
       });
@@ -276,8 +375,12 @@ export default function PoseHands() {
       );
   }, [data, who, side]);
   useEffect(() => {
-    stage.current?.set_shape(shape);
-  }, [data, shape]);
+    const now = positions_of(shape)[position];
+    stage.current?.set_shape(
+      { ...shape, wrist: now.wrist, arm: now.arm },
+      shape,
+    );
+  }, [data, shape, position]);
   useEffect(() => {
     stage.current?.choose(chosen);
   }, [data, chosen]);
@@ -294,7 +397,27 @@ export default function PoseHands() {
   const go_to = (next) => {
     from.current = null;
     set_letter(next);
+    set_position(0);
     set_history(begin(drafts[next] ?? REST));
+  };
+  /** The hand of another letter, as it stands; whether this one moves, and how, stays its own. */
+  const paste = () => {
+    const { fingers, wrist, arm } = taken.shape;
+    from.current = null;
+    show({ ...shape, fingers, wrist, arm });
+    set_position(0);
+  };
+  const play = () =>
+    stage.current?.play((t) => motion_at(shape, t), seconds_of(shape));
+  // twice the same letter: a moving one is made twice, a still one is shaken
+  const play_double = () => {
+    const long = seconds_of(shape);
+    if (long)
+      stage.current?.play(
+        (t) => motion_at(shape, t < long + 0.25 ? t : t - long - 0.25),
+        2 * long + 0.25,
+      );
+    else stage.current?.play((t) => shake_at(shape, t), SHAKE_SECONDS);
   };
   const keys = (event) => {
     if (!(event.ctrlKey || event.metaKey)) return;
@@ -311,8 +434,14 @@ export default function PoseHands() {
 
   // -- sliders: a finger's angles as one says them, from the straight finger
   const slide = (joint, angle, value) => {
-    const next = shape.fingers[finger].map((angles) => [...angles]);
-    next[joint][angle] = value;
+    const next = turned_to(
+      data.hand,
+      finger,
+      shape.fingers[finger],
+      joint,
+      angle,
+      value,
+    );
     const angles = touch
       ? until_touch(data.hand, finger, shape.fingers, next)
       : next;
@@ -341,19 +470,58 @@ export default function PoseHands() {
   return (
     <Workspace onKeyDown={keys}>
       <Stage>
-        <Letters role="group" aria-label={text("letter")}>
-          {LETTERS.map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={name === letter}
-              data-begun={!!drafts[name]}
-              onClick={() => go_to(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </Letters>
+        <Top>
+          <Letters role="group" aria-label={text("letter")}>
+            {LETTERS.map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={name === letter}
+                data-begun={!!drafts[name]}
+                onClick={() => go_to(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </Letters>
+          <Tools role="toolbar" aria-label={text("tools")}>
+            <Tool
+              icon={faCopy}
+              label={text("copy_letter").replace("{letter}", letter)}
+              on_click={() => set_taken({ letter, shape })}
+            />
+            <Tool
+              icon={faPaste}
+              label={
+                taken
+                  ? text("paste_letter")
+                      .replace("{from}", taken.letter)
+                      .replace("{letter}", letter)
+                  : text("paste_none")
+              }
+              disabled={!data || !taken || taken.letter === letter}
+              on_click={paste}
+            />
+            <Tool
+              icon={faRotateLeft}
+              label={text("undo")}
+              disabled={!history.past.length}
+              on_click={() => go(undo)}
+            />
+            <Tool
+              icon={faRotateRight}
+              label={text("redo")}
+              disabled={!history.next.length}
+              on_click={() => go(redo)}
+            />
+            <Tool
+              icon={faPlay}
+              label={text(positions.length < 2 ? "play_none" : "play")}
+              disabled={positions.length < 2}
+              on_click={play}
+            />
+          </Tools>
+        </Top>
         <Picture>
           <div ref={host} style={{ position: "absolute", inset: 0 }} />
           {(problem || !data) && (
@@ -363,20 +531,6 @@ export default function PoseHands() {
           )}
         </Picture>
         <Row>
-          <button
-            type="button"
-            disabled={!history.past.length}
-            onClick={() => go(undo)}
-          >
-            {text("undo")}
-          </button>
-          <button
-            type="button"
-            disabled={!history.next.length}
-            onClick={() => go(redo)}
-          >
-            {text("redo")}
-          </button>
           <span>{text("look")}</span>
           {Object.keys(VIEWS).map((view) => (
             <button
@@ -389,7 +543,9 @@ export default function PoseHands() {
           ))}
         </Row>
         <InventoryCaption>
-          {MOVING.includes(letter) && `${text("moves")} `}
+          {MOVING.includes(letter) &&
+            positions.length < 2 &&
+            `${text("moves")} `}
           {text("help")}
         </InventoryCaption>
       </Stage>
@@ -401,11 +557,13 @@ export default function PoseHands() {
               <select
                 value=""
                 onChange={(event) =>
-                  show(
-                    event.target.value === "rest"
+                  show({
+                    ...shape,
+                    fingers: (event.target.value === "rest"
                       ? REST
-                      : data.shapes[event.target.value],
-                  )
+                      : data.shapes[event.target.value]
+                    ).fingers,
+                  })
                 }
               >
                 <option value="" disabled>
@@ -419,7 +577,99 @@ export default function PoseHands() {
                 ))}
               </select>
             </label>
-            <div>
+            <Section {...section("general")}>
+              <label>
+                {text("docent")}
+                <select
+                  value={who}
+                  onChange={(event) => set_who(event.target.value)}
+                >
+                  {data.people.map(([name, { id }]) => (
+                    <option key={name} value={name}>
+                      {text(`docent_${name}`).replace("{code}", id)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {text("side")}
+                <select
+                  value={side}
+                  onChange={(event) => set_side(event.target.value)}
+                >
+                  <option value="r">{text("side_r")}</option>
+                  <option value="l">{text("side_l")}</option>
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={bones}
+                  onChange={(event) => set_bones(event.target.checked)}
+                />
+                {text("bones")}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={touch}
+                  onChange={(event) => set_touch(event.target.checked)}
+                />
+                {text("touch")}
+              </label>
+            </Section>
+            <Section {...section("wrist")}>
+              <Row role="group" aria-label={text("direction")}>
+                {Object.entries(DIRECTIONS).map(([name, way]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => show_here(way)}
+                  >
+                    {text(`direction_${name}`)}
+                  </button>
+                ))}
+              </Row>
+              {["bend", "aside", "turn"].map((name, i) => (
+                <PreviewRange
+                  key={name}
+                  label={text(`wrist_${name}`)}
+                  value={Math.round(here.wrist[i])}
+                  min={WRIST_LIMITS[i][0]}
+                  max={WRIST_LIMITS[i][1]}
+                  step={1}
+                  suffix="°"
+                  on_change={(value) =>
+                    show_here(
+                      {
+                        wrist: here.wrist.map((x, k) => (k === i ? value : x)),
+                      },
+                      { by: `${name} ${position}` },
+                    )
+                  }
+                />
+              ))}
+              {["out", "up", "ahead"].map((name, i) => (
+                <PreviewRange
+                  key={name}
+                  label={text(`arm_${name}`)}
+                  value={Math.round(here.arm[i])}
+                  min={ARM_LIMITS[i][0]}
+                  max={ARM_LIMITS[i][1]}
+                  step={1}
+                  suffix=" cm"
+                  on_change={(value) =>
+                    show_here(
+                      {
+                        arm: here.arm.map((x, k) => (k === i ? value : x)),
+                      },
+                      { by: `${name} ${position}` },
+                    )
+                  }
+                />
+              ))}
+            </Section>
+            <Section {...section("finger")}>
               <label>
                 {text("finger")}
                 <select
@@ -466,73 +716,102 @@ export default function PoseHands() {
                 >
                   {text("reset_finger")}
                 </button>
+                <button
+                  type="button"
+                  disabled={thumb}
+                  onClick={() =>
+                    show({
+                      ...shape,
+                      fingers: {
+                        ...shape.fingers,
+                        [finger]: straight_up(data.hand, finger),
+                      },
+                    })
+                  }
+                >
+                  {text("straight_up")}
+                </button>
                 <button type="button" onClick={() => show(REST)}>
                   {text("reset_hand")}
                 </button>
               </Row>
-            </div>
-            <div>
-              <strong>{text("wrist")}</strong>
-              {["bend", "aside", "turn"].map((name, i) => (
-                <PreviewRange
-                  key={name}
-                  label={text(`wrist_${name}`)}
-                  value={Math.round(shape.wrist[i])}
-                  min={WRIST_LIMITS[i][0]}
-                  max={WRIST_LIMITS[i][1]}
-                  step={1}
-                  suffix="°"
-                  on_change={(value) =>
-                    show(
-                      {
-                        ...shape,
-                        wrist: shape.wrist.map((x, k) => (k === i ? value : x)),
-                      },
-                      { by: name },
-                    )
-                  }
-                />
-              ))}
-            </div>
-            <label>
-              <input
-                type="checkbox"
-                checked={bones}
-                onChange={(event) => set_bones(event.target.checked)}
-              />
-              {text("bones")}
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={touch}
-                onChange={(event) => set_touch(event.target.checked)}
-              />
-              {text("touch")}
-            </label>
-            <label>
-              {text("docent")}
-              <select
-                value={who}
-                onChange={(event) => set_who(event.target.value)}
-              >
-                {data.people.map(([name, { id }]) => (
-                  <option key={name} value={name}>
-                    {text(`docent_${name}`).replace("{code}", id)}
-                  </option>
+            </Section>
+            <Section {...section("motion")}>
+              <Row role="group" aria-label={text("position")}>
+                {positions.map(({ at }, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={i === position}
+                    style={i === position ? { fontWeight: "bold" } : undefined}
+                    title={`${at.toFixed(2)} s`}
+                    onClick={() => set_position(i)}
+                  >
+                    {i || text("position_first")}
+                  </button>
                 ))}
-              </select>
-            </label>
-            <label>
-              {text("side")}
-              <select
-                value={side}
-                onChange={(event) => set_side(event.target.value)}
-              >
-                <option value="r">{text("side_r")}</option>
-                <option value="l">{text("side_l")}</option>
-              </select>
-            </label>
+              </Row>
+              <Row>
+                <button
+                  type="button"
+                  disabled={positions.length > MOST_POSITIONS}
+                  onClick={() => {
+                    show(add_position(shape, position));
+                    set_position(position + 1);
+                  }}
+                >
+                  {text("position_add")}
+                </button>
+                <button
+                  type="button"
+                  disabled={!position}
+                  onClick={() => {
+                    show(remove_position(shape, position));
+                    set_position(position - 1);
+                  }}
+                >
+                  {text("position_remove")}
+                </button>
+              </Row>
+              {position > 0 && (
+                <>
+                  <PreviewRange
+                    label={text("position_step")}
+                    value={
+                      Math.round((here.at - positions[position - 1].at) * 100) /
+                      100
+                    }
+                    min={0.05}
+                    max={1}
+                    step={0.01}
+                    suffix=" s"
+                    on_change={(value) =>
+                      show(with_step(shape, position, value), {
+                        by: `step ${position}`,
+                      })
+                    }
+                  />
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={here.stop || position === positions.length - 1}
+                      disabled={position === positions.length - 1}
+                      onChange={(event) =>
+                        show(
+                          with_position(shape, position, {
+                            stop: event.target.checked,
+                          }),
+                        )
+                      }
+                    />
+                    {text("position_stop")}
+                  </label>
+                </>
+              )}
+              <button type="button" onClick={play_double}>
+                {text("play_double")}
+              </button>
+            </Section>
             <InventoryCaption role="status">
               {text("drafted").replace("{count}", Object.keys(drafts).length)}
               {". "}

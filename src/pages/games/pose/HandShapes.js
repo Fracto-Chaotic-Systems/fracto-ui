@@ -8,10 +8,28 @@ import { DIGITS, REST, is_shape, rounded } from "./HandPose.js";
 const SOON = 600; // ms after the last change
 const AGAIN = 10000;
 
-const same = (a, b) =>
-  JSON.stringify([a.wrist, DIGITS.map((name) => a.fingers[name])]) ===
-  JSON.stringify([b.wrist, DIGITS.map((name) => b.fingers[name])]);
-const only_shape = ({ wrist, fingers }) => ({ wrist, fingers });
+const as_text = ({ wrist, arm, fingers, motion }) =>
+  JSON.stringify([
+    wrist,
+    arm ?? [0, 0, 0],
+    DIGITS.map((name) => fingers[name]),
+    motion?.finger ?? null,
+    motion
+      ? motion.positions.map(({ at, wrist: w, arm, stop }) => [
+          at,
+          w,
+          arm,
+          !!stop,
+        ])
+      : [],
+  ]);
+const same = (a, b) => as_text(a) === as_text(b);
+const only_shape = ({ wrist, arm, fingers, motion }) => ({
+  wrist,
+  ...(arm && { arm }),
+  fingers,
+  ...(motion && { motion }),
+});
 
 /**
  * `drafts`: what the browser has kept, by name: a shape and, as `base`, the revision that it was made from. Without `base` it is
@@ -26,7 +44,14 @@ export function create_hand_shapes({
   never = (timer) => clearTimeout(timer),
 }) {
   let mine = Object.fromEntries(
-      Object.entries(drafts).filter(([, shape]) => is_shape(shape)),
+      Object.entries(drafts)
+        // for some hours on December 31, 2026 an arm was two angles; the hand itself is worth keeping
+        .map(([name, shape]) => {
+          if (shape?.arm?.length !== 2) return [name, shape];
+          const { arm: _, ...hand } = shape;
+          return [name, hand];
+        })
+        .filter(([, shape]) => is_shape(shape)),
     ),
     saved = null, // not known yet
     clash = {}, // name: what somebody else has saved
