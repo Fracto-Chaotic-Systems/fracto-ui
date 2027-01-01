@@ -42,12 +42,11 @@ export function create_room_routes({ stops, ways, basin }) {
         }
     return best;
   }
-  const link = (at, to, points, round = null) => {
+  const link = (at, to, points) => {
     const all = [at, ...points];
     return {
       to,
       points,
-      round,
       long: long_of(all),
       out: way_between(
         at,
@@ -56,15 +55,15 @@ export function create_room_routes({ stops, ways, basin }) {
       way: end_way(all),
     };
   };
-  /** To the stops that come next from any place: [{ to, points, long, out, way, round }], `points` without the place itself. */
+  /** To the stops that come next from any place: [{ to, points, long, out, way }], `points` without the place itself. */
   function links(at) {
     const here = stop_at(at);
     if (here) return [link(at, here, [stops.get(here).at])];
     if (in_basin(at)) return open.map((one) => link(at, one.id, [one.at]));
     const { from, way, i } = nearest(at);
     return [
-      link(at, way.to, way.points.slice(i + 1), way.round),
-      link(at, from, way.points.slice(0, i + 1).reverse(), way.round),
+      link(at, way.to, way.points.slice(i + 1)),
+      link(at, from, way.points.slice(0, i + 1).reverse()),
     ];
   }
   /** Without any stop in between: the points, or null. */
@@ -84,7 +83,7 @@ export function create_room_routes({ stops, ways, basin }) {
     stop_at,
     links,
     in_basin,
-    /** The legs to a place: [{ id, points, way, round }]; the last one, which ends there, has no `id`. */
+    /** The legs to a place: [{ id, points, way }]; the last one, which ends there, has no `id`. */
     find(at, to) {
       const straight = directly(at, to);
       if (straight)
@@ -116,7 +115,6 @@ export function create_room_routes({ stops, ways, basin }) {
               leg: {
                 points: way.points.slice(1),
                 way: way.in,
-                round: way.round,
               },
             });
       }
@@ -129,8 +127,8 @@ export function create_room_routes({ stops, ways, basin }) {
           },
         ];
       for (let id = goal.id; id; id = best.get(id).before) {
-        const { points, way, round } = best.get(id).leg;
-        legs.unshift({ id, points, way, round });
+        const { points, way } = best.get(id).leg;
+        legs.unshift({ id, points, way });
       }
       return legs;
     },

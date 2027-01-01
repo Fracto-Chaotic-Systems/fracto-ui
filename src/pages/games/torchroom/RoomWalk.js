@@ -5,7 +5,7 @@
  */
 import { torch_room_floor } from "@fracto/sdk/game/TorchRoomShell.js";
 
-const { PI, cos, exp, hypot, max, min, sign, sin } = Math;
+const { PI, cos, exp, hypot, max, min, sin } = Math;
 
 export const WALK = Object.freeze({
   speed: 1.1, // metres a second, with the stick all the way
@@ -13,7 +13,7 @@ export const WALK = Object.freeze({
   look_up: 1.1,
   steepest: 1.2, // radians up or down
   edge: 0.1, // metres from the middle of the body to the edge of the carpet
-  pedestal: 0.25, // to the middle of a pedestal, some of which stand on the west aisle
+  pedestal: 0.42, // to the middle of a pedestal that stands on the west aisle: nobody gets past it there
   door: 0.5, // to the wall, at the door
   view: 68, // degrees, from top to bottom
 });
@@ -34,20 +34,23 @@ const ease = (t) => {
   return x * x * (3 - 2 * x);
 };
 
-/**
- * What a body stands on, if it has room there: as `torch_room_floor`, or null. From one level to another
- * only the west aisle leads (C-0003): beside the way to the door the carpets end at a side of stone.
- */
+/** Whether one steps from one level to another: one riser at a time. */
+const steps_over = (a, b) => Math.abs(a - b) <= 1;
+
+/** What a body stands on, if it has room there: as `torch_room_floor`, or null. */
 export function footing(layout, x, z) {
   const here = torch_room_floor(layout, x, z);
   if (!here || here.surface === "stone") return null;
   const wall = layout.plan.wall * layout.plan.metres_per_unit;
   if (hypot(x, z) > wall - WALK.door) return null;
   for (const angle of AROUND) {
-    const at = x + WALK.edge * cos(angle),
-      side = torch_room_floor(layout, at, z + WALK.edge * sin(angle));
+    const side = torch_room_floor(
+      layout,
+      x + WALK.edge * cos(angle),
+      z + WALK.edge * sin(angle),
+    );
     if (!side || side.surface === "stone") return null;
-    if (side.level !== here.level && at > 0) return null;
+    if (!steps_over(side.level, here.level)) return null;
   }
   return here;
 }
@@ -85,29 +88,16 @@ export function create_room_walk(
   again();
   const landed = () => !fall_from || time >= arrival.touch;
 
-  /** Past a pedestal in the way: round it, on the side where one is already. */
-  function clear(px, pz) {
-    for (const one of in_the_way) {
-      const dx = px - one.x,
-        dz = pz - one.z;
-      if (hypot(dx, dz) >= WALK.pedestal) continue;
-      const wide = dz + sign(dz || 1) * STEP * 0.6,
-        far = hypot(dx, wide) || 1;
-      return [
-        one.x + (dx / far) * (WALK.pedestal + 0.002),
-        one.z + (wide / far) * (WALK.pedestal + 0.002),
-      ];
-    }
-    return [px, pz];
-  }
+  const blocked = (px, pz) =>
+    in_the_way.some((one) => hypot(px - one.x, pz - one.z) < WALK.pedestal);
   /** One short step. Along the edge, where it cannot go straight on. */
   function go(dx, dz) {
     const was = torch_room_floor(layout, x, z).level;
     for (const angle of ASIDE) {
       const [c, s] = [cos(angle), sin(angle)],
-        [nx, nz] = clear(x + c * (dx * c - dz * s), z + c * (dx * s + dz * c)),
+        [nx, nz] = [x + c * (dx * c - dz * s), z + c * (dx * s + dz * c)],
         floor = footing(layout, nx, nz);
-      if (!floor || (floor.level !== was && nx > 0)) continue;
+      if (!floor || !steps_over(floor.level, was) || blocked(nx, nz)) continue;
       x = nx;
       z = nz;
       return;

@@ -116,20 +116,66 @@ test("only a dead end shows the way back, and it leads out", () => {
   }
 });
 
-test("where the way goes round a pedestal, its arrow floats before it", () => {
-  for (const world of [1, 3, 7]) {
-    const room = guided(room_of(world)),
-      { walk } = room;
-    walk.step({ yaw: Math.PI }, FRAME); // to the west aisle
-    walk.go(named(walk, "ahead")[0]);
-    arrive(room);
-    const [arrow] = named(walk, "round");
-    assert.ok(arrow, `torch room ${world}`);
-    assert.ok(room.pedestals.some(({ x }) => Math.abs(x - arrow.at[0]) < 1e-9));
-    assert.ok(walk.go(arrow));
-    arrive(room);
-    assert.ok(walk.now().at[0] < arrow.at[0] - WALK.pedestal);
+test("from the way to the door, arrows turn up to the path of every tier, and no way leads past a docent", () => {
+  for (const layout of WORLD_LAYOUTS.filter(({ rings }) => rings.length > 1)) {
+    const { ways, stops, walk, guide, pedestals } = guided(layout),
+      name = `torch room ${layout.world}`,
+      met = new Set();
+    walk.go(named(walk, "ahead").at(-1));
+    while (guide.travelling()) {
+      walk.step({}, FRAME);
+      const further = named(walk, "ahead").at(-1);
+      if (further && further.stops.at(-1) !== guide.goal()) walk.go(further);
+      for (const side of ["left", "right"])
+        for (const { key } of named(walk, "turn", side))
+          met.add(`${key.split(" ")[2]} ${side}`);
+    }
+    assert.deepEqual(
+      [...met].sort(),
+      layout.rings
+        .slice(1)
+        .flatMap(({ number }) => [`${number} left`, `${number} right`])
+        .sort(),
+      name,
+    );
+    for (const [id, list] of ways)
+      for (const { to, points } of list)
+        for (const one of pedestals)
+          for (const [x, z] of points)
+            assert.ok(
+              Math.hypot(x - one.x, z - one.z) >= WALK.pedestal,
+              `${name}: ${id} to ${to}`,
+            );
+    for (const { at } of stops.values()) assert.ok(footing(layout, ...at));
   }
+});
+
+test("the shortest way to a docent takes the stairs", () => {
+  const room = guided(room_of(1)),
+    { walk, guide } = room,
+    layout = room_of(1),
+    { emblems, radius } = layout.rings.at(-1),
+    { angle, code } = emblems.find((one) => one.code === "W16-N1a"),
+    far = radius * layout.plan.metres_per_unit,
+    way = (angle * Math.PI) / 180,
+    meet = place_before({
+      code,
+      x: far * Math.cos(way),
+      z: -far * Math.sin(way),
+      y: 0.306,
+    });
+  walk.visit(meet);
+  let least = 0,
+    metres = 0,
+    before = [0, 0, 0];
+  arrive(room, ({ at }) => {
+    least = Math.min(least, at[0]);
+    metres += Math.hypot(at[0] - before[0], at[2] - before[2]);
+    before = at;
+  });
+  assert.equal(guide.met(), code);
+  assert.ok(least > -0.1, "not round by the west aisle");
+  assert.ok(metres < 11.5, `${metres} m`);
 });
 
 test("the walk ends on the arrow, along the middle of the carpet", () => {

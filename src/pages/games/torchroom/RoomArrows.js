@@ -5,26 +5,18 @@
 import * as THREE from "three";
 
 const PIXELS = 256;
-const SIZE = { ahead: 0.62, round: 0.42, turn: 0.42, back: 0.42 }; // metres
-const HIGH = { ahead: 0.03, round: 0.34, turn: 0.72, back: 0.6 }; // metres over the floor
-const SEEN = { ahead: 0.8, round: 0.92, turn: 0.92, back: 0.92 }; // how solid
+const SIZE = { ahead: 0.62, turn: 0.42, back: 0.42 }; // metres
+const HIGH = { ahead: 0.03, turn: 0.72, back: 0.6 }; // metres over the floor
+const SEEN = { ahead: 0.8, turn: 0.92, back: 0.92 }; // how solid
 const FADE = 0.22; // seconds
 const REACH = { mouse: 26, touch: 38 }; // pixels from the middle that count as on it, at least
 
-// Lines on a square from -1 to 1, up is the way: a chevron; past something, on its right; a bend to the right; round and back.
+// Lines on a square from -1 to 1, up is the way: a chevron; a bend to the right; round and back.
 const DRAWN = {
   ahead: (pen) => {
     pen.moveTo(-0.62, 0.34);
     pen.lineTo(0, -0.34);
     pen.lineTo(0.62, 0.34);
-  },
-  round: (pen) => {
-    pen.moveTo(-0.3, 0.7);
-    pen.bezierCurveTo(-0.3, 0.3, 0.34, 0.45, 0.34, 0.08);
-    pen.bezierCurveTo(0.34, -0.25, -0.3, -0.1, -0.3, -0.62);
-    pen.moveTo(-0.64, -0.3);
-    pen.lineTo(-0.3, -0.66);
-    pen.lineTo(0.04, -0.3);
   },
   turn: (pen) => {
     pen.moveTo(-0.5, 0.66);

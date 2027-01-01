@@ -8,6 +8,7 @@ import {
   layout_view,
   passage_angle,
   passage_sides,
+  path_stairs,
   plan_arc,
   plan_point,
   ring_window,
@@ -101,7 +102,7 @@ function Emblem({ layout, ring, emblem, hue, on_emblem, selected }) {
 // The edge of each tier is the one step up to it: a line of medium weight, drawn over the west
 // aisle's carpet, because that rises with the tier there. The way to the door is cut through the
 // tiers, level with the centre floor: there the edges stop, and a line on either side is the side
-// of the tiers. The innermost ring has no edge: it stands on the floor, level with the carpet round
+// of the tiers, and the first step up to a walking path; the treads of its stairs are finer lines. The innermost ring has no edge: it stands on the floor, level with the carpet round
 // the transport disk.
 function TierEdges({ layout }) {
   const line = { fill: "none", stroke: "#555555", strokeWidth: 2.2 };
@@ -128,6 +129,14 @@ function TierEdges({ layout }) {
           y2={to.y}
           {...line}
         />
+      ))}
+      {path_stairs(layout).map(({ number, side, lines, arc }) => (
+        <g key={`${number} ${side}`} {...line} strokeWidth={1.4}>
+          {lines.map(([from, to]) => (
+            <line key={from.y} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
+          ))}
+          <path d={plan_arc(layout, arc.radius, arc.from, arc.to)} />
+        </g>
       ))}
     </g>
   );

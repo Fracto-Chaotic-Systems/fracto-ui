@@ -70,7 +70,7 @@ test("whatever the player does, in every room, there is carpet underfoot", () =>
       const [x, , z] = walk.now().at,
         floor = torch_room_floor(layout, x, z);
       assert.notEqual(floor.surface, "stone");
-      if (floor.level !== level) assert.ok(x < 0, "by the west aisle only");
+      assert.ok(Math.abs(floor.level - level) <= 1, "one riser at a time");
       level = floor.level;
       for (const one of pedestals)
         assert.ok(Math.hypot(x - one.x, z - one.z) > WALK.pedestal - 1e-6);
@@ -87,20 +87,38 @@ test("the way to the door is open, and ends before the wall", () => {
   }
 });
 
-test("the west aisle leads up every step, past the pedestals that stand on it", () => {
+test("the west aisle leads up, but nobody gets past a docent that stands on it", () => {
   for (const layout of WORLD_LAYOUTS.filter(({ rings }) => rings.length > 1)) {
-    const walk = walk_in(layout);
+    const walk = walk_in(layout),
+      closed = pedestals_of(layout).filter(({ x, z }) => footing(layout, x, z));
     walk.step({ yaw: Math.PI }, FRAME);
     for (let i = 0; i < 2400; i++) walk.step({ forward: 1 }, FRAME);
     const [x, y, z] = walk.now().at,
-      top = layout.rings.at(-1).elevation_m;
-    assert.equal(
-      torch_room_floor(layout, x, z).level,
-      layout.rings.length - 1,
-      `torch room ${layout.world}`,
-    );
-    assert.ok(Math.abs(y - top - 1.156) < 0.01);
+      { level } = torch_room_floor(layout, x, z),
+      name = `torch room ${layout.world}`;
+    assert.equal(closed.length, { 1: 1, 3: 2, 5: 0, 7: 1 }[layout.world], name);
+    assert.equal(level, closed.length ? 0 : layout.rings.length - 1, name);
+    assert.ok(Math.abs(y - layout.rings[level].elevation_m - 1.156) < 0.01);
+    if (closed.length)
+      assert.ok(x > Math.max(...closed.map((one) => one.x)) + 0.2, name);
   }
+});
+
+test("beside the way to the door one climbs to every tier, and comes down again", () => {
+  for (const layout of WORLD_LAYOUTS)
+    for (const { walkway, elevation_m } of layout.rings.slice(1))
+      for (const side of [1, -1]) {
+        const walk = walk_in(layout),
+          radius = walkway.radius * layout.plan.metres_per_unit;
+        while (walk.now().at[0] < radius) walk.step({ forward: 1 }, FRAME);
+        for (let i = 0; i < 40; i++) walk.step({}, FRAME);
+        for (let i = 0; i < 130; i++) walk.step({ aside: side }, FRAME);
+        const up = walk.now().at;
+        assert.ok(Math.abs(up[1] - elevation_m - 1.156) < 0.01, `${up}`);
+        assert.ok(Math.abs(up[2]) > 1.2);
+        for (let i = 0; i < 150; i++) walk.step({ aside: -side }, FRAME);
+        assert.ok(Math.abs(walk.now().at[1] - 1.156) < 0.11);
+      }
 });
 
 test("all of the carpet can be reached", () => {
@@ -132,7 +150,7 @@ test("all of the carpet can be reached", () => {
       ]) {
         const key = `${i + di} ${k + dk}`,
           to = open.get(key);
-        if (!to || seen.has(key) || (to.level !== level && i > 0)) continue;
+        if (!to || seen.has(key) || Math.abs(to.level - level) > 1) continue;
         seen.add(key);
         next.push(to);
       }

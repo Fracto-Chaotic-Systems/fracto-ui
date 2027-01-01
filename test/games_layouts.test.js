@@ -8,6 +8,7 @@ import {
   layout_room_count,
   layout_view,
   passage_sides,
+  path_stairs,
   plan_metres,
   plan_point,
   ring_window,
@@ -374,4 +375,23 @@ test("world 1 has no ring for 1: the central disk stands for it", () => {
 test("room counts include the home base, which has no ring", () => {
   assert.equal(layout_room_count(find_layout(WORLD_LAYOUTS, 1)), 34);
   assert.equal(layout_room_count(find_layout(WORLD_LAYOUTS, 9)), 11);
+});
+
+test("a path more than one step above the way to the door has its stairs drawn, a tread for each further step", () => {
+  for (const layout of WORLD_LAYOUTS) {
+    const stairs = path_stairs(layout);
+    assert.equal(stairs.length, 2 * Math.max(0, layout.rings.length - 2));
+    const { center } = layout_view(layout);
+    for (const { number, side, lines } of stairs) {
+      const { tier } = layout.rings.find((ring) => ring.number === number);
+      assert.equal(lines.length, tier - 2);
+      lines.forEach(([from, to], i) => {
+        const off =
+          layout.plan.passage.half_width +
+          ((i + 1) * layout.plan.stair_tread_m) / layout.plan.metres_per_unit;
+        for (const { y } of [from, to])
+          assert.ok(Math.abs(side * (center - y) - off) < 0.2);
+      });
+    }
+  }
 });

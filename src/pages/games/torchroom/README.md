@@ -31,16 +31,16 @@ The switch "walk through" (under "display") lets the player drop onto the disk a
 light, facing the door, and then walk: on the carpet and nowhere else.
 
 - `RoomWalk.js`: pure numbers. The carpet is that of `torch_room_floor` in the SDK, so a change of the layouts needs no change here. Along an edge
-  one slides. Levels change only on the west aisle, a step at a time, as docents go (C-0003); beside the way to the door the carpets of the
-  tiers end at stone. In torch rooms 1, 3 and 7 pedestals stand on that aisle: one gets past, closely.
+  one slides. Levels change one riser at a time: on the west aisle, and beside the way to the door, to which the carpet of every tier comes
+  down by a step or by stairs (ADR-0042). In torch rooms 1, 3 and 7 docents stand on the west aisle, and nobody gets past them.
 - The eyes are as high as those of the room's docents, on average (about 1.15 m); who stands on a pedestal is 0.10 m higher.
 - **Arrows lead through the room**, as on the pictures of a map, by clicks and touches alone. On trial: if it proves itself, the on-screen controller goes; until then
   a switch, off at first, shows it.
   - `RoomPaths.js`: the middle of the carpet as a net of stops, about 1.5 m apart, made from the layout: disk, sides of the basin, the way to the door, the west aisle, every
-    tier's path. Round pedestals that stand on the aisle the way swerves.
-  - `RoomGuide.js`: which arrows there are, and the walk. Arrows ahead lie on the carpet at the stops that are in reach. Turnings float, and only at a crossing, where the west
+    tier's path, which runs all the way round and across the way to the door. No way leads past a docent that stands on the aisle.
+  - `RoomGuide.js`: which arrows there are, and the walk. Arrows ahead lie on the carpet at the stops that are in reach. Turnings float, and only at a crossing, where an
     aisle meets the path of a tier: when the player stands at it or at the stop before it, or is less than 3.4 m from it on the way. So rooms of one layer have none. The sign
-    for going back is shown only where there is no other arrow: at a dead end, or when one looks at a wall. Where a pedestal hides the way ahead, an arrow floats before it.
+    for going back is shown only where there is no other arrow: at a dead end, or when one looks at a wall.
     An arrow chosen on the way changes the way and keeps the speed.
   - `RoomArrows.js`: draws them, always facing the player but for those on the carpet, and finds the one under a pointer or a finger (38 pixels about it count).
   - **A docent pointed at is outlined, a docent clicked or touched is visited**, from anywhere and also on the way: by the shortest way (`RoomRoute.js`; over the basin straight), to the

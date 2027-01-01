@@ -57,6 +57,32 @@ export function passage_sides(layout) {
 export const passage_angle = (layout, radius) =>
   (Math.asin((layout.plan.passage?.half_width ?? 0) / radius) * 180) / Math.PI;
 
+// Where the walking path of a tier more than one step above that way comes down to it by stairs, cut into the tier: on
+// both sides the edges of the treads as lines [from, to] on the page, and the side of the tier beside them as
+// an arc ({ radius, from, to } in degrees).
+export function path_stairs(layout) {
+  const { passage, stair_tread_m, metres_per_unit } = layout.plan;
+  if (!passage) return [];
+  return layout.rings.slice(2).flatMap(({ number, tier, riser, walkway }) => {
+    const outer = walkway.radius + walkway.width / 2;
+    const edge = (step) =>
+      passage.half_width + (step * stair_tread_m) / metres_per_unit;
+    const angle = (radius, off) => (Math.asin(off / radius) * 180) / Math.PI;
+    return [1, -1].map((side) => {
+      const lines = Array.from({ length: tier - 2 }, (_, i) =>
+        [riser, outer].map((radius) =>
+          plan_point(layout, radius, side * angle(radius, edge(i + 1))),
+        ),
+      );
+      const ends = [angle(outer, edge(0)), angle(outer, edge(tier - 2))].map(
+        (degrees) => side * degrees,
+      );
+      const [from, to] = ends.sort((a, b) => a - b);
+      return { number, side, lines, arc: { radius: outer, from, to } };
+    });
+  });
+}
+
 // Outer edge of a ring's tier: the riser of the next ring, or the wall.
 export const tier_outer_radius = (layout, index) =>
   layout.rings[index + 1]?.riser ?? layout.plan.wall;

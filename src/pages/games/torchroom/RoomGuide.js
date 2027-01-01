@@ -3,7 +3,7 @@
  * the walk to the one that is chosen, along the middle of the carpet (`RoomPaths.js`). Pure numbers.
  *
  * An arrow is { key, kind, at: [x, z], y, way: [x, z], stops }. `kind`: "ahead" lies on the carpet at a stop that one can go on to;
- * "round" floats at a pedestal that the way ahead goes round, and hides; "turn" floats at a crossing, a little way into what branches off; "back" floats where there is no other arrow, as at a dead end. `stops`: what one goes over
+ * "turn" floats at a crossing, a little way into what branches off; "back" floats where there is no other arrow, as at a dead end. `stops`: what one goes over
  * to get there, in order.
  */
 import { create_room_routes, way_between } from "./RoomRoute.js";
@@ -49,7 +49,7 @@ export function create_room_guide(net) {
     routes = create_room_routes(net);
   let here = "centre", // the stop one stands on, or null: somewhere else
     met = null, // the docent one speaks with, as of `place_before`
-    route = null; // { points, along, total, s, left: [{ id, s, way, round }], from, heading, speed, meet }
+    route = null; // { points, along, total, s, left: [{ id, s, way }], from, heading, speed, meet }
 
   const leg = (from, to) => {
     const way = ways.get(from).find((one) => one.to === to);
@@ -57,30 +57,18 @@ export function create_room_guide(net) {
       id: to,
       points: way.points.slice(1),
       way: way.in,
-      round: way.round,
     };
   };
   const branches = (id, from) => ways.get(id).filter(({ to }) => to !== from);
 
-  const arrow_ahead = (id, way, list, round = null) =>
-    round
-      ? {
-          key: `round ${id}`,
-          kind: "round",
-          side: way[0] < 0 ? "left" : "right", // on which the way goes round
-          at: round,
-          y: stops.get(id).y,
-          way,
-          stops: list,
-        }
-      : {
-          key: `ahead ${id}`,
-          kind: "ahead",
-          at: stops.get(id).at,
-          y: stops.get(id).y,
-          way,
-          stops: list,
-        };
+  const arrow_ahead = (id, way, list) => ({
+    key: `ahead ${id}`,
+    kind: "ahead",
+    at: stops.get(id).at,
+    y: stops.get(id).y,
+    way,
+    stops: list,
+  });
   const arrow_turn = ({ at, y }, id, { to, out }, left, looks, list) => ({
     key: `turn ${id} ${to}`,
     kind: "turn",
@@ -122,16 +110,13 @@ export function create_room_guide(net) {
   /** Arrows from a stop onward, as straight as it goes. */
   function onward(out, { id, from, looks, far, list }) {
     let [now, before, way, metres, path] = [id, from, looks, far, list];
-    while (
-      out.filter(({ kind }) => kind === "ahead" || kind === "round").length <
-      MANY
-    ) {
+    while (out.filter(({ kind }) => kind === "ahead").length < MANY) {
       const next = straight_on(now, before, way);
       if (!next) break;
       metres += next.long;
       if (metres > FAR) break;
       path = [...path, next.to];
-      out.push(arrow_ahead(next.to, next.in, path, next.round));
+      out.push(arrow_ahead(next.to, next.in, path));
       [before, now, way] = [now, next.to, next.in];
     }
   }
@@ -173,8 +158,8 @@ export function create_room_guide(net) {
         .filter(({ left }) => abs(left) <= STRAIGHT)
         .sort((a, b) => abs(a.left) - abs(b.left))[0];
     if (ahead) {
-      const { to, way, long, round } = ahead;
-      if (long > NEAR) out.push(arrow_ahead(to, way, [to], round));
+      const { to, way, long } = ahead;
+      if (long > NEAR) out.push(arrow_ahead(to, way, [to]));
       onward(out, { id: to, from: null, looks: way, far: long, list: [to] });
     }
     // on the path of a tier one can go on to either side
@@ -216,12 +201,12 @@ export function create_room_guide(net) {
     });
   }
 
-  /** Sets out over `legs`: [{ id, points, way, round }], the speed as it is. */
+  /** Sets out over `legs`: [{ id, points, way }], the speed as it is. */
   function set_out(legs, { from, at, yaw, meet = null }) {
     const points = [[...at]],
       left = [],
       along = [0];
-    for (const { id, points: piece, way, round } of legs) {
+    for (const { id, points: piece, way } of legs) {
       for (const point of piece) {
         const last = points.at(-1),
           far = hypot(point[0] - last[0], point[1] - last[1]);
@@ -229,7 +214,7 @@ export function create_room_guide(net) {
         points.push(point);
         along.push(along.at(-1) + far);
       }
-      left.push({ id, s: along.at(-1), way, round });
+      left.push({ id, s: along.at(-1), way });
     }
     if (points.length < 2) {
       points.push([...at]);
@@ -317,9 +302,9 @@ export function create_room_guide(net) {
       const { s, left } = route;
       let before = route.from,
         asked = false; // one decision at a time
-      left.forEach(({ id, s: there, way, round }, i) => {
+      left.forEach(({ id, s: there, way }, i) => {
         const list = left.slice(0, i + 1).map((one) => one.id);
-        if (there - s > NEAR) out.push(arrow_ahead(id, way, list, round));
+        if (there - s > NEAR) out.push(arrow_ahead(id, way, list));
         if (!asked && there - s < DECIDE) {
           const aside = arrows_aside(id, before, way, list, left[i + 1]?.id);
           out.push(...aside);
