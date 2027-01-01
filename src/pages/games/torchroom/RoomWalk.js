@@ -144,6 +144,11 @@ export function create_room_walk(
           go((going[0] * seconds) / steps, (going[1] * seconds) / steps);
       feet += (torch_room_floor(layout, x, z).y - feet) * share;
     },
+    /** To where somebody is led (`RoomGuide.js`): `at` [x, z], on the carpet. */
+    put(next) {
+      [x, z] = next.at;
+      ({ yaw, pitch } = next);
+    },
     now() {
       let up = 0,
         tilt = pitch;
@@ -157,6 +162,7 @@ export function create_room_walk(
       }
       return {
         at: [x, feet + eyes + up, z],
+        feet,
         yaw,
         pitch: tilt,
         light: arrival ? arrival.at(time).light : 0,

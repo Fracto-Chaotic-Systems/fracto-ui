@@ -15,6 +15,9 @@ import { LEVEL_ERRORS } from "./KitDetail.js";
 import { moment_of } from "./KitMovement.js";
 import { create_things } from "./KitThings.js";
 import { set_light } from "./PopulationEffects.js";
+import { create_docent_spot } from "./DocentSpot.js";
+import { create_figure_glow } from "./FigureGlow.js";
+import { figure_under } from "./FigurePick.js";
 import { pattern_hue } from "./PopulationReview.js";
 import { PILE, create_stage_floor } from "./StageFloor.js";
 import { create_stage_shadows, rods_of } from "./StageShadows.js";
@@ -36,6 +39,7 @@ const SCRIPT_REST = 2; // seconds after a script, before it begins again
 
 const TORCHLIGHT = 0.5; // of a torch in the hand, as a lamp's strength
 
+const MEETING = 0.8; // seconds in which the light of a docent goes out when the player arrives
 const VIEW = 30; // degrees, from top to bottom
 const TELL_MS = 500;
 const ROUND = 1.1; // metres about the hips that hold all of a docent, hair and hop
@@ -55,6 +59,7 @@ const flicker = (t) =>
   0.06 * Math.sin(t * 9.1) * Math.sin(t * 2.3) +
   0.04 * Math.sin(t * 17.3);
 
+const NO_COLOUR = new THREE.Color(0xffffff);
 const PEDESTAL = { at: [0, 0, 0], turn: 0 };
 /** Where a movement is to be looked at, from the pedestal: { at, turn }, in the kit's axes. */
 export const stage_of = (movement) => movement?.stage ?? PEDESTAL;
@@ -132,8 +137,11 @@ export function create_population_scene(
     // a few lights of the torches' colour, lent to whoever is arriving
     lamps = Array.from({ length: 3 }, () => new THREE.PointLight(0, 0, 3, 1.6));
   let make = null; // makes pedestals, once the model is there
-  const crowd = new THREE.Group(); // the docents and their shadows
-  scene.add(...lamps, crowd);
+  const crowd = new THREE.Group(), // the docents and their shadows
+    glow = create_figure_glow(renderer, { still: calm }),
+    spotlight = room && create_docent_spot();
+  if (spotlight) scene.add(spotlight.root);
+  scene.add(...lamps, crowd, glow.overlay);
   if (room) {
     room.attach(renderer);
     scene.add(room.root);
@@ -173,6 +181,10 @@ export function create_population_scene(
     unframed = false, // it was asked for before anyone was there to follow
     followed = new THREE.Vector3(), // how far the view has gone along with the docent
     walker = null, // whose eyes one sees with, instead of looking on
+    pointed = null, // where the pointer is, in pixels of the picture
+    on_sign = false, // it is on an arrow
+    chosen = null, // the docent to whom the player is on the way
+    meeting = 0, // seconds until its light is out, after the player arrived
     left_at = null, // where one looked from before that
     playing = true,
     clock = 0,
@@ -431,10 +443,9 @@ export function create_population_scene(
     const arriving =
       family && !known && !script && !movement?.stage ? -Infinity : null;
     character.root.visible = arriving === null;
-    const shadow = shadows.create(
-        rods_of(kit.joint, character.body, character.height),
-      ),
-      item = { character, shadow, key: version, place, arriving };
+    const rods = rods_of(kit.joint, character.body, character.height),
+      shadow = shadows.create(rods),
+      item = { character, shadow, rods, key: version, place, arriving };
     crowd.add(shadow.root);
     lay_shadow(item);
     present.set(person.id, item);
@@ -662,6 +673,7 @@ export function create_population_scene(
             (arriving === null || arriving >= arriving_as.touch),
         );
     if (!walker) controls.update();
+    light_up(delta);
     room?.update(playing ? delta : 0, camera, renderer.domElement.height);
     renderer.render(scene, camera);
     measure(now);
@@ -682,6 +694,78 @@ export function create_population_scene(
     const { at, yaw, pitch } = one.now();
     camera.position.set(...at);
     camera.rotation.set(pitch, yaw, 0, "YXZ");
+    on_sign = !!one.signs?.update(
+      delta,
+      camera,
+      host.clientWidth,
+      host.clientHeight,
+    );
+  }
+  const spot = new THREE.Vector3();
+  /** Who is at a place of the picture, in pixels; nobody while the player speaks with one of them. */
+  function docent_at(point) {
+    if (!crowd.visible || walker.met?.()) return null;
+    const { clientWidth: w, clientHeight: h } = host,
+      focal = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)),
+      figures = [];
+    for (const [id, { character, rods, sees, arriving }] of present) {
+      if (!sees || arriving !== null || !character.root.visible) continue;
+      figures.push({
+        id,
+        far: camera.position.distanceTo(character.middle(spot)),
+        thick: rods.thick,
+        ends: rods.points.map((at, i) => {
+          spot
+            .copy(at)
+            .applyMatrix4(character.bones[rods.joints[i]].matrixWorld)
+            .applyMatrix4(camera.matrixWorldInverse);
+          const deep = -spot.z;
+          return {
+            x: w / 2 + (spot.x * focal) / deep,
+            y: h / 2 - (spot.y * focal) / deep,
+            deep,
+          };
+        }),
+      });
+    }
+    return figure_under(point, figures, focal);
+  }
+  const figure_of = (id) =>
+    present.has(id) && {
+      id,
+      root: present.get(id).character.root,
+      colour: pedestals.get(id)?.colour ?? NO_COLOUR,
+    };
+  /** Whoever can be chosen with the pointer is outlined; on the way to a docent that one alone, until the player is there. */
+  function light_up(delta) {
+    const going = walker?.going?.() ?? null;
+    if (chosen && !going && walker?.met?.() === chosen) meeting = MEETING;
+    else meeting = going ? 0 : Math.max(0, meeting - delta);
+    chosen = going;
+    // as soon as the outline is out, the light comes on
+    const met = (!meeting && walker?.met?.()) || null;
+    spotlight?.update(
+      delta,
+      met && present.has(met)
+        ? {
+            id: met,
+            place: present.get(met).place,
+            height: present.get(met).character.height,
+          }
+        : null,
+    );
+    const free = walker?.visit && !going && !meeting,
+      under =
+        free && pointed && !on_sign && !dragging ? docent_at(pointed) : null,
+      id = going ?? under;
+    if (walker) canvas.style.cursor = on_sign || under ? "pointer" : "";
+    glow.update(delta, camera, {
+      figure: (id && figure_of(id)) || null,
+      find: figure_of,
+      fade: meeting ? MEETING : undefined,
+      width: host.clientWidth,
+      height: host.clientHeight,
+    });
   }
 
   function look(view) {
@@ -749,14 +833,46 @@ export function create_population_scene(
   watcher.observe(host);
   controls.addEventListener("change", wake);
   document.addEventListener("visibilitychange", wake);
-  let down = null;
+  let down = null,
+    dragging = false;
   const press = (event) => {
     down = [event.clientX, event.clientY];
   };
+  /** Where the pointer is, in pixels of the picture. */
+  const place_in = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: event.clientX - box.left,
+      y: event.clientY - box.top,
+      touch: event.pointerType === "touch",
+    };
+  };
+  const point = (event) => {
+    pointed =
+      event.type === "pointerleave" || event.pointerType === "touch"
+        ? null
+        : place_in(event);
+    // while the picture is dragged nothing in it is chosen
+    dragging =
+      !!event.buttons &&
+      (dragging ||
+        (!!down &&
+          Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 5));
+    walker?.signs?.point(dragging ? null : pointed);
+  };
   const pick = (event) => {
-    if (!family || !down) return;
-    if (Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 5)
+    dragging = false;
+    if (!down || event.button) return;
+    const still = walker && event.pointerType === "touch" ? 12 : 5; // fingers roll
+    if (Math.hypot(event.clientX - down[0], event.clientY - down[1]) > still)
       return;
+    if (walker?.signs?.tap(place_in(event)) || !family) return;
+    if (walker?.visit) {
+      const id = docent_at(place_in(event));
+      if (!id || !walker.visit(id)) return;
+      on_pick?.(id);
+      return;
+    }
     // nearest figure on screen: cheaper than asking which triangle was hit
     const box = canvas.getBoundingClientRect(),
       x = ((event.clientX - box.left) / box.width) * 2 - 1,
@@ -777,6 +893,8 @@ export function create_population_scene(
   };
   canvas.addEventListener("pointerdown", press);
   canvas.addEventListener("pointerup", pick);
+  canvas.addEventListener("pointermove", point);
+  canvas.addEventListener("pointerleave", point);
   const lost = (event) => {
     event.preventDefault();
     report("failed");
@@ -891,6 +1009,11 @@ export function create_population_scene(
     /**
      * Sees with the eyes of somebody who walks here: { step(seconds), now(), colour, view }, as of
      * `create_room_walk` (torchroom/RoomWalk.js), `view` in degrees; null: looks on from outside again.
+     * `signs`: what of the room answers to clicks and touches first, as the arrows of torchroom/RoomArrows.js:
+     * { root, update(delta, camera, width, height), point(at), tap(at) }. `visit(id)`: a docent is clicked, which may be
+     * outlined for that when pointed at; `met()`: the one with whom the player speaks, who stands in a
+     * spotlight, and then nobody can be chosen; `going()`: to whom the player
+     * is on the way: that one stays outlined, and nobody else.
      */
     walk(one) {
       if (one && !walker)
@@ -899,7 +1022,14 @@ export function create_population_scene(
         camera.position.copy(left_at[0]);
         controls.target.copy(left_at[1]);
       }
+      walker?.signs?.root.removeFromParent();
       walker = one;
+      if (one?.signs) scene.add(one.signs.root);
+      canvas.style.cursor = "";
+      pointed = chosen = null;
+      meeting = 0;
+      if (!one) spotlight?.off();
+      on_sign = false;
       controls.enabled = !one;
       camera.fov = one?.view ?? VIEW;
       camera.updateProjectionMatrix();
@@ -962,6 +1092,8 @@ export function create_population_scene(
       floor.dispose();
       room?.dispose();
       shadows.dispose();
+      glow.dispose();
+      spotlight?.dispose();
       ground.geometry.dispose();
       ground.material.dispose();
       renderer.dispose();

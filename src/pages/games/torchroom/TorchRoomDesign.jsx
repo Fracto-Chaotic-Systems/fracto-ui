@@ -22,6 +22,7 @@ import { create_controller_input } from "../controllers/ControllerInput.js";
 import useFullScreen from "../useFullScreen.js";
 import { InventoryCaption } from "../InventoryStyles.jsx";
 import { ARRIVAL_MOVEMENT } from "../pedestal/Arrival.js";
+import { PEDESTAL_HEIGHT } from "../pedestal/Pedestal.js";
 import { load_kit } from "../population/KitFile.js";
 import {
   create_movement_library,
@@ -37,6 +38,13 @@ import {
 } from "../population/PopulationReview.js";
 import { create_population_scene } from "../population/PopulationScene.js";
 import { hsv } from "../population/KitGenes.js";
+import { create_room_arrows } from "./RoomArrows.js";
+import {
+  create_guided_walk,
+  create_room_guide,
+  place_before,
+} from "./RoomGuide.js";
+import { room_paths } from "./RoomPaths.js";
 import { WALK, create_room_walk, eyes_of } from "./RoomWalk.js";
 import { bind_walk_input } from "./RoomWalkInput.js";
 import {
@@ -64,8 +72,8 @@ const ALL_SHOWN = Object.fromEntries(PARTS.map((name) => [name, true]));
 
 /**
  * Design mode of a torch room on the areas page: the room with all its docents on their pedestals, looked
- * into from outside, over the wall that is nearest, or walked through with the eyes of a docent, with the game's
- * on-screen controller. What of it is seen can be chosen. `controls_host`: where
+ * into from outside, over the wall that is nearest, or walked through with the eyes of a docent, by clicking or touching
+ * arrows, and if wanted with the game's on-screen controller. What of it is seen can be chosen. `controls_host`: where
  * in the right panel its controls go; in full screen they are in the drawer behind the gear.
  */
 export default function TorchRoomDesign({
@@ -92,6 +100,7 @@ export default function TorchRoomDesign({
     [playing, set_playing] = useState(true),
     [picked, set_picked] = useState(null),
     [walking, set_walking] = useState(false),
+    [pad_shown, set_pad_shown] = useState(false),
     [walk_shows, set_walk_shows] = useState(null); // for the panel of the controller
   const [pad] = useState(create_controller_input),
     walk = useRef(null);
@@ -213,26 +222,43 @@ export default function TorchRoomDesign({
       pad,
       get_settings: () => AppSettings.get(KEY_GAMES_PLAY_FLIGHT_CONTROLS),
     });
-    walk.current = create_room_walk(layout, {
-      eyes: eyes_of(
+    const heights = new Map(
         population.individuals
           .filter((person) => person.world === layout.world)
-          .map(
-            (person) =>
-              with_genes(person, review_of(population, person.id)).genes[
-                kit.height.gene
-              ],
-          ),
+          .map((person) => [
+            person.id,
+            with_genes(person, review_of(population, person.id)).genes[
+              kit.height.gene
+            ],
+          ]),
       ),
+      eyes = eyes_of([...heights.values()]);
+    const steps = create_room_walk(layout, {
+      eyes,
       pedestals: stage.places,
       arrival: calm ? null : stage.arrival,
       height: FALL,
     });
-    const { now, step } = walk.current;
+    walk.current = create_guided_walk(
+      steps,
+      create_room_guide(room_paths(layout, stage.places)),
+    );
+    const { now, step, arrows, go, visit, met, going } = walk.current,
+      signs = create_room_arrows({ get_arrows: arrows, choose: go });
     scene.current.walk({
       colour,
       view: WALK.view,
       now,
+      signs,
+      met,
+      going,
+      visit: (code) =>
+        visit(
+          place_before(
+            stage.place_of(code),
+            PEDESTAL_HEIGHT + eyes_of([heights.get(code)]) - eyes,
+          ),
+        ),
       step(seconds) {
         step(input.read(), seconds);
         stage.light_disk(now().light, colour);
@@ -243,6 +269,7 @@ export default function TorchRoomDesign({
       input.dispose();
       stage.light_disk(0, colour);
       scene.current?.walk(null);
+      signs.dispose();
       walk.current = null;
       set_walk_shows(null);
     };
@@ -265,6 +292,15 @@ export default function TorchRoomDesign({
             onChange={(event) => set_walking(event.target.checked)}
           />
         </ToggleItem>
+        {walking && (
+          <ToggleItem>
+            {text("walk_pad")}
+            <Switch
+              checked={pad_shown}
+              onChange={(event) => set_pad_shown(event.target.checked)}
+            />
+          </ToggleItem>
+        )}
         <SliderItem>
           {text("light")}
           <output>{light}%</output>
@@ -385,7 +421,8 @@ export default function TorchRoomDesign({
         picture={host}
         picture_key={`${asset.id}:${retry}`}
         over={
-          walk_shows && (
+          walk_shows &&
+          pad_shown && (
             <Pad>
               <GameController input={pad} flight_controls={walk_shows} />
             </Pad>

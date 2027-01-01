@@ -34,10 +34,26 @@ light, facing the door, and then walk: on the carpet and nowhere else.
   one slides. Levels change only on the west aisle, a step at a time, as docents go (C-0003); beside the way to the door the carpets of the
   tiers end at stone. In torch rooms 1, 3 and 7 pedestals stand on that aisle: one gets past, closely.
 - The eyes are as high as those of the room's docents, on average (about 1.15 m); who stands on a pedestal is 0.10 m higher.
+- **Arrows lead through the room**, as on the pictures of a map, by clicks and touches alone. On trial: if it proves itself, the on-screen controller goes; until then
+  a switch, off at first, shows it.
+  - `RoomPaths.js`: the middle of the carpet as a net of stops, about 1.5 m apart, made from the layout: disk, sides of the basin, the way to the door, the west aisle, every
+    tier's path. Round pedestals that stand on the aisle the way swerves.
+  - `RoomGuide.js`: which arrows there are, and the walk. Arrows ahead lie on the carpet at the stops that are in reach. Turnings float, and only at a crossing, where the west
+    aisle meets the path of a tier: when the player stands at it or at the stop before it, or is less than 3.4 m from it on the way. So rooms of one layer have none. The sign
+    for going back is shown only where there is no other arrow: at a dead end, or when one looks at a wall. Where a pedestal hides the way ahead, an arrow floats before it.
+    An arrow chosen on the way changes the way and keeps the speed.
+  - `RoomArrows.js`: draws them, always facing the player but for those on the carpet, and finds the one under a pointer or a finger (38 pixels about it count).
+  - **A docent pointed at is outlined, a docent clicked or touched is visited**, from anywhere and also on the way: by the shortest way (`RoomRoute.js`; over the basin straight), to the
+    place where its own hop from the pedestal would end (`place_before`, 0.975 m from it towards the centre), and there one looks it in the eyes. On the way the docent is in the middle of the view, whichever way one walks (dragging changes nothing then), corners are
+    rounded, and one comes to rest softly over the last 0.9 m or so. It alone stays outlined and there are no arrows; on arrival its outline goes out.
+  - **Then the two are in conversation** (`met()`): a warm spotlight comes on over the docent (`population/DocentSpot.js`), nobody else can be chosen, and nothing floats. Turned aside, the view goes down a little to the arrows on the carpet, and up again to the docent. It ends when the
+    player looks aside and takes an arrow on the carpet, walks off with the keys, or with `part()`, for the end of a conversation, which nothing calls yet. Then the light fades; after
+    `part()` arrows lead on from there, on the path of a tier to either side, on the basin back. Arrows come before docents where they cover one another.
+  - Dragging looks round, also on the way; then the view comes back by itself. Walking with the keys leaves the ways; the next arrow leads back to them.
 - `RoomWalkInput.js`: the game's on-screen controller (`../controllers/`), keys, and dragging the picture. The left stick walks and turns, so that one hand, or a mouse, is enough. Dead zone and sensitivity are as set for the game;
   assignments made for flying are not used, nor is the quarter strength of the sticks.
 - `PopulationScene.walk` sees with the walker's eyes; leaving it gives back the view from outside.
 - Who asks the system for less movement stands on the disk at once.
 - **No text here may say that the player is a docent:** that stays hidden at first (I-0020).
 
-Tests: `test/torch_room_stage.test.js`, `test/torch_room_walk.test.js`.
+Tests: `test/torch_room_stage.test.js`, `test/torch_room_walk.test.js`, `test/torch_room_guide.test.js`.

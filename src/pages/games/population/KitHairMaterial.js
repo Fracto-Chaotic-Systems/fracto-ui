@@ -192,6 +192,20 @@ function hair_material(uniforms) {
   return material;
 }
 
+/** The same strands, in plain white: for the outline of the figure (`FigureGlow.js`). */
+const silhouette_material = (uniforms) =>
+  new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `${HEAD}
+void main() {
+${BODY}
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(strandP, 1.0);
+}`,
+    fragmentShader: "void main() { gl_FragColor = vec4(1.0); }",
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+
 /** The strands as one draw call. `update(points, normals, turns, clump, lie)` moves them. */
 export function create_hair_mesh(
   hair,
@@ -256,6 +270,7 @@ export function create_hair_mesh(
   };
   const mesh = new THREE.Mesh(geometry, hair_material(uniforms));
   mesh.name = "hair";
+  mesh.userData.silhouette = silhouette_material(uniforms);
   mesh.frustumCulled = false; // its real extent is known only to the shader
   return {
     mesh,
@@ -278,6 +293,7 @@ export function create_hair_mesh(
     dispose: () => {
       geometry.dispose();
       mesh.material.dispose();
+      mesh.userData.silhouette.dispose();
       texture.dispose();
     },
   };

@@ -132,6 +132,7 @@ export function bind_walk_input({ canvas, pad, get_settings }) {
           yaw,
           pitch,
           level,
+          held: !!from, // the picture
         };
       yaw = pitch = 0;
       level = false;
