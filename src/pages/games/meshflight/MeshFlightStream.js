@@ -1,7 +1,20 @@
 // contributors: OpenAI Codex (GPT-6) (flight loading pipeline and diagnostics).
 import { mesh_storage } from "./MeshFlightCache.js";
+import {
+  assemble_layout,
+  cull_layout,
+  layout_records,
+  restore_layout,
+  save_layout,
+} from "./MeshFlightLayout.js";
 import { compact_profile } from "../../assets/WindowMeshReader.js";
-import { flight_focus, request_focus_plan, route_meshes } from "./MeshFlightFocus.js";
+import {
+  flight_focus,
+  flight_layer,
+  flight_manifest,
+  ordered_route,
+  request_focus_plan,
+} from "./MeshFlightFocus.js";
 import { FlightGovernor, use_fine_grid } from "./MeshFlightGovernor.js";
 import { flight_stride, relief_preferences } from "./MeshFlightRelief.js";
 import * as THREE from "three";
@@ -17,7 +30,7 @@ import {
 
 // Higher-level work advances the store revision continuously. Recheck the
 // small flight plans on change, retaining GPU resources for identical files.
-export function watch_flight(api, catalog, refresh, interval) {
+export function watch_flight(api, catalog, refresh, interval, validate) {
   const controller = new AbortController();
   const { signal } = controller;
   const { plan, records } = catalog;
@@ -45,14 +58,16 @@ export function watch_flight(api, catalog, refresh, interval) {
           return refresh();
         const next = await flight_catalog(api, signal);
         if (signal.aborted) return;
+        const handled = await validate?.(next);
         if (
-          next.plan.inventory_epoch !== plan.inventory_epoch ||
-          next.plan.namespace !== plan.namespace ||
-          next.plan.profile.version !== 3 ||
-          next.records.size !== records.size ||
-          [...records].some(
-            ([code, r]) => next.records.get(code)?.sha256 !== r.sha256,
-          )
+          !handled &&
+          (next.plan.inventory_epoch !== plan.inventory_epoch ||
+            next.plan.namespace !== plan.namespace ||
+            next.plan.profile.version !== 3 ||
+            next.records.size !== records.size ||
+            [...records].some(
+              ([code, r]) => next.records.get(code)?.sha256 !== r.sha256,
+            ))
         )
           return refresh();
         revision = next.revision;
@@ -129,6 +144,7 @@ export class FlightStream {
       ),
       upload = () => {},
       initialView,
+      planStore = mesh_storage,
       on_error,
       refresh,
       watch = watch_flight,
@@ -140,6 +156,7 @@ export class FlightStream {
   ) {
     this.start = performance.now();
     this.api = api;
+    this.planStore = planStore;
     this.use_storage = use_storage;
     this.initialView = initialView;
     if (use_storage)
@@ -166,6 +183,7 @@ export class FlightStream {
         this.measure("decode", data.decodeMs);
         this.measure("relief", data.reliefMs);
         this.active.delete(data.code);
+        data.record = task.record;
         if (data.error) this.failures.add(data.code);
         else if (this.wanted.get(data.code) === Infinity) this.install(data);
         else this.staging.push(data);
@@ -176,8 +194,11 @@ export class FlightStream {
     this.ready = this.seed
       .then(async (catalog) => {
         if (signal.aborted) return;
-        this.catalog = catalog;
-        if (!this.focusTask) this.focus();
+        this.world = catalog;
+        if (!this.fixed) {
+          this.catalog = catalog;
+          if (!this.focusTask) this.focus();
+        }
         this.stop = watch(
           api,
           catalog,
@@ -186,37 +207,72 @@ export class FlightStream {
             refresh();
           },
           10000,
+          async (next) => {
+            if (!this.fixed) return false;
+            if (this.validating) throw Error("Flight validation pending");
+            this.world = next;
+            this.seed = Promise.resolve(next);
+            await this.validate_fixed(this.layerTask, this.seed);
+            if (this.validationFailed)
+              throw Error("Retry on the next inventory check");
+            return true;
+          },
         );
       })
       .catch((e) => {
-        if (!signal.aborted) on_error(e);
+        if (!signal.aborted && !this.fixed) on_error(e);
       });
   }
   focus() {
     this.focusTask?.abort();
+    this.layerTask?.abort();
+    this.focusTask = null;
+    this.fixed = this.destination && flight_manifest(this.destination);
+    this.cachedStart = false;
+    this.pendingValidation = false;
+    this.validating = false;
+    this.validationFailed = false;
+    this.replacing = new Set();
+    this.fixedTiles = [];
+    this.routeSettled = false;
+    this.validatedAt = undefined;
+    this.catalog = this.world;
     this.focusFailed = false;
+    this.layerFailed = false;
     const { destination } = this;
     if (this.catalog) {
       this.catalog.focus = null;
+      this.catalog.layers = new Map();
       this.catalog.route = [];
     }
     this.prefetched.clear();
     this.coldQueue = null;
     this.dirty = true;
-    if (!destination) return;
     // Release slots occupied by old, often distant roots on a teleport.
     for (const task of this.active.values()) task.abort();
     this.active.clear();
     this.queue = [];
     this.staging = [];
+    this.failures.clear();
+    if (!destination) {
+      this.last = -Infinity;
+      return;
+    }
     const task = new AbortController();
     this.focusTask = task;
+    this.layerTask = task;
     const signal = AbortSignal.any([
       task.signal,
       this.controller.signal,
       AbortSignal.timeout(60000),
     ]);
-    const plan = this.catalog ? null : request_focus_plan(this.api, destination, signal);
+    const plan = this.catalog
+      ? null
+      : request_focus_plan(this.api, destination, signal);
+    if (this.fixed) {
+      this.begin_fixed(task, signal, plan);
+      return;
+    }
     Promise.all([this.seed, plan])
       .then(([catalog, early]) => {
         signal.throwIfAborted();
@@ -226,7 +282,7 @@ export class FlightStream {
         if (signal.aborted) return;
         const { catalog } = this;
         catalog.focus = records;
-        catalog.route = route_meshes(destination, records);
+        catalog.route = ordered_route(destination, records);
         this.routeStart = performance.now();
         this.routeInitial = catalog.route.filter((code) =>
           this.cache.has(code),
@@ -241,12 +297,160 @@ export class FlightStream {
           this.last = -Infinity;
           this.dirty = true;
           // Prime the normal priority queue before the next animation frame.
-          if (!signal.aborted && this.catalog && !this.serial && this.initialView) {
+          if (
+            !signal.aborted &&
+            this.catalog &&
+            !this.serial &&
+            this.initialView
+          ) {
             const view = this.initialView();
             if (view) this.select(view.state, view.size);
           }
         }
       });
+  }
+  begin_fixed(task, signal, plan) {
+    const manifest = this.fixed;
+    this.planKey = [
+      this.api.flightSource ?? "configured",
+      this.destination.code,
+    ];
+    this.catalog = null;
+    this.routeStart = undefined;
+    this.routeInitial = 0;
+    for (const tile of this.visible) tile.group.visible = false;
+    this.visible = [];
+    this.levels = "-";
+    this.range = null;
+    this.first = null;
+    this.start = performance.now();
+    if (this.use_storage) {
+      this.planStore
+        .plan(this.planKey)
+        .then((value) => {
+          if (signal.aborted || this.catalog) return;
+          const cached = restore_layout(manifest, value);
+          if (!cached) return;
+          this.cachedStart = true;
+          this.focusFailed = false;
+          this.pendingValidation = true;
+          this.adopt_fixed(cached);
+        })
+        .catch(() => {});
+    }
+    this.validation = this.validate_fixed(task, this.seed, plan, signal);
+  }
+
+  async validate_fixed(
+    task,
+    seed,
+    plan = null,
+    signal = AbortSignal.any([
+      task.signal,
+      this.controller.signal,
+      AbortSignal.timeout(60000),
+    ]),
+  ) {
+    const manifest = this.fixed,
+      destination = this.destination;
+    const current = () =>
+      !task.signal.aborted && !this.controller.signal.aborted;
+    this.validating = true;
+    try {
+      const [world, early] = await Promise.all([seed, plan]);
+      signal.throwIfAborted();
+      this.world = world;
+      const catalog = {
+        ...world,
+        focus: new Map(),
+        layers: new Map(),
+        route: [],
+      };
+      const publish = () => {
+        if (
+          !signal.aborted &&
+          !this.pendingValidation &&
+          (!this.catalog || this.catalog === catalog)
+        )
+          this.adopt_fixed(catalog);
+      };
+      const jobs = manifest.layers.slice(0, -1).map(async (layer) => {
+        const records = await flight_layer(
+          this.api,
+          catalog,
+          manifest,
+          layer,
+          signal,
+        );
+        if (signal.aborted) return;
+        for (const [code, r] of records) catalog.layers.set(code, r);
+        if (records.size && catalog.focus.size) publish();
+      });
+      jobs.push(
+        flight_focus(this.api, catalog, destination, signal, early).then(
+          (records) => {
+            catalog.focus = records;
+            catalog.route = ordered_route(destination, records);
+            publish();
+          },
+        ),
+      );
+      const result = await Promise.allSettled(jobs);
+      signal.throwIfAborted();
+      if (result.some((r) => r.status === "rejected"))
+        throw Error("Incomplete flight plans");
+      this.pendingValidation = false;
+      this.validationFailed = false;
+      this.adopt_fixed(catalog);
+      this.validatedAt ??= performance.now();
+      if (this.use_storage)
+        await this.planStore.plan(this.planKey, save_layout(manifest, catalog));
+    } catch {
+      if (current()) {
+        this.validationFailed = true;
+        this.focusFailed = !this.catalog;
+      }
+    } finally {
+      if (current()) {
+        this.validating = false;
+        if (this.focusTask === task) this.focusTask = null;
+        this.pump();
+      }
+    }
+  }
+
+  adopt_fixed(catalog) {
+    const records = layout_records(this.fixed, catalog);
+    const matches = (code, r) =>
+      r &&
+      records.get(code)?.sha256 === r.sha256 &&
+      records.get(code)?.namespace === r.namespace;
+    for (const [code, task] of this.active)
+      if (!matches(code, task.record)) {
+        task.abort();
+        this.active.delete(code);
+      }
+    this.staging = this.staging.filter((d) => matches(d.code, d.record));
+    for (const [code, tile] of this.cache) {
+      if (!records.has(code)) {
+        this.group.remove(tile.group);
+        tile.dispose();
+        this.cache.delete(code);
+      } else if (!matches(code, tile.record)) {
+        this.replacing.add(code);
+        this.failures.delete(code);
+      } else this.replacing.delete(code);
+    }
+    this.catalog = catalog;
+    this.focusTask = null;
+    this.routeStart ??= performance.now();
+    this.wanted = new Map([...records.keys()].map((code) => [code, 0]));
+    // Keep the precomputed first-view order within each level. A warm
+    // background must not get priority over the destination's own tiles.
+    this.queue = [...records.keys()].sort((a, b) => b.length - a.length);
+    this.dirty = true;
+    this.last = -Infinity;
+    this.pump();
   }
   discover(prefixes) {
     const { catalog } = this;
@@ -278,7 +482,7 @@ export class FlightStream {
     }
   }
   pump() {
-    if (this.focusTask) return;
+    if (this.focusTask && !this.catalog?.layers?.size) return;
     // Only the first request for each initial code can skip a known miss.
     // A revisit, retry or destination change must consult storage again.
     if (this.emptyAtStart && this.queue.length) {
@@ -299,13 +503,15 @@ export class FlightStream {
         if (task.stage !== "waiting") continue;
       } else {
         if (
-          this.cache.has(code) ||
+          (this.cache.has(code) && !this.replacing?.has(code)) ||
           this.prefetched.has(code) ||
           this.failures.has(code) ||
           this.staging.some((s) => s.code === code)
         )
           continue;
-        const probe = this.use_storage && !this.coldQueue?.has(code);
+        const probe =
+          this.use_storage &&
+          (this.pendingValidation || !this.coldQueue?.has(code));
         if (pending >= 16 || (!probe && network >= 4)) continue;
         const record = flight_record(this.catalog, code);
         if (!record) continue;
@@ -320,7 +526,7 @@ export class FlightStream {
         }
         this.coldQueue?.delete(code);
       }
-      if (network < 4 && pending + network < 20) {
+      if (!this.pendingValidation && network < 4 && pending + network < 20) {
         network++;
         this.download(task);
       }
@@ -355,10 +561,23 @@ export class FlightStream {
         this.decode(task, bytes);
         this.pump();
       })
-      .catch(() => {
+      .catch((error) => {
         if (signal.aborted) return;
+        // One fresh transfer for a temporary connection failure. Never
+        // retry a failed digest or a superseded request this way.
+        if (
+          this.fixed &&
+          !task.retried &&
+          (error?.name === "TimeoutError" || error instanceof TypeError)
+        ) {
+          task.retried = true;
+          task.stage = "waiting";
+          this.pump();
+          return;
+        }
         this.active.delete(code);
         this.failures.add(code);
+        this.dirty = true;
         this.pump();
       })
       .finally(() => {
@@ -399,8 +618,12 @@ export class FlightStream {
   retry() {
     this.failures.clear();
     this.failedBlocks.clear();
-    if (this.focusFailed) this.focus();
+    if (this.fixed && this.validationFailed) {
+      this.seed = flight_catalog(this.api, this.controller.signal);
+      this.validation = this.validate_fixed(this.layerTask, this.seed);
+    } else if (this.focusFailed || this.layerFailed) this.focus();
     this.dirty = true;
+    if (this.fixed) this.pump();
   }
   install({ code, mesh }) {
     const record = flight_record(this.catalog, code);
@@ -409,6 +632,7 @@ export class FlightStream {
       profile = compact_profile(mesh?.metadata?.profile);
     } catch {
       this.failures.add(code);
+      this.dirty = true;
       return;
     }
     if (
@@ -418,6 +642,7 @@ export class FlightStream {
       profile !== record.profile
     ) {
       this.failures.add(code);
+      this.dirty = true;
       return;
     }
     if (!this.wanted.has(code)) {
@@ -442,6 +667,12 @@ export class FlightStream {
       return;
     }
     const started = performance.now();
+    const old = this.cache.get(code);
+    if (old) {
+      this.group.remove(old.group);
+      old.dispose();
+      this.replacing?.delete(code);
+    }
     const tile = new MeshFlightTerrain({
       edges: this.edges,
       placements: [false, true].map((mirror_y) => ({
@@ -450,6 +681,7 @@ export class FlightStream {
         stride: flight_stride(code),
       })),
     });
+    tile.record = record;
     tile.group.visible = false;
     const prepared = performance.now();
     this.measure("geometry", prepared - started);
@@ -500,6 +732,7 @@ export class FlightStream {
       if (!visible.has(tile)) {
         for (const patch of tile.patches) patch.object.visible = false;
         tile.set_detail(use_fine_grid(code.length, this.governor.tier));
+        tile.fixedHoles = undefined;
         tile.group.visible = true;
         visible.add(tile);
       }
@@ -523,20 +756,25 @@ export class FlightStream {
     }
   }
   drain(time) {
-    const slow = time - this.lastFrame > 18 || this.governor.tier < 2;
+    const slow =
+      !this.fixed && (time - this.lastFrame > 18 || this.governor.tier < 2);
     this.lastFrame = time;
     if (!this.staging.length || (slow && time - this.lastInstall < 50)) return;
     const start = performance.now();
     // One indivisible install always makes progress. Admit another only
     // when recent preparation costs fit the remaining two milliseconds.
-    for (let i = 0; i < (slow ? 1 : 3) && this.staging.length; i++) {
+    for (
+      let i = 0;
+      i < (this.fixed ? 8 : slow ? 1 : 3) && this.staging.length;
+      i++
+    ) {
       if (
         i &&
         performance.now() -
           start +
           (this.average("geometry") ?? 0) +
           (this.average("upload") ?? 0) >
-          2
+          (this.fixed ? 6 : 2)
       )
         break;
       this.install(this.staging.shift());
@@ -546,6 +784,39 @@ export class FlightStream {
   }
   update(state, view, time) {
     if (!this.catalog) return;
+    if (this.fixed) {
+      this.drain(time);
+      if (this.dirty) {
+        for (const tile of this.cache.values()) tile.group.visible = false;
+        // Once released, background scenery stays put through retries.
+        this.routeSettled ||= this.catalog.route.every(
+          (code) => this.cache.has(code) || this.failures.has(code),
+        );
+        this.fixedTiles = assemble_layout(
+          this.fixed,
+          this.cache,
+          this.budget,
+          !this.routeSettled,
+        );
+        this.dirty = false;
+      }
+      this.last = time;
+      const frame = cull_layout(this.fixedTiles, state, view, this.vertical);
+      this.levels = frame.levels;
+      this.visible = frame.visible;
+      if (this.visible.length) {
+        const metadata = this.visible.map(
+          (tile) => tile.patches[0].mesh.metadata,
+        );
+        this.range = {
+          low: Math.min(...metadata.map((m) => m.minimum_height)),
+          high: Math.max(...metadata.map((m) => m.maximum_height)),
+        };
+      }
+      this.apply_relief();
+      for (const tile of this.visible) tile.update(state, view.haze);
+      return;
+    }
     if (!this.visible.length) this.governor.resetTiming();
     else if (this.governor.frame(time)) this.dirty = true;
     this.drain(time);
@@ -606,7 +877,9 @@ export class FlightStream {
     const stages = [...this.active.values()].map((task) => task.stage);
     return {
       profileVersion: this.catalog?.plan.profile.version,
-      detail: ["base", "near", "full"][this.governor.tier],
+      detail: this.fixed
+        ? "fixed"
+        : ["base", "near", "full"][this.governor.tier],
       changes: this.governor.changes,
       levels: this.levels || "-",
       loaded: this.cache.size,
@@ -636,7 +909,10 @@ export class FlightStream {
       errors:
         this.failures.size +
         this.failedBlocks.size +
-        Number(!!this.focusFailed),
+        Number(!!this.focusFailed) +
+        Number(!!this.layerFailed) +
+        Number(!!this.validationFailed && !this.focusFailed),
+      layerFailed: !!this.layerFailed,
       gaps: this.catalog ? 32 - this.catalog.roots.length : null,
       first: this.first,
       range: this.range && { ...this.range },

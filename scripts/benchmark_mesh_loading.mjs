@@ -11,6 +11,9 @@ import path from "node:path";
 import process from "node:process";
 
 const pairs = Number(process.argv[2] ?? 3);
+const source = process.argv[3] ?? "local";
+if (!["local", "98", "182"].includes(source))
+  throw Error("Use local, 98 or 182");
 if (!Number.isInteger(pairs) || pairs < 1 || pairs > 10)
   throw Error("Choose 1 to 10 cold/warm pairs");
 const chrome =
@@ -65,7 +68,7 @@ async function pair() {
       let result;
       try {
         const {measure}=await import("/run.js");
-        result=await measure(document.querySelector("canvas"),mode);
+        result=await measure(document.querySelector("canvas"),mode,"${source}");
         result.browser=navigator.userAgent;
       }catch(e){result={error:String(e),stack:e.stack}}
       await fetch("${token}",{method:"POST",body:JSON.stringify(result)});
@@ -125,7 +128,7 @@ async function pair() {
     browser.stdio[3].on("error", reject);
     timer = setTimeout(
       () => reject(Error("Browser benchmark timed out")),
-      150000,
+      source === "local" ? 150000 : 1250000,
     );
     return await promise;
   } finally {
@@ -177,7 +180,13 @@ for (const mode of ["cold", "warm"]) {
 }
 console.log(
   JSON.stringify(
-    { destination: "W4-F1b", meshes: 75, medianMs, runs },
+    {
+      source,
+      destination: source === "local" ? "W4-F1b" : "W7-N1a",
+      meshes: source === "local" ? 75 : 114,
+      medianMs,
+      runs,
+    },
     null,
     2,
   ),

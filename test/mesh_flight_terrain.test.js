@@ -8,7 +8,7 @@ import { read_prepared, save_prepared } from "../src/pages/games/meshflight/Mesh
 import { tile_code_for_point } from "@fracto/sdk/FractoTileGeometry.js";
 import { WORLD_LAYOUTS } from "@fracto/sdk/game/WorldLayouts.js";
 import { destination_plan, DEFAULT_FLIGHT_PLAN } from "../src/pages/games/flight/FlightPlan.js";
-import { flight_focus, route_meshes } from "../src/pages/games/meshflight/MeshFlightFocus.js";
+import { flight_focus, flight_layer, flight_manifest, flight_window, ordered_route, route_meshes } from "../src/pages/games/meshflight/MeshFlightFocus.js";
 import MeshFlightTerrain from "../src/pages/games/meshflight/MeshFlightTerrain.js";
 import { PerspectiveCamera, Vector3 } from "three";
 import { apply_mesh_flight_camera } from "../src/pages/games/meshflight/MeshFlightCamera.js";
@@ -23,6 +23,7 @@ import {
   select_flight,
 } from "../src/pages/games/meshflight/MeshFlightSelection.js";
 import { FlightStream, watch_flight } from "../src/pages/games/meshflight/MeshFlightStream.js";
+import { save_layout, restore_layout, assemble_layout } from "../src/pages/games/meshflight/MeshFlightLayout.js";
 import { INITIAL_FLIGHT_STATE } from "../src/pages/games/flight/FlightState.js";
 import { window_layout } from "@fracto/sdk/terrain/Window.js";
 import { TERRAIN_MESH_PROFILE_V3 } from "@fracto/sdk/terrain/Profile.js";
@@ -49,8 +50,17 @@ test("the manually controlled camera actually moves the eye and updates the view
 
 import {
   development_flight_source,
+  saved_flight_source,
   lab_flight_reader,
 } from "../src/pages/games/meshflight/MeshFlightSource.js";
+test("flight plans restore only supported development mesh servers", () => {
+  for (const host of ["local", "98", "182"]) {
+    assert.equal(saved_flight_source(host, true), host);
+    assert.equal(saved_flight_source(host, false), "local");
+  }
+  for (const value of [undefined, "", "99", 98, "http://example.com"])
+    assert.equal(saved_flight_source(value, true), "local");
+});
 test("only the loopback development UI selects a read-only lab mesh source", async () => {
   assert(development_flight_source(new URL("http://localhost:3106/games")));
   for (const url of [
@@ -709,6 +719,24 @@ test("v3 flight rides through unrelated writes and reloads only when flight cont
   stop();
 });
 
+test("fixed validation keeps polling through successive inventory changes", async t=>{
+  let revision=9;
+  const service={...api(),mesh_inventory:async()=>({...summary,revision})};
+  const catalog=await flight_catalog(service);
+  const seen=[];
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const stop=watch_flight(service,catalog,assert.fail,100,async next=>{
+    seen.push(next.revision);
+    return true;
+  });
+  for (revision of [10,11,12]) {
+    t.mock.timers.tick(100);
+    await setImmediate();
+  }
+  stop();
+  assert.deepEqual(seen,[10,11,12]);
+});
+
 test("close flight streams bounded v3 blocks to level 10 and keeps incomplete parents", async () => {
   const plan = { ...(await api().mesh_terrain({ minimum_resolution: 2048 })), profile: v3 };
   const tree = { ...catalog, plan, blocks: new Map() };
@@ -930,10 +958,75 @@ test("prefetch covers both lobes between waypoints at every torch destination", 
       };
       const focus = await flight_focus(service, { plan, records }, destination);
       const route = route_meshes(destination, focus);
+      const manifest = flight_manifest(destination);
+      assert(manifest, destination.code);
+      assert.deepEqual(manifest.query, flight_window(destination).query);
+      assert.equal(manifest.level, level);
+      assert.equal(manifest.codes.length, new Set(manifest.codes).size);
+      assert(manifest.codes.length <= 208);
+      for (const [i,code] of manifest.codes.entries()) {
+        let parent=code.slice(0,-1);
+        while (parent && !manifest.codes.includes(parent)) parent=parent.slice(0,-1);
+        assert.equal(manifest.parents[i],manifest.codes.indexOf(parent));
+      }
+      for(const limit of FLIGHT_BUDGETS) {
+        const policy=manifest.budgets[limit];
+        assert(policy.peak>0 && policy.peak<=limit);
+        assert(policy.gpuBytes>0);
+        for(const code of manifest.codes)
+          assert([1,2,4,8].includes(policy.strides[code.length]));
+      }
+      const layers = manifest.layers.map(layer => layer.map(([code]) => code));
+      assert(layers.flat().length + 12 <= 176);
+      for (const layer of layers) {
+        assert.equal(new Set(layer).size, layer.length);
+        assert.deepEqual(new Set(layer), new Set(layers.at(-1).map(code => code.slice(0, layer[0].length))));
+      }
+      assert.deepEqual(new Set(ordered_route(destination, focus)), new Set(route), destination.code);
       assert.equal(new Set(route).size, route.length);
       assert(route.length + 12 <= 176);
       for (const code of path) assert(route.includes(code), destination.code + "/" + code);
     }
+  }
+});
+
+test("W7-N1a loads verified parents, ignores missing levels and falls back for edited orbits", async () => {
+  const d = WORLD_LAYOUTS.flatMap(l => l.rings.flatMap(r => r.emblems)).find(d => d.code === "W7-N1a");
+  const m = flight_manifest(d);
+  assert.deepEqual(m.layers.map(l => l.length), [8,23,83]);
+  assert.equal(flight_manifest({...d, magnitude: d.magnitude * 2}), undefined);
+  const plan = await api().mesh_terrain({ minimum_resolution: 2048 });
+  const tree = {plan, levels:[7,9]};
+  const layer = m.layers[0];
+  const source = {mesh_terrain: async q => {
+    assert.equal(q.minimum_resolution, m.query.minimum_resolution / 4);
+    return {...plan, level: 7, tiles: layer.map(([code]) => record(code)).reverse()};
+  }};
+  const parents = await flight_layer(source, tree, m, layer);
+  assert.deepEqual([...parents.keys()], layer.map(([code]) => code));
+  assert.equal((await flight_layer({}, tree, m, m.layers[1])).size, 0);
+  await assert.rejects(flight_layer({mesh_terrain: async q =>
+    ({...await source.mesh_terrain(q), inventory_epoch:"old"})},tree,m,layer), /inventory changed/);
+});
+
+test("progressive layers clip only resident descendants and respect both hemispheres", () => {
+  const fine = "033000000", middle = fine.slice(0,8), coarse = fine.slice(0,7);
+  const tile = code => [code, {...record(code), x:-0.499, y:0.499}];
+  const tree = {...catalog, focus: new Map([tile(fine)]), route:[fine],
+    layers: new Map([tile(middle),tile(coarse)])};
+  for (const mirror_y of [false,true]) {
+    const camera = {...state, altitude_world:0.02, position_re:-0.499, position_im:mirror_y ? -0.499 : 0.499};
+    const select = (...codes) => select_flight(tree,new Set(codes),camera,{...view,budget:500000});
+    assert.equal(select().queue[0], fine);
+    assert(select().queue.indexOf(coarse) < select().queue.indexOf(middle));
+    assert.deepEqual(select(root,coarse).placements, [
+      {code:coarse,mirror_y},{code:root,mirror_y,cutouts:[coarse]},
+    ]);
+    assert.deepEqual(select(root,coarse,fine).placements[1].cutouts,[fine]);
+    assert.deepEqual(select(root,coarse,middle,fine).placements, [
+      {code:fine,mirror_y},{code:middle,mirror_y,cutouts:[fine]},
+      {code:coarse,mirror_y,cutouts:[middle]},{code:root,mirror_y,cutouts:[coarse]},
+    ]);
   }
 });
 
@@ -997,6 +1090,163 @@ test("destination overlaps world reads but waits for validation before the first
   assert.equal(requested, 2);
   assert.deepEqual(stream.catalog.route, ["0330000000"]);
   assert(files.length > 0 && files.length <= 4);
+});
+
+test("a saved layout probes IndexedDB before any server reply and validates missing files before download", async t=>{
+  const destination=WORLD_LAYOUTS.flatMap(l=>l.rings.flatMap(r=>r.emblems)).find(d=>d.code==="W4-F1b");
+  const manifest=flight_manifest(destination);
+  const code=manifest.codes[0];
+  const world=await flight_catalog(api());
+  const file={...record(code),namespace,profile:v3};
+  const snapshot=save_layout(manifest,{...world,focus:new Map([[code,file]])});
+  assert.equal(restore_layout(manifest,{...snapshot,layout:"obsolete"}),null);
+  assert.equal(restore_layout(manifest,{...snapshot,files:[[root,"bad"]]}),null);
+  const gate=Promise.withResolvers();
+  const probes=[],reads=[],writes=[];
+  const worker={postMessage:m=>probes.push(m),terminate(){}};
+  const stream=new FlightStream({
+    ...api(),flightSource:"lab-a",
+    mesh_inventory:()=>gate.promise,
+    mesh_terrain:async q=>q.scope===4?api().mesh_terrain(q):{
+      ...world.plan,level:10,tiles:[{...file,sha256:"f".repeat(64)}],
+    },
+    mesh_file:async (c,options)=>{reads.push([c,options.identity.sha256]);return new ArrayBuffer(1);},
+  },{
+    use_storage:true,create_worker:()=>worker,
+    planStore:{async plan(key,value){
+      assert.deepEqual(key,["lab-a","W4-F1b"]);
+      if(value) writes.push(value);
+      return snapshot;
+    }},
+    watch:()=>()=>{},on_error:assert.fail,refresh:assert.fail,
+  });
+  t.after(()=>stream.dispose());
+  stream.settings({mode:"auto",budget:2000000,destination});
+  await setImmediate();
+  assert(stream.cachedStart);
+  const old=probes.find(m=>m.record.short_code===code);
+  assert(old.lookup);
+  worker.onmessage({data:{id:old.id,code,miss:true}});
+  assert.deepEqual(reads,[]);
+  gate.resolve({...summary,levels:[{level:3,ready:1},{level:10,ready:1}]});
+  await stream.validation;
+  assert.equal(writes.length,1);
+  const latest=probes.find(m=>m.record.sha256==="f".repeat(64));
+  assert(latest.lookup);
+  worker.onmessage({data:{id:old.id,code,hit:true,mesh:{}}});
+  assert.equal(stream.staging.length,0);
+  worker.onmessage({data:{id:latest.id,code,miss:true}});
+  assert.deepEqual(reads,[[code,"f".repeat(64)]]);
+  assert.equal(probes.filter(m=>m.record.short_code===root).length,1);
+});
+
+test("an offline fixed loop can use its saved layout without downloading stale identities", async t=>{
+  const destination=WORLD_LAYOUTS.flatMap(l=>l.rings.flatMap(r=>r.emblems)).find(d=>d.code==="W4-F1b");
+  const manifest=flight_manifest(destination);
+  const world=await flight_catalog(api());
+  const snapshot=save_layout(manifest,world);
+  const probes=[];
+  const stream=new FlightStream({...api(),
+    mesh_inventory:async()=>{throw Error("Offline");},
+    mesh_file:assert.fail,
+  },{
+    create_worker:()=>({postMessage:m=>probes.push(m),terminate(){}}),
+    planStore:{plan:async()=>snapshot},use_storage:true,
+    refresh:assert.fail,on_error:assert.fail,
+  });
+  t.after(()=>stream.dispose());
+  stream.settings({destination,budget:2000000});
+  await stream.validation;
+  await setImmediate();
+  assert(stream.cachedStart && stream.validationFailed);
+  assert(probes.some(p=>p.record.short_code===root));
+  assert.equal(stream.networkReads,0);
+  stream.settings({budget:2000000});
+  assert(!stream.fixed);
+});
+
+test("fixed clipping never restores a parent underneath an absent child",()=>{
+  const codes=[root,...quartet,fine[0]];
+  const manifest={codes,parents:[-1,0,0,0,0,1],budgets:{500000:{strides:{3:4,4:4,5:2}}}};
+  const cache=new Map(codes.map(code=>[code,{set_stride(n){this.stride=n;},set_cutouts(_,c){this.holes=c;}}]));
+  const tiles=assemble_layout(manifest,cache,500000);
+  assert(!tiles.some(p=>p.code===root));
+  assert.deepEqual(cache.get(quartet[0]).holes,[fine[0]]);
+  cache.delete(quartet[0]);
+  assert(!assemble_layout(manifest,cache,500000).some(p=>p.code===root));
+});
+
+test("W6-N1a draws only level 9 during startup and never fills a missing route cell with scenery", () => {
+  const destination = WORLD_LAYOUTS.flatMap(l => l.rings.flatMap(r => r.emblems))
+    .find(d => d.code === "W6-N1a");
+  const m = flight_manifest(destination);
+  const route = m.layers.at(-1).map(([code]) => code);
+  assert.equal(route.length, 53);
+  const tile = () => ({set_stride() {}, set_cutouts(_, holes) { this.holes = holes; }});
+  const cache = new Map(m.codes.filter(c => c.length < 9).map(c => [c, tile()]));
+  assert.deepEqual(assemble_layout(m, cache, 2000000, true), []);
+  cache.set(route[0], tile());
+  assert.deepEqual(assemble_layout(m, cache, 2000000, true).map(t => t.code), [route[0]]);
+  for (const {code, tile} of assemble_layout(m, cache, 2000000)) {
+    for (const fine of route.slice(1)) {
+      if (fine.startsWith(code))
+        assert(tile.holes.some(hole => fine.startsWith(hole)), fine);
+    }
+  }
+});
+
+test("reserved terrain returns no height on either side of the equator", () => {
+  const mesh = dualGrid("010", 1);
+  const { left, right, top, bottom } = mesh.metadata.bounds;
+  const tile = new MeshFlightTerrain({
+    placements: [false, true].map(mirror_y => ({ mesh, mirror_y, stride: 4 })),
+  });
+  for (const mirror of [false, true]) {
+    tile.set_cutouts(mirror, ["0100"]);
+    const im = (mirror ? -1 : 1) * (3 * top + bottom) / 4;
+    assert.equal(tile.height_at((3 * left + right) / 4, im), null);
+    assert.notEqual(tile.height_at((left + 3 * right) / 4, im), null);
+  }
+  tile.dispose();
+});
+
+test("late intermediate layers cannot leak into the next flight", async (t) => {
+  const d = WORLD_LAYOUTS.flatMap(l => l.rings.flatMap(r => r.emblems)).find(d => d.code === "W7-N1a");
+  const manifest = flight_manifest(d);
+  const pending = [];
+  const stream = new FlightStream({
+    ...api(),
+    mesh_terrain: async (query, {signal}) => {
+      const seed = await api().mesh_terrain(query);
+      if (query.scope === 4) return seed;
+      const layer = manifest.layers.find(a =>
+        query.minimum_resolution === manifest.query.minimum_resolution / 2 ** (9 - a[0][0].length));
+      const plan = {...seed, level: layer[0][0].length, tiles: layer.map(([code]) => record(code))};
+      if (plan.level === 9) return plan;
+      return new Promise(resolve => pending.push({signal, finish: () => resolve(plan)}));
+    },
+  }, {
+    create_worker: () => ({terminate() {}}),
+    watch: () => () => {},
+    refresh: assert.fail,
+    on_error: assert.fail,
+  });
+  t.after(() => stream.dispose());
+  await stream.ready;
+  stream.settings({destination: d, mode: "auto", budget: 2000000});
+  await setImmediate();
+  assert.equal(pending.length, 2);
+  assert.equal(stream.catalog.route.length, 83);
+  pending[0].finish();
+  await setImmediate();
+  assert.equal(stream.catalog.layers.size, 8);
+  assert.deepEqual(stream.queue.slice(0, 83), stream.catalog.route);
+  stream.settings({mode: "auto", budget: 2000000});
+  assert(pending[1].signal.aborted);
+  pending[1].finish();
+  await setImmediate();
+  assert.equal(stream.catalog.layers.size, 0);
+  assert.equal(stream.catalog.route.length, 0);
 });
 
 test("changing destinations aborts outstanding prefetch and ignores late plans", async (t) => {
@@ -1074,6 +1324,28 @@ test("a confirmed empty cache skips initial probes once with four transfers at m
   assert.equal(probes.length, 1);
   assert.equal(probes[0].record.short_code, root);
   assert.deepEqual(reads, stream.queue);
+});
+
+test("fixed layouts retry a lost connection only once and reject integrity errors immediately", async t => {
+  for (const [error, attempts] of [[new TypeError("Disconnected"), 2], [Error("Bad digest"), 1]]) {
+    const stream = new FlightStream({
+      ...api(),
+      mesh_file: async () => { throw error; },
+    }, {
+      use_storage: false,
+      create_worker: () => ({postMessage: assert.fail, terminate() {}}),
+      on_error: assert.fail, refresh: assert.fail,
+    });
+    t.after(() => stream.dispose());
+    await stream.ready;
+    stream.fixed = true;
+    stream.queue = [root];
+    stream.pump();
+    await setImmediate();
+    assert.equal(stream.networkReads, attempts);
+    assert(stream.failures.has(root));
+    assert.equal(stream.active.size, 0);
+  }
 });
 
 test("cache hits pass four stalled downloads and workers share the probes", async (t) => {

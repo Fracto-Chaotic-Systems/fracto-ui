@@ -6,6 +6,8 @@ Games > flight plans keeps section `games_test`. `FlightPlanTree.jsx` uses the
 Docents tree and SDK layouts. Only review marks depend on the asset service.
 Selecting a code starts a fresh figure eight in the existing
 [mesh simulator](meshflight/README.md). Folders leave the flight alone.
+The controller floats at the bottom of the scene. Its speed buttons work
+during the figure eight. The map, nameplate and dashboard stay on Play.
 
 ## First-person walk on the construction stage
 

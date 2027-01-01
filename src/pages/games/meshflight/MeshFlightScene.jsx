@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import AppText from "../../../AppText.jsx";
+import AppSettings from "../../../AppSettings.jsx";
+import { KEY_GAMES_FLIGHT_MESH_SERVER } from "../../../settings/GamesSettings.jsx";
 import { MESH_FLIGHT_TEXT } from "../../../text/GamesText.jsx";
 import TilesBackend from "../../../backend/TilesBackend.jsx";
+import SettingsDrawer from "../SettingsDrawer.jsx";
+import { FullScreenSwitch } from "../FullScreenDisplay.jsx";
 import { relief_preferences } from "./MeshFlightRelief.js";
 import { FLIGHT_BUDGETS, horizon_peak } from "./MeshFlightSelection.js";
 import { start_mesh_flight_scene } from "./MeshFlightRuntime.js";
@@ -10,6 +14,7 @@ import { start_mesh_flight_scene } from "./MeshFlightRuntime.js";
 import {
   development_flight_source,
   lab_flight_reader,
+  saved_flight_source,
 } from "./MeshFlightSource.js";
 const SceneCanvas = styled.canvas`
   position: absolute;
@@ -33,8 +38,8 @@ const SceneStats = styled.details`
   font-size: 0.75rem;
   line-height: 1.4;
   white-space: pre;
-  z-index: 2;
-  max-width: calc(100% - 2rem);
+  max-width: calc(100% - 5rem);
+  max-height: calc(100% - 2rem);
   overflow: auto;
   summary {
     cursor: pointer;
@@ -58,49 +63,30 @@ const SceneError = styled.div`
 `;
 
 const Options = styled.div`
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.5rem;
-  border-radius: 0.4rem;
-  max-width: min(50%, 24rem);
-  background: #101c29dc;
-  color: white;
-  font: 12px system-ui;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  margin-top: 0.75rem;
   label {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 0.35rem;
     flex-wrap: wrap;
-  }
-  label.extent {
-    display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr) 3rem;
-    width: 100%;
     font-variant-numeric: tabular-nums;
-    input {
-      width: 100%;
-      margin: 0;
-    }
-    span {
-      text-align: right;
-    }
+  }
+  select,
+  input,
+  button {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    font: inherit;
   }
   select,
   button {
-    background: #243849;
-    color: white;
-    border: 1px solid #647789;
-    border-radius: 4px;
-    padding: 4px;
-  }
-  input {
-    width: 7rem;
-    accent-color: #94deea;
+    padding: 0.375rem;
   }
 `;
 const key = "fracto.mesh-flight.relief";
@@ -159,6 +145,7 @@ const stats_text = (stats) =>
 
 /** Full-area WebGL canvas for mesh flight, with a frame counter. */
 export default function MeshFlightScene({
+  screen,
   flight_state,
   width_px,
   height_px,
@@ -167,7 +154,15 @@ export default function MeshFlightScene({
   terrain,
 }) {
   const [relief, setRelief] = useState(preferences);
-  const [source, setSource] = useState("local");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const allowLab =
+    import.meta.env.DEV && development_flight_source(window.location);
+  const [source, setSource] = useState(() =>
+    saved_flight_source(
+      AppSettings.get(KEY_GAMES_FLIGHT_MESH_SERVER),
+      allowLab,
+    ),
+  );
   const [budget, setBudget] = useState(FLIGHT_BUDGETS.at(-1));
   const canvas_ref = useRef(null),
     runtime_ref = useRef(null);
@@ -201,15 +196,7 @@ export default function MeshFlightScene({
     } catch {
       /* optional */
     }
-  }, [
-    budget,
-    destination,
-    relief,
-    flight_state,
-    terrain,
-    attempt,
-    source,
-  ]);
+  }, [budget, destination, relief, flight_state, terrain, attempt, source]);
   useEffect(() => {
     runtime_ref.current?.resize(width_px, height_px);
     runtime_ref.current?.set_haze(haze_percent);
@@ -231,79 +218,102 @@ export default function MeshFlightScene({
         </SceneStats>
       )}
       {terrain === undefined && (
-        <Options>
-          {import.meta.env.DEV &&
-            development_flight_source(window.location) && (
-              <select
-                aria-label={text("terrain") + " · host"}
-                value={source}
-                onChange={(e) => {
-                  setSource(e.target.value);
-                  set_stats(null);
-                  set_failed(false);
-                  set_attempt((v) => v + 1);
-                }}
-              >
-                <option value="98">10.0.0.98</option>
-                <option value="182">10.0.0.182</option>
-                <option value="local">localhost</option>
-              </select>
+        <SettingsDrawer
+          bounds={{ width: width_px, height: height_px }}
+          open={settingsOpen}
+          on_open={setSettingsOpen}
+        >
+          <Options>
+            <FullScreenSwitch screen={screen} />
+            {allowLab && (
+              <label>
+                {text("source")}
+                <select
+                  value={source}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSource(next);
+                    try {
+                      AppSettings.on_settings_changed({
+                        [KEY_GAMES_FLIGHT_MESH_SERVER]: next,
+                      });
+                    } catch {
+                      // Keep the selected server for this session if storage is full.
+                    }
+                    set_stats(null);
+                    set_failed(false);
+                    set_attempt((v) => v + 1);
+                  }}
+                >
+                  <option value="98">10.0.0.98</option>
+                  <option value="182">10.0.0.182</option>
+                  <option value="local">localhost</option>
+                </select>
+              </label>
             )}
-          <select
-            aria-label={text("budget")}
-            value={budget}
-            onChange={(e) => setBudget(Number(e.target.value))}
-          >
-            {FLIGHT_BUDGETS.map((limit) => (
-              <option key={limit} value={limit}>
-                {text("budget")} · {limit.toLocaleString()}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={text("beneath") + " / " + text("topside")}
-            value={relief.side}
-            onChange={(e) => setRelief({ ...relief, side: e.target.value })}
-          >
-            <option value="beneath">{text("beneath")}</option>
-            <option value="topside">{text("topside")}</option>
-          </select>
-          <label>
-            {text("peak")}
-            <input
-              type="range"
-              min="-25"
-              max="30"
-              value={relief.angle}
-              onChange={(e) =>
-                setRelief({ ...relief, angle: Number(e.target.value) })
-              }
-            />
-            {relief.angle}° / k {horizon_peak(relief.angle).toFixed(2)}
-          </label>
-          {["grey", "pattern"].map((region) => (
-            <label className="extent" key={region}>
-              {text(region)}
+            <label>
+              {text("budget")}
+              <select
+                value={budget}
+                onChange={(e) => setBudget(Number(e.target.value))}
+              >
+                {FLIGHT_BUDGETS.map((limit) => (
+                  <option key={limit} value={limit}>
+                    {limit.toLocaleString()}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {text("side")}
+              <select
+                value={relief.side}
+                onChange={(e) => setRelief({ ...relief, side: e.target.value })}
+              >
+                <option value="beneath">{text("beneath")}</option>
+                <option value="topside">{text("topside")}</option>
+              </select>
+            </label>
+            <label>
+              {text("peak")}
+              <span>
+                {relief.angle}° / k {horizon_peak(relief.angle).toFixed(2)}
+              </span>
               <input
+                aria-label={text("peak")}
                 type="range"
-                min="0"
-                max="200"
-                aria-label={text(region)}
-                aria-valuetext={relief[region] + "%"}
-                value={relief[region]}
+                min="-25"
+                max="30"
+                value={relief.angle}
                 onChange={(e) =>
-                  setRelief({ ...relief, [region]: Number(e.target.value) })
+                  setRelief({ ...relief, angle: Number(e.target.value) })
                 }
               />
-              <span>{relief[region]}%</span>
             </label>
-          ))}
-          {stats?.flight?.errors > 0 && (
-            <button onClick={() => runtime_ref.current.retry_tiles()}>
-              {text("retry")} ({stats.flight.errors})
-            </button>
-          )}
-        </Options>
+            {["grey", "pattern"].map((region) => (
+              <label key={region}>
+                {text(region)}
+                <span>{relief[region]}%</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="200"
+                  aria-label={text(region)}
+                  aria-valuetext={relief[region] + "%"}
+                  value={relief[region]}
+                  onChange={(e) =>
+                    setRelief({ ...relief, [region]: Number(e.target.value) })
+                  }
+                />
+              </label>
+            ))}
+            {stats?.flight?.errors > 0 && (
+              <button onClick={() => runtime_ref.current.retry_tiles()}>
+                {text("retry")} ({stats.flight.errors})
+              </button>
+            )}
+          </Options>
+        </SettingsDrawer>
       )}
       {failed && (
         <SceneError role="alert">

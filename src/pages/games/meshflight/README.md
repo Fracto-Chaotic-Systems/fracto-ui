@@ -1,16 +1,23 @@
 # Mesh flight
 
-**Games → Flight plans** opens the live v3 renderer. Games → Play keeps its original ray-traced view. The flight controls, flight state, autopilot, instrument panel and atmosphere settings are shared. The test page makes read-only terrain requests to the selected tiles service. It never claims work or changes mesh production.
+**Games → Flight plans** opens the live v3 renderer. Games → Play keeps its original ray-traced view. The flight controls, flight state, autopilot and atmosphere settings are shared. The test page makes read-only terrain requests to the selected tiles service. It never claims work or changes mesh production.
 
 Flight Plans defaults to the configured tiles backend. At http://localhost:3106/games
 the localhost option uses the development tiles service on port 3104.
 The two lab options remain available for read-only testing.
+The drawer remembers the selected server in this browser under
+`games/flight_mesh_server`. Missing or invalid preferences use localhost.
 
 If Windows bind-mounted changes are visible in the container but Vite still serves a stale module, refresh the Vite configuration from the container with `docker exec -w /app/servers/fracto-ui fracto-fracto-dev-1 touch vite.config.js`, then reload the page.
 
 ## Flying
 
-- **Triangle budget** ranges from 500,000 to 2,000,000 (default). The selector spends the budget on the largest projected grid intervals first. It counts both hemispheres and the two reference-grid triangles. Flying closer reveals up to level 10 on v3. Missing children, damaged files and incomplete downloads leave the parent in place. Missing roots and holes reveal the reference grid and have no sampled surface.
+Open the gear in the upper right to change terrain settings or switch to full screen.
+Only the simulator fills the screen. The controller, upper-left telemetry and
+settings drawer remain available. Use the switch again or press Escape to
+return to the destination list without restarting the flight.
+
+- **Triangle budget** ranges from 500,000 to 2,000,000 (default). Each torch route has a fixed layout per budget. Pending or missing tiles expose the reference grid and have no sampled surface. Manual flight retains adaptive detail and parent fallback.
 - **Beneath** raises low-iteration colored patterns and lowers low-iteration grey escape regions. They meet at half the peak height. **Topside** reverses the mapping. The peak horizon control sets `k = 1 + 2 tan(angle)` with an eye height of 1. Side, angle and both relief sliders persist locally. A fresh session starts at −12° so the opening plateau stays below the eye. Positive settings may put the eye inside the surface. Collision response remains future work.
 - **Grey relief** and **Pattern relief** independently scale the distance from the coast. At 0% that region is flat at the coast, 100% keeps the original shape and 200% doubles its extent. Topside reverses direction while each slider stays attached to its color class. The sliders update shader uniforms and contact heights without rebuilding the mesh.
 - Expand the frame rate in the upper left to see diagnostics. The overlay includes level mix, first terrain draw in milliseconds, root gaps, failed downloads, raw min/max height, sampled elevation under the eye, frame and CPU time, draw calls and triangles. Retry failed files in place. A source identity change reloads the view.
@@ -35,7 +42,9 @@ The clock starts when the autopilot selects W4-F1b. The 960×540 scene uses
 automatic detail, the largest triangle budget and 25% haze.
 
 - `planReady` records the first frame with a route manifest.
-- `manifestMs` records validation and route construction before frame sampling.
+- `manifestMs` records when a saved or freshly validated layout becomes available.
+  `validationMs` records completion of the first live check. A cached start can
+  draw terrain while that request is still in flight.
   `firstRequestMs` and `firstBodyMs` are elapsed times to the first file request
   and first completed body. Both are null when the browser serves every file.
   `emptyCacheConfirmed` indicates that the initial queue could skip probes.
@@ -43,7 +52,8 @@ automatic detail, the largest triangle budget and 25% haze.
   visible terrain and level 10 detail respectively. GPU completion is asynchronous.
 - `routeReady` ends when the main thread receives the last of 55 decoded route
   meshes. `allDecoded` includes the 20 level 3 roots. `queueDrained` also waits
-  for the staging queue to empty. Offscreen geometry uploads stay deferred.
+  for the staging queue to empty. `layoutReady` measures time until the entire
+  layout is resident. Offscreen geometry can reach the GPU on its first draw.
 - `downloadSpanMs` spans the first file request through the last response body.
   Average worker times cover IndexedDB hits, decode with integrity checks,
   and relief and color preparation. Geometry and texture submission use the
@@ -148,7 +158,7 @@ persistent hits and network mesh reads for this stream. GPU reuse and plan
 requests do not increment those counters.
 
 On localhost and HTTPS with Web Crypto, a second IndexedDB store keeps up
-to 80 prepared meshes of at most 1 MiB each and evicts the oldest writes.
+to 208 prepared meshes of at most 1 MiB each and evicts the oldest writes.
 This additional space is separate from the compressed MB counter.
 `MeshFlightPrepared.js` stores elevation and coast masks for both grids,
 validity, pixels and metadata. SHA-256 covers those bytes, the source key
@@ -172,11 +182,103 @@ Both services reported active production and bidirectional replication with at l
 
 ## Destination detail
 
-Selecting a destination samples 96 poses over a complete lap. `MeshFlightFocus.js` includes a margin for nearby terrain and travel between samples. It folds negative imaginary coordinates into their stored hemisphere and orders each available mesh once by first encounter. V3 requests a window covering both lobes plus this margin. Wide flights reuse level 5 from the existing catalog. Current detail and visible roots take priority over future route files. The stream uses the same four download slots and verified browser cache for both, retaining the lap within the existing resident limit. Switching destinations releases old requests. **Route meshes ready** counts decoded route files against the available route manifest. Off-screen route files stay decoded in memory until needed, so background downloads do not trigger texture uploads. They share the existing non-root cache limit. Background scenery and manual views can still need additional files.
+`FlightManifests.json` stores all 158 torch routes. Generate it with
+`npm run generate:flight-manifests`. Each entry includes the core, octave,
+magnitude, native level, server query and ordered layers of
+`[short_code, first_visible_sample]`. The generator simulates 96 samples
+at 960 × 540 with default haze. A value of −1 denotes a margin tile outside
+the sampled view. Removing the last digit gives a tile's parent.
+Both hemispheres share the stored file. A change to the orbit coordinates
+or magnitude falls back to live sampling until regeneration.
 
-The v3 window is centered between the core and octave. Its native level follows the orbit scale up to level 10. Up to twelve visible placements get priority within the triangle budget. Coarse tiles remain visible outside loaded detail. Each loaded tile cuts out its own UV rectangle in its ancestor on the corresponding hemisphere. The ordinary stream takes over as it reaches equal or finer detail. The telemetry lists drawn levels, which can include both the fallback and the focused window. Mesh and local plan reads allow 60 seconds on busy lab sources.
+### Fixed layout and cached startup
 
-## Rendering path
+A torch flight requests the same codes for the entire loop. The queue
+prioritizes the finest level and preserves the generated first-view order
+within each level. Availability is intersected with live Mesh v3 records. W7-N1a keeps
+all 83 level 9 corridor tiles, 23 level 8 parents and eight level 7 parents
+plus scenery. **Route meshes ready** counts only the fine corridor.
+
+The parent index array reserves each tile's footprint before loading starts.
+For example, W6-N1a starts with its 53 level 9 tiles. Each can draw as it
+arrives. Lower levels draw only outside reserved areas once the available
+route files have loaded or failed. Failed tiles leave holes through retries.
+Telemetry can then include lower levels for scenery. Fully covered tiles stay in
+memory without drawing. More than twelve rectangles on a single ancestor
+use a 128 × 128 coverage mask for exact clipping through level 10.
+The renderer installs the complete set, including offscreen geometry,
+with up to eight installs per frame within an estimated 6 ms CPU budget.
+When settled, only frustum and haze culling change with the camera. The
+frame-time governor and dynamic tile traversal resume in manual flight.
+
+Each triangle budget has a fixed geometry stride per level, a sampled peak
+and estimated GPU bytes for elevation, mirrored indices and mipmapped
+textures. The estimates assume the generated 960 × 540 view, default haze,
+normal orientation and all planned files. Other aspect ratios, manual
+camera movements or relief extremes can exceed the estimated peak.
+Texture resolution stays unchanged across budgets.
+
+The first validated visit saves the layout identity and file digests in
+IndexedDB by tiles source and destination. On a repeat visit the browser
+immediately probes those files while requesting current manifests.
+Cache misses wait for validation. Unchanged geometry stays installed.
+If a file changes, its replacement must pass the usual checks before
+it takes the old tile's place. Failed validation leaves cached terrain
+usable with the retry control available. Switching destinations cancels
+outstanding work. A timed-out or disconnected transfer gets one retry.
+
+
+### Fixed layout measurements, 2026-12-31
+
+Headless Chrome at 960 × 540 and a two-million-triangle budget measured
+time from selection to first draw submission and full layout residency.
+
+| Source | Files | First cold | First warm | Resident cold | Resident warm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| W4-F1b, local 3104, median of five pairs | 75 | 201 ms | 79 ms | 1.274 s | 412 ms |
+| W7-N1a, 10.0.0.98, one completed pair | 152 | 8.064 s | 119 ms | 371.55 s | 1.290 s |
+
+The local median includes one slow cold start with 26.49 s spent waiting
+for the manifest. A previous lab attempt stopped on a transfer error.
+The completed pair had no transfer errors. Its cold plan took 242 ms to
+adopt. The original lab timing field for cold validation included later
+inventory polls. The benchmark now preserves the first validation time.
+The warm lab run adopted its saved plan in 42 ms, drew level 9 before
+the 6.21 s server check finished and decoded all 114 corridor files in
+1.11 s. All six warm runs used prepared data for every file.
+
+Every measured lap retained geometry and clipping at all 96 samples
+with zero additional file reads. Levels 7, 8 and 9 were visible at all
+96 lab samples. The highest observed draw was 1,622,018 triangles locally
+and 1,212,418 on the lab flight.
+
+### Progressive loading measurements, 2026-12-31
+
+Five isolated pairs on port 3104 used the original W4-F1b sample.
+Median first level 10 draw was 274 ms cold and 109 ms warm. The 55
+route files were ready at 923 and 422 ms. All 75 files were ready at
+1,086 and 456 ms. All warm runs reused all 75 prepared entries. No lap
+downloaded additional meshes. This fixture contains no intermediate levels.
+
+One W7-N1a pair on 10.0.0.98 used `npm run benchmark:mesh-loading -- 1 98`.
+Times below are seconds from selection. Layer readiness means every file
+in that layer has decoded. This test does not wait for unrelated scenery.
+
+| Milestone | Cold | Warm |
+| --- | ---: | ---: |
+| Fine manifest validated | 0.24 | 4.97 |
+| First terrain submitted | 28.91 | 5.05 |
+| All 8 level 7 files | 47.20 | 5.32 |
+| All 23 level 8 files | 136.67 | 5.46 |
+| All 114 planned files, including 83 level 9 | 260.34 | 5.70 |
+
+Levels 7, 8 and 9 appeared in all 96 sampled views on both laps.
+The cold route transferred 31,735,599 bytes. The warm route reused all
+114 prepared entries. The warm stream started ten other scenery requests.
+The first cold response body arrived after 21.49 seconds. These live
+timings depend on server load and measure a different sample from W4-F1b.
+
+## Adaptive rendering in manual flight
 
 `MeshFlightSelection.js` requests two whole-world `mesh_terrain` plans (2048 and 4096) and checks their epoch, namespace and profile against `mesh_inventory`. V3 allows newer inventory revisions during production. Each download uses namespace and profile, then the worker verifies the planned file digest and tile identity. A revision change rechecks the level 3–5 catalog and retains the scene when those files are unchanged. Both plans include child quartets. For levels 6–10 the selector requests local 4×4 parent blocks with child quartets, with two plans in flight and 256 cached blocks. It checks the camera frustum and haze distance and uses projected grid spacing with 1.05 and 0.85 pixel thresholds. The selector runs at most ten times a second on movement, setting changes or file arrivals.
 
@@ -184,7 +286,7 @@ The v3 window is centered between the core and octave. Its native level follows 
 
 `MeshFlightTerrain.js` uses the SDK validity-aware topology and the same triangles for height queries. Full detail uses stride 4 at levels 3 and 4 and stride 2 at levels 5–9, with native stride 1 at level 10. A fixed scale keeps the coast stable as the visible tiles change. World endpoints use double precision relative to the eye, divided by flight altitude. East is positive X and north is negative Z. The renderer uses mipmaps and squared-distance haze. Mixed-level edges are not welded. Stored tones can change across tile boundaries.
 
-## Frame-time governor
+## Frame-time governor for manual flight
 
 The overlay shows the source levels and current geometry setting. **Full** draws 65×65 grids on levels 3–4 and 129×129 on levels 5–9 and 257×257 at level 10. **Near** drops levels 3–4 to 33×33 and retains full grids at level 5 and above. **Base** doubles each stride and raises the automatic refinement threshold by 50%. Canvas resolution and texture sampling stay unchanged.
 

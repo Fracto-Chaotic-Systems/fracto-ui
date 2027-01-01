@@ -11,6 +11,7 @@ import { DEFAULT_FLIGHT_HAZE_PERCENT } from "../pages/games/flight/FlightAtmosph
 import { INVENTORY_TREE_STATE_DEFAULT } from "../pages/games/InventoryTreeState.js";
 
 const GAMES_FOLDER = "games";
+export const KEY_GAMES_FLIGHT_MESH_SERVER = `${GAMES_FOLDER}/flight_mesh_server`;
 export const KEY_GAMES_CONSTRUCTION_MEMORY = `${GAMES_FOLDER}/construction_memory_v1`;
 export const KEY_GAMES_PLAY_DASHBOARD_BACKGROUND = `${GAMES_FOLDER}/play_dashboard_background`;
 export const KEY_GAMES_PLAY_NIGHT_FLIGHT = `${GAMES_FOLDER}/play_night_flight`;
@@ -196,6 +197,12 @@ export const APP_GAMES_SETTINGS = {
     data_type: TYPE_STRING,
     default_value: "on_screen",
     description: "selected game controller: on_screen, keyboard, or hand_held",
+    persist: true,
+  },
+  [KEY_GAMES_FLIGHT_MESH_SERVER]: {
+    data_type: TYPE_STRING,
+    default_value: "local",
+    description: "Flight plans mesh server on the development UI (local, 98 or 182)",
     persist: true,
   },
   [KEY_GAMES_PLAY_FULL_SCREEN]: {

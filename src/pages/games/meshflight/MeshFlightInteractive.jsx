@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import GamesPlayControls from "../GamesPlayControls.jsx";
+import styled from "styled-components";
+import GameController from "../controllers/GameController.jsx";
+import { game_controls_layout } from "../GamesPlayControlsLayout.js";
 import { create_controller_input } from "../controllers/ControllerInput.js";
 import {
   create_flight_controls,
@@ -18,18 +20,28 @@ import { start_flight_simulation } from "../flight/FlightSimulation.js";
 import { useAtmosphere } from "../useAtmosphere.js";
 import MeshFlightScene from "./MeshFlightScene.jsx";
 
-/**
- * One mount is one flight session, as on the play page: the same input,
- * controls, dynamics, autopilot and dashboard, with the GPU scene instead of
- * the ray-traced canvas. The autopilot starts off here.
- */
+const ControllerOverlay = styled.div`
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: ${({ $width }) => $width}px;
+  height: ${({ $height }) => $height}px;
+`;
+
+// Flight plans share the play page's controller without mounting its dashboard.
 export default function MeshFlightInteractive({
+  screen,
   width_px,
   height_px,
   terrain,
   selection,
 }) {
   const [pilot] = useState(create_auto_pilot);
+  const { controller_width, controller_height } = game_controls_layout(
+    width_px,
+    height_px,
+  );
   const auto_pilot = useSyncExternalStore(
     pilot.subscribe,
     pilot.get_snapshot,
@@ -60,22 +72,21 @@ export default function MeshFlightInteractive({
   );
   return (
     <>
+      <ControllerOverlay $width={controller_width} $height={controller_height}>
+        <GameController
+          input={game_input}
+          flight_controls={flight_controls}
+          auto_pilot={auto_pilot}
+        />
+      </ControllerOverlay>
       <MeshFlightScene
-        destination={selection?.destination}
+        screen={screen}
+        destination={auto_pilot ? selection?.destination : undefined}
         flight_state={flight_state}
         terrain={terrain}
         width_px={width_px}
         height_px={height_px}
         haze_percent={haze_percent}
-      />
-      <GamesPlayControls
-        auto_pilot={auto_pilot}
-        on_auto_pilot_change={pilot.set_enabled}
-        input={game_input}
-        flight_controls={flight_controls}
-        flight_state={flight_state}
-        width_px={width_px}
-        height_px={height_px}
       />
     </>
   );

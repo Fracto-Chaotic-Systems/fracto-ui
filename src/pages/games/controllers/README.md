@@ -61,7 +61,8 @@ reset subscriptions; `bind_flight_controls` maps the current axes to channels.
 ticks and updates flight state immediately, recomputing motion readings when
 needed. No request remains latched, and cleanup removes both subscriptions.
 
-`GamesPlayControls.jsx` owns the controller's placement and size. The controller
+Flight plans use `MeshFlightInteractive.jsx` to position the controller alone.
+On Play, `GamesPlayControls.jsx` owns its placement and size. The controller
 is horizontally centered, 1rem above the game area's lower edge, including when
 the game area enters fullscreen. Flight instruments flank it in wide areas and
 form compact rows above it below 768px. Instrument selection and side placement

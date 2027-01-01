@@ -11,9 +11,11 @@ export function mesh_cache_key({ namespace, profile, short_code, sha256 }) {
 function database() {
   if (!opening)
     opening = new Promise((resolve, reject) => {
-      const request = indexedDB.open("fracto-flight-meshes", 3);
+      const request = indexedDB.open("fracto-flight-meshes", 4);
       request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result;
+        db.createObjectStore("plans");
+        if (oldVersion === 3) return;
         db.createObjectStore("prepared").createIndex("created", "time");
         if (oldVersion === 2) return;
         if (oldVersion === 1) {
@@ -106,6 +108,20 @@ async function transact(key, operation, bytes) {
 }
 
 export const mesh_storage = {
+  async plan(key, value) {
+    try {
+      const db = await database();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("plans", value ? "readwrite" : "readonly");
+        const store = tx.objectStore("plans");
+        const request = value ? store.put(value, key) : store.get(key);
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+      });
+    } catch {
+      return undefined;
+    }
+  },
   async empty() {
     try {
       // A new origin can skip opening and upgrading a database just to
@@ -142,7 +158,8 @@ export const mesh_storage = {
         store.put(entry, key);
         const count = store.count();
         count.onsuccess = () => {
-          if (count.result <= 80) return;
+          // Bound the prepared store to one full resident working set.
+          if (count.result <= 208) return;
           const oldest = store.index("created").openKeyCursor();
           oldest.onsuccess = () => store.delete(oldest.result.primaryKey);
         };

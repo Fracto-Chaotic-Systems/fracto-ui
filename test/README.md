@@ -5,6 +5,11 @@ It exercises the flight autopilot, WebGL scene, worker pool and IndexedDB using
 the local W4-F1b meshes. It verifies the original sample fingerprint, byte count,
 cache hits and lap coverage. Run it separately from the Node tests because
 it requires a populated development tiles service and WebGL2.
+The optional lab mode verifies the W7-N1a corridor and records first draws
+at levels 7, 8 and 9. Both modes check stable resident files, geometry and
+cutouts across 96 positions and require zero mesh reads during the lap.
+The Node flight suite checks every generated route,
+missing layers, inventory checks and clipping in both hemispheres.
 
 `npm run test:telemetry` covers summary replay/freshness, correlated event order, bounded logical topology, credentialed service-prefix transport, chunked live bootstrap/access denial, deferred React batches, server-tab navigation and Vite emitter generation/shutdown handoff. Browser review exercises React Flow selection and real retained error/action lookup.
 

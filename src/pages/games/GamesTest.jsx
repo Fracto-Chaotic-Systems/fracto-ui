@@ -4,6 +4,7 @@ import AppText from "../../AppText.jsx";
 import { MainStyles as styles } from "../../styles/MainStyles.jsx";
 import { KEY_GAMES_TEST_TITLE } from "../../text/GamesText.jsx";
 import FlightPlanTree from "./FlightPlanTree.jsx";
+import useFullScreen from "./useFullScreen.js";
 import MeshFlightInteractive from "./meshflight/MeshFlightInteractive.jsx";
 
 const TestPanel = styled.div`
@@ -38,12 +39,18 @@ const TestContent = styled.div`
   min-height: 0;
   overflow: hidden;
   background-color: #554e36;
+  &:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    flex: none;
+  }
 `;
 
 // contributors: Mike Hall (design), OpenAI Codex (GPT-6) (flight plans).
 export default function GamesTest() {
   const [selection, set_selection] = useState(null);
   const content_ref = useRef(null);
+  const screen = useFullScreen(content_ref);
   const [bounds, set_bounds] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -68,6 +75,7 @@ export default function GamesTest() {
         <TestContent ref={content_ref}>
           {bounds.width > 0 && bounds.height > 0 && (
             <MeshFlightInteractive
+              screen={screen}
               selection={selection}
               width_px={bounds.width}
               height_px={bounds.height}

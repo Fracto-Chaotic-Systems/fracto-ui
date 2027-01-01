@@ -24,6 +24,10 @@ const meshClient = (() => {
 const meshHeaders = meshClient ? { "X-Fracto-Mesh-Client": meshClient } : {};
 
 export class TilesBackend {
+  static get flightSource() {
+    return service_origin("tiles");
+  }
+
   static tile = (short_code, options = {}) =>
     request_json(
       `${service_origin("tiles")}/tile?${new URLSearchParams({ short_code })}`,

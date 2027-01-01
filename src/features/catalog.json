@@ -2402,7 +2402,7 @@
       },
       "settings": [],
       "availability": "implemented",
-      "purpose": "Select a torch destination to fly a figure eight over its core and first octave in the mesh simulator.",
+      "purpose": "Select a torch destination to fly a figure eight over its core and first octave in the mesh simulator. The settings drawer offers fullscreen and terrain controls. The development UI remembers the selected mesh server in this browser.",
       "inputs": [],
       "access": "app-shell",
       "environment": [],
@@ -2444,12 +2444,7 @@
         "text": "game play",
         "source": "src/text/GamesText.jsx"
       },
-      "settings": [
-        {
-          "key": "games/play_settings_position",
-          "source": "src/settings/GamesSettings.jsx"
-        }
-      ],
+      "settings": [],
       "availability": "implemented",
       "purpose": "Controller-driven flight above the flat tiled complex plane, with cinema or 640px circular porthole canvas modes below the dashboard, a view following craft heading/pitch/bank with relative look offsets and an optional fish-eye lens, altitude-scaled forward motion, and live instruments. A fresh game starts hovering north at (-0.5, -2), altitude 1. The settings drawer defaults to 30% of content width with persisted resizing between 5% and 50%.",
       "inputs": [],

@@ -44,12 +44,14 @@ void main(){
 }`;
 const fragmentShader = `
 uniform sampler2D colors;
+uniform sampler2D coverage;
 uniform int cutoutCount;
 uniform vec4 cutouts[12];
 uniform float haze;
 varying vec3 relative;
 varying vec2 texel;
 void main(){
+  if(cutoutCount<0 && texture2D(coverage,texel).r>0.5)discard;
   for(int i=0;i<cutoutCount;i++){
     vec4 r=cutouts[i];
     if(all(greaterThanEqual(texel,r.xy)) && all(lessThan(texel,r.zw))) discard;
@@ -155,6 +157,7 @@ export default class MeshFlightTerrain {
           borders: { value: borders },
           relief: { value: this.relief },
           colors: { value: texture },
+          coverage: { value: null },
           cutoutCount: { value: 0 },
           cutouts: { value: new Float32Array(12 * 4) },
           haze: this.haze,
@@ -172,9 +175,24 @@ export default class MeshFlightTerrain {
   }
   // UV coordinates follow the stored northern tile on both hemispheres.
   set_cutouts(mirror, codes = []) {
-    const { object, mesh } = this.patches[Number(mirror)];
-    const { cutouts, cutoutCount } = object.material.uniforms;
-    cutoutCount.value = codes.length;
+    const patch = this.patches[Number(mirror)];
+    const { object, mesh } = patch;
+    const { cutouts, cutoutCount, coverage } = object.material.uniforms;
+    // A sparse server can jump straight from a level 3 root to dozens
+    // of level 10 patches. A 128² mask represents those exact UV cells.
+    const masked = codes.length > 12;
+    if (masked) {
+      coverage.value ??= new THREE.DataTexture(
+        new Uint8Array(128 * 128),
+        128,
+        128,
+        THREE.RedFormat,
+      );
+      coverage.value.image.data.fill(0);
+      coverage.value.needsUpdate = true;
+    }
+    cutoutCount.value = masked ? -1 : codes.length;
+    patch.excluded = [];
     codes.forEach((code, index) => {
       let x = 0,
         y = 0,
@@ -184,10 +202,45 @@ export default class MeshFlightTerrain {
         if (digit & 1) x += size;
         if (digit & 2) y += size;
       }
-      cutouts.value.set([x, y, x + size, y + size], index * 4);
+      patch.excluded.push([x, y, x + size, y + size]);
+      if (masked) {
+        for (let row = y * 128; row < (y + size) * 128; row++)
+          coverage.value.image.data.fill(
+            255,
+            row * 128 + x * 128,
+            row * 128 + (x + size) * 128,
+          );
+      } else cutouts.value.set([x, y, x + size, y + size], index * 4);
     });
   }
   // Switch both hemispheres and contact queries in one selection pass.
+  set_stride(stride) {
+    for (const patch of this.patches) {
+      if (patch.topology.stride === stride) continue;
+      let next = [patch.full, patch.fallback, patch.fixed].find(
+        (p) => p?.topology.stride === stride,
+      );
+      if (!next) {
+        patch.fixed?.geometry.dispose();
+        const topology = flight_topology(
+          patch.mesh,
+          stride,
+          patch.topology.mirror_y,
+        );
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", sharedGrid);
+        geometry.setAttribute(
+          "elevation",
+          (patch.fallback ?? patch.full).geometry.attributes.elevation,
+        );
+        geometry.setIndex(new THREE.BufferAttribute(topology.indices, 1));
+        next = patch.fixed = { geometry, topology };
+      }
+      patch.topology = next.topology;
+      patch.object.geometry = next.geometry;
+    }
+  }
+
   set_detail(fine) {
     for (const patch of this.patches) {
       const next = fine || !patch.fallback ? patch.full : patch.fallback;
@@ -208,14 +261,19 @@ export default class MeshFlightTerrain {
   }
   // Complex-plane input. Result is elevation in flight altitudes, or no contact.
   height_at(re, im) {
-    for (const { mesh, topology, object } of this.patches) {
+    for (const { mesh, topology, object, excluded } of this.patches) {
       const { left, right, top, bottom } = mesh.metadata.bounds;
       if (!object.visible) continue;
+      const u = (re - left) / (right - left);
+      const v = (top - (topology.mirror_y ? -im : im)) / (top - bottom);
+      // Contact and telemetry must respect the same holes as the shader.
+      if (excluded?.some(([x, y, x1, y1]) => u >= x && u < x1 && v >= y && v < y1))
+        continue;
       const n = flight_sample(
         object.geometry.attributes.elevation.array,
         topology,
-        (re - left) / (right - left),
-        (top - (topology.mirror_y ? -im : im)) / (top - bottom),
+        u,
+        v,
       );
       // Every triangle is on one side of the shore or exactly level,
       // so this piecewise linear transform commutes with interpolation.
@@ -230,7 +288,9 @@ export default class MeshFlightTerrain {
     for (const detach of this.detach) detach();
     this.detach = [];
     const textures = new Set();
-    for (const { object, full, fallback } of this.patches) {
+    for (const { object, full, fallback, fixed } of this.patches) {
+      object.material.uniforms.coverage.value?.dispose();
+      fixed?.geometry.dispose();
       textures.add(object.material.uniforms.colors.value);
       full.geometry.dispose();
       fallback?.geometry.dispose();

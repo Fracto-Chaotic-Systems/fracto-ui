@@ -1,5 +1,10 @@
 # UI data preparation
 
+Run `npm run generate:flight-manifests` after changes to torch geometry,
+the figure-eight path or camera selection. Commit the generated
+`src/pages/games/meshflight/FlightManifests.json`. To check for drift,
+run `npm run generate:flight-manifests -- --check`.
+
 `npm run benchmark:mesh-loading -- 5` runs five cold/warm W4-F1b pairs
 against the development tiles server on port 3104. The launcher
 `benchmark_mesh_loading.mjs` bundles the flight runtime and worker, serves
@@ -7,6 +12,13 @@ them on loopback, and starts Chrome or Edge with a temporary profile.
 Set `CHROME_PATH` to select another Chromium executable. The default is
 three pairs. Use `npm run --silent benchmark:mesh-loading -- 5` for JSON
 on stdout. See the [measurement definitions](../src/pages/games/meshflight/README.md#browser-loading-benchmark).
+
+For one full W7-N1a cold/warm pair, use
+`npm run benchmark:mesh-loading -- 1 98` or replace `98` with `182`.
+These are live read-only lab requests. The local 75-file fixture has no
+intermediate levels. Lab runs time the 114 corridor files separately from
+the complete fixed layout including background scenery. The report includes
+cached startup, background validation and the observed triangle peak.
 
 `telemetry_plugin.js` instruments the Vite server process. It starts each emitter
 when that HTTP server begins listening and awaits durable shutdown after HTTP

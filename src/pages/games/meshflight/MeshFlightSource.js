@@ -7,8 +7,12 @@ export function development_flight_source(location) {
     location.port === "3106"
   );
 }
+const lab_hosts = ["98", "182"];
+export function saved_flight_source(value, allowLab) {
+  return allowLab && lab_hosts.includes(value) ? value : "local";
+}
 export function lab_flight_reader(host, request = fetch) {
-  if (!["98", "182"].includes(host))
+  if (!lab_hosts.includes(host))
     throw Error("Unknown flight origin");
   const origin = "http://10.0.0." + host + ":3000";
   async function read(path, { signal } = {}) {
@@ -24,6 +28,7 @@ export function lab_flight_reader(host, request = fetch) {
     return response;
   }
   return {
+    flightSource: origin,
     mesh_inventory: async (options) =>
       (await read("mesh_inventory", options)).json(),
     mesh_terrain: async (params, options) =>

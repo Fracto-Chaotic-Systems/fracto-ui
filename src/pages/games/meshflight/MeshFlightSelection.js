@@ -46,6 +46,7 @@ export async function flight_block(api, catalog, prefix, signal) {
 
 export function flight_record(catalog, code) {
   if (catalog.focus?.has(code)) return catalog.focus.get(code);
+  if (catalog.layers?.has(code)) return catalog.layers.get(code);
   return code.length <= 5 ? catalog.records.get(code)
     : catalog.blocks?.get(code.slice(0, -3))?.get(code);
 }
@@ -123,11 +124,12 @@ export async function flight_catalog(api, signal) {
   }
   const roots = [...records.keys()].filter((c) => c.length === 3).sort();
   if (!roots.length) throw Error("No flight roots");
-  return { records, roots, blocks: new Map(), plan: plans[0], revision: summary.revision };
+  const levels = summary.levels?.filter(row => row.ready > 0).map(row => row.level);
+  return { records, roots, levels, blocks: new Map(), plan: plans[0], revision: summary.revision };
 }
 
 const bounds = new Map();
-function distance(code, mirror, state, planes, haze, vertical) {
+export function distance(code, mirror, state, planes, haze, vertical) {
   if (!bounds.has(code)) {
     if (bounds.size >= 4096) bounds.clear();
     bounds.set(code, bounds_from_short_code(code));
@@ -155,18 +157,7 @@ function distance(code, mirror, state, planes, haze, vertical) {
   return d * d * haze > 7 * h * h ? Infinity : d;
 }
 
-export function select_flight(
-  catalog,
-  resident,
-  state,
-  { width, height, haze = 0, budget, mode = "auto", vertical = 1.25, refinement = 1 },
-  previous = new Set(),
-) {
-  const { records, roots, blocks } = catalog;
-  const limit = budget == null ? Infinity : Math.min(2000000, Math.max(500000, budget));
-  const deepest = budget && catalog.plan?.profile.version === 3 ? 10 : 5;
-  const discover = new Set();
-  let reserved = 2; // reference grid
+export function flight_view(state, width, height) {
   const { forward, up, right } = mesh_flight_camera(state);
   const tan = Math.tan(Math.PI / 6),
     focal = height / (2 * tan);
@@ -179,6 +170,26 @@ export function select_flight(
             sign * v + forward[i] * tan * (axis === up ? 1 : width / height),
         ),
       );
+  return { planes, focal };
+}
+
+export function visible_in_flight(code, state, planes, haze, vertical) {
+  return [false, true].some(m => Number.isFinite(distance(code, m, state, planes, haze, vertical)));
+}
+
+export function select_flight(
+  catalog,
+  resident,
+  state,
+  { width, height, haze = 0, budget, mode = "auto", vertical = 1.25, refinement = 1 },
+  previous = new Set(),
+) {
+  const { records, roots, blocks } = catalog;
+  const limit = budget == null ? Infinity : Math.min(2000000, Math.max(500000, budget));
+  const deepest = budget && catalog.plan?.profile.version === 3 ? 10 : 5;
+  const discover = new Set();
+  let reserved = 2; // reference grid
+  const { planes, focal } = flight_view(state, width, height);
   const wanted = new Map(),
     placements = [],
     split = new Set(),
@@ -218,33 +229,45 @@ export function select_flight(
   // Roots still fit even at the minimum budget. A missing file costs no draw.
   const focus = [];
   const urgent = new Set();
-  if (catalog.focus && mode === "auto" && budget) {
-    const nearby = [];
-    for (const [code, record] of catalog.focus) {
-      for (const mirror_y of [false,true]) {
-        const d = distance(code, mirror_y, state, planes, haze, vertical);
-        if (!Number.isFinite(d)) continue;
-        const score = Math.hypot(record.x-state.position_re,
-          (mirror_y ? -record.y : record.y)-state.position_im);
-        nearby.push({code,mirror_y,score});
+  const progressive = mode === "auto" && budget && catalog.layers?.size;
+  if ((catalog.focus || progressive) && mode === "auto" && budget) {
+    const nearby = (tiles) => {
+      const patches = [];
+      for (const [code, record] of tiles ?? []) {
+        for (const mirror_y of [false,true]) {
+          if (!Number.isFinite(distance(code, mirror_y, state, planes, haze, vertical))) continue;
+          const score = Math.hypot(record.x-state.position_re,
+            (mirror_y ? -record.y : record.y)-state.position_im);
+          patches.push({code, mirror_y, score});
+        }
       }
-    }
-    nearby.sort((a,b)=>a.score-b.score);
-    for (const {code,mirror_y} of nearby) {
-      if (focus.length >= 12 || reserved + triangles(code) > limit) break;
+      return patches.sort((a,b) => a.code.length-b.code.length || a.score-b.score);
+    };
+    // Keep immediate detail, reserve broad coverage, then refine the view.
+    const fine = nearby(catalog.focus).slice(0,12);
+    const order = [...fine.slice(0,3), ...nearby(catalog.layers), ...fine.slice(3)];
+    for (const {code,mirror_y} of order) {
+      if (reserved + triangles(code) > limit) continue;
       reserved += triangles(code);
       focus.push({code,mirror_y});
       request(code,0);
-      urgent.add(code);
+      if (!progressive || focus.length <= 3 && !catalog.layers.has(code)) urgent.add(code);
     }
   }
   // Pin the lap inside the ordinary resident budget. These are requests
   // only: off-screen tiles never enter placements or cost draw triangles.
   const ahead = new Map();
+  if (progressive) {
+    const parents = [...catalog.layers.keys()].sort((a,b) => a.length - b.length);
+    for (const code of parents) {
+      ahead.set(code, ahead.size);
+      request(code, Infinity);
+    }
+  }
   if (mode === "auto" && budget && catalog.route) {
     for (const code of catalog.route) {
       if (!wanted.has(code) && wanted.size >= roots.length + 176) break;
-      if (!wanted.has(code)) ahead.set(code, ahead.size);
+      if (!wanted.has(code) || progressive && !urgent.has(code)) ahead.set(code, ahead.size);
       request(code, Infinity);
     }
   }
@@ -283,21 +306,25 @@ export function select_flight(
   }
   // Direct reads may arrive before any ancestor. Clip only resident patches
   // from coarser surfaces, and defer to normal traversal once it catches up.
-  for (const patch of focus) {
+  // Coarse to fine lets each child clip its closest resident ancestor.
+  for (const patch of focus.sort((a,b) => a.code.length - b.code.length)) {
     if (!resident.has(patch.code)) continue;
     const sameSide = p => p.mirror_y === patch.mirror_y;
     if (placements.some(p=>sameSide(p) && p.code.startsWith(patch.code))) continue;
     const parent = placements.find(p=>sameSide(p) && patch.code.startsWith(p.code));
+    if (parent?.cutouts?.length >= 12) continue;
     if (parent) (parent.cutouts ??= []).push(patch.code);
     placements.unshift(patch);
   }
-  // Current detail and visible roots first, then the lap in first-use
-  // order, then other refinements and distant whole-world roots.
+  // The nearest detail leads. Fill the parent layers before the rest of
+  // the fine lap, keeping the manifest order within each priority group.
   const priority = code => {
     if (urgent.has(code)) return 0;
-    if (code.length === 3 && Number.isFinite(wanted.get(code))) return 1;
-    if (ahead.has(code)) return 2;
-    return 3;
+    if (progressive && catalog.layers.has(code)) return 1;
+    if (code.length === 3 && Number.isFinite(wanted.get(code))) return 2;
+    if (progressive && wanted.get(code) === 0) return 2;
+    if (ahead.has(code)) return 3;
+    return 4;
   };
   const queue = [...wanted.keys()]
     .filter((c) => !resident.has(c))
