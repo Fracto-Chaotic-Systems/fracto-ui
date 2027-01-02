@@ -82,6 +82,8 @@ export function create_hand_stage(
     label,
     known, // shapes whose angles are always allowed
     on_shape, // (shape, "during" | "done")
+    view = null, // as it was looked at before: of `view_of` (Workplace.js)
+    on_view, // (the same), when it is looked at otherwise
     on_choose, // ({ finger, joint } | null)
     on_failed,
   },
@@ -121,7 +123,8 @@ export function create_hand_stage(
     bones_shown = true,
     touching = true,
     looked = false,
-    view_now = "reader",
+    view_now = view?.look ?? "reader",
+    turned = view?.at ? view : null, // the view, if it was turned by hand
     path_of = null, // the whole letter, whose path is shown
     playing = null; // { at: (seconds) => { wrist, arm }, seconds, since, done }
   const wake = () => {
@@ -646,6 +649,13 @@ export function create_hand_stage(
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerleave", leave);
   controls.addEventListener("change", wake);
+  controls.addEventListener("end", () => {
+    on_view?.({
+      look: view_now,
+      at: camera.position.toArray(),
+      to: controls.target.toArray(),
+    });
+  });
   const lost = (event) => {
     event.preventDefault();
     on_failed?.("webgl");
@@ -667,6 +677,16 @@ export function create_hand_stage(
   function look(view = "reader") {
     view_now = view;
     if (!character || !shape) return;
+    if (turned) {
+      // as it was left, once
+      camera.position.fromArray(turned.at);
+      controls.target.fromArray(turned.to);
+      controls.update();
+      turned = null;
+      looked = true;
+      wake();
+      return;
+    }
     const { room } = VIEWS[view],
       middle = room ? in_base([0.07, 0, 0]) : in_room([0.085, 0.012, 0]),
       way = room
@@ -701,6 +721,10 @@ export function create_hand_stage(
       was?.dispose();
       pose();
       lay_path();
+      if (was) {
+        turned = null;
+        on_view?.({ look: view_now });
+      }
       if (!looked || was) look(view_now);
       wake();
     },
@@ -710,7 +734,7 @@ export function create_hand_stage(
       path_of = path;
       if (!playing) pose();
       lay_path();
-      if (character && !looked) look();
+      if (character && !looked) look(view_now);
       wake();
     },
     choose(what) {
@@ -722,7 +746,11 @@ export function create_hand_stage(
       touching = touch;
       wake();
     },
-    look,
+    look(next) {
+      turned = null;
+      look(next);
+      on_view?.({ look: next });
+    },
     /** Shows how it moves; `at(seconds)`: wrist and arm. */
     play(at, seconds, done) {
       stop();

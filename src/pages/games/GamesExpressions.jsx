@@ -1,11 +1,13 @@
 import { useState } from "react";
 import styled from "styled-components";
+import AppSettings from "../../AppSettings.jsx";
 import AppText from "../../AppText.jsx";
 import { MainStyles as styles } from "../../styles/MainStyles.jsx";
 import {
   HAND_POSE_TEXT,
   KEY_GAMES_EXPRESSIONS_TITLE,
 } from "../../text/GamesText.jsx";
+import { KEY_GAMES_EXPRESSIONS_TAB } from "../../settings/GamesSettings.jsx";
 import CoolTabs from "../../utils/ui/CoolTabs.jsx";
 import GamesInventory from "./GamesInventory.jsx";
 import PoseHands from "./pose/PoseHands.jsx";
@@ -35,7 +37,15 @@ const TabButton = styled.button`
  * seen from the hips up (root ADR-0043).
  */
 export default function GamesExpressions() {
-  const [tab, set_tab] = useState(0);
+  const [tab, set_tab] = useState(() =>
+    Math.max(0, TABS.indexOf(AppSettings.get(KEY_GAMES_EXPRESSIONS_TAB))),
+  );
+  const open = (next) => {
+    set_tab(next);
+    AppSettings.on_settings_changed({
+      [KEY_GAMES_EXPRESSIONS_TAB]: TABS[next],
+    });
+  };
   return (
     <Page>
       <CoolTabs
@@ -51,7 +61,7 @@ export default function GamesExpressions() {
           </TabButton>
         ))}
         tab_index={tab}
-        on_tab_select={set_tab}
+        on_tab_select={open}
         selected_content={
           TABS[tab] === "face" ? (
             <GamesInventory category="expression">

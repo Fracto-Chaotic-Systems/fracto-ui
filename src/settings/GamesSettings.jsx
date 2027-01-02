@@ -24,6 +24,9 @@ export const KEY_GAMES_POPULATION_SELECTION = `${GAMES_FOLDER}/population_select
 export const KEY_GAMES_POPULATION_DETAIL = `${GAMES_FOLDER}/population_detail`;
 export const KEY_GAMES_HAND_DRAFTS = `${GAMES_FOLDER}/hand_drafts`;
 export const KEY_GAMES_SIGN_DRAFTS = `${GAMES_FOLDER}/sign_drafts`;
+export const KEY_GAMES_EXPRESSIONS_TAB = `${GAMES_FOLDER}/expressions_tab`;
+export const KEY_GAMES_HAND_WORKPLACE = `${GAMES_FOLDER}/hand_workplace`;
+export const KEY_GAMES_SIGN_WORKPLACE = `${GAMES_FOLDER}/sign_workplace`;
 export const KEY_GAMES_TORCH_ROOM_DETAIL = `${GAMES_FOLDER}/torch_room_detail`;
 export const KEY_GAMES_POPULATION_EFFECTS = `${GAMES_FOLDER}/population_effects`;
 export const KEY_GAMES_POPULATION_TREE_STATE = `${GAMES_FOLDER}/population_tree_state`;
@@ -90,6 +93,28 @@ export const APP_GAMES_SETTINGS = {
       "entries of the docents' vocabulary of signs, made on the expressions page, that are not saved to the project yet, by id",
     persist: true,
     max_persist_length: 200000, // one entry can have several thousand characters
+  },
+  [KEY_GAMES_EXPRESSIONS_TAB]: {
+    data_type: TYPE_STRING,
+    default_value: "face",
+    description: "the open tab of the expressions page: face, hands or signs",
+    persist: true,
+  },
+  [KEY_GAMES_HAND_WORKPLACE]: {
+    data_type: TYPE_OBJECT,
+    default_value: {},
+    description:
+      "the hand last worked on at the expressions page, and how it was shown: docent, side, view, open sections, what was copied",
+    persist: true,
+    max_persist_length: 20000, // with a whole hand that was copied
+  },
+  [KEY_GAMES_SIGN_WORKPLACE]: {
+    data_type: TYPE_OBJECT,
+    default_value: {},
+    description:
+      "the sign last worked on at the expressions page, its moment, and how it was shown: docent, view, joint, filters, open sections, what was copied",
+    persist: true,
+    max_persist_length: 20000,
   },
   [KEY_GAMES_TORCH_ROOM_DETAIL]: {
     data_type: TYPE_STRING,

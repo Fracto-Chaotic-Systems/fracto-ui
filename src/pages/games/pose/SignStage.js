@@ -59,6 +59,8 @@ export function create_sign_stage(
     file_url,
     rest, // the movement in which it stands at ease
     label,
+    view = null, // as it was looked at before: of `view_of` (Workplace.js)
+    on_view, // (the same), when it is looked at otherwise
     on_hand, // (side, what is different in the hand, "during" | "done")
     on_body, // ({ head } | { trunk }, "during" | "done")
     on_choose, // ({ joint, side } | null); `side` is null for trunk and neck
@@ -102,7 +104,8 @@ export function create_sign_stage(
     near = null,
     held = null,
     handles = true,
-    looked = null,
+    looked = view?.look ?? null,
+    turned = view?.at ? view : null, // the view, if it was turned by hand
     playing = null; // { since, done, again }
   const wake = () => {
     if (!disposed && frame === null)
@@ -572,6 +575,14 @@ export function create_sign_stage(
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerleave", leave);
   controls.addEventListener("change", wake);
+  controls.addEventListener("end", () => {
+    turned = {
+      look: looked ?? "reader",
+      at: camera.position.toArray(),
+      to: controls.target.toArray(),
+    };
+    on_view?.(turned);
+  });
   const lost = (event) => {
     event.preventDefault();
     on_failed?.("webgl");
@@ -601,13 +612,21 @@ export function create_sign_stage(
     controls.update();
     wake();
   }
+  /** As it was looked at last. */
+  function look_again() {
+    if (!turned || !character) return look(looked ?? "reader");
+    camera.position.fromArray(turned.at);
+    controls.target.fromArray(turned.to);
+    controls.update();
+    return wake();
+  }
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = host;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    look(looked ?? "reader");
+    look_again();
   };
   const watcher = new ResizeObserver(resize);
   watcher.observe(host);
@@ -623,7 +642,12 @@ export function create_sign_stage(
       scene.add(character.root);
       was?.dispose();
       prepare();
-      look(looked ?? "reader");
+      if (was) {
+        // another one has another size
+        turned = null;
+        on_view?.({ look: looked ?? "reader" });
+      }
+      look_again();
     },
     /** `known`: shapes of the hand by name. */
     set_shapes(known) {
@@ -649,7 +673,11 @@ export function create_sign_stage(
       handles = value;
       wake();
     },
-    look,
+    look(next) {
+      turned = null;
+      look(next);
+      on_view?.({ look: next });
+    },
     play(done, again = false) {
       if (!made) return;
       playing = { since: performance.now(), done, again };

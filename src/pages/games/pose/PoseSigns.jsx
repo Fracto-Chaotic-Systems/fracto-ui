@@ -14,7 +14,10 @@ import {
 import styled from "styled-components";
 import AppSettings from "../../../AppSettings.jsx";
 import AppText from "../../../AppText.jsx";
-import { KEY_GAMES_SIGN_DRAFTS } from "../../../settings/GamesSettings.jsx";
+import {
+  KEY_GAMES_SIGN_DRAFTS,
+  KEY_GAMES_SIGN_WORKPLACE,
+} from "../../../settings/GamesSettings.jsx";
 import { HAND_POSE_TEXT, SIGNS_TEXT } from "../../../text/GamesText.jsx";
 import { PreviewRange } from "../InventoryPreviewControls.jsx";
 import {
@@ -74,7 +77,7 @@ import {
   wrist_for,
 } from "./SignPose.js";
 import { all_shapes, beneath_sign } from "./SignMovement.js";
-import { is_arm } from "./ArmRig.js";
+import { JOINTS, is_arm } from "./ArmRig.js";
 import { DIGITS } from "./HandPose.js";
 import {
   SIGN_ARM,
@@ -85,6 +88,8 @@ import {
   SIGN_WRIST,
 } from "./SignLimits.js";
 import { SIGN_VIEWS, create_sign_stage } from "./SignStage.js";
+import { view_of } from "./Workplace.js";
+import { useRemembered, useWorkplace } from "./useWorkplace.js";
 
 const SPECIES = "docent";
 const GLIDE_MS = 800;
@@ -345,9 +350,29 @@ const open_vocabulary = () =>
       AppSettings.on_settings_changed({ [KEY_GAMES_SIGN_DRAFTS]: drafts }),
   });
 
-function Group({ group, children }) {
+/** How the tab is when nobody has worked there yet. */
+const PLACE = {
+  id: null, // the entry
+  position: 0,
+  who: "typical",
+  side: "r",
+  alike: false,
+  taken: null,
+  joint: "wrist", // "": none
+  handles: true,
+  filter: { search: "", weight: "", state: "" },
+  manner: "",
+  open: { about: true, hand: true },
+  closed: [], // groups of the vocabulary
+  view: null,
+  scrolled: { list: 0, panel: 0 },
+};
+function Group({ group, open, on_toggle, children }) {
   return (
-    <details open>
+    <details
+      open={open}
+      onToggle={(event) => on_toggle(event.currentTarget.open)}
+    >
       <summary>
         {group.name} <small>{group.count}</small>
       </summary>
@@ -366,6 +391,9 @@ export default function PoseSigns() {
     from = useRef(null), // the sign before a drag
     glide = useRef(null), // the slider that is being moved
     latest = useRef(null);
+  const list = useRef(null),
+    panel = useRef(null),
+    last = useRemembered(KEY_GAMES_SIGN_WORKPLACE, PLACE); // where one was before the page was loaded
   const [data, set_data] = useState(null),
     [problem, set_problem] = useState(null),
     [store] = useState(open_vocabulary),
@@ -373,29 +401,52 @@ export default function PoseSigns() {
     signs = useMemo(() => resolve_signs(kept), [kept]), // variants with all that they take from others
     [id, set_id] = useState(null),
     [history, set_history] = useState(() => begin(null)),
-    [wanted, set_position] = useState(0),
-    [who, set_who] = useState("typical"),
-    [side, set_side] = useState("r"),
-    [alike, set_alike] = useState(false), // what is changed at one position is changed at all
-    [taken, set_taken] = useState(null), // { name, position }: a moment to be pasted, here or in another sign
-    [joint, set_joint] = useState("wrist"), // of the rig, whose circles are shown; null: none
-    [handles, set_handles] = useState(true),
+    [wanted, set_position] = useState(last.position),
+    [who, set_who] = useState(last.who),
+    [side, set_side] = useState(last.side),
+    [alike, set_alike] = useState(last.alike), // what is changed at one position is changed at all
+    [taken, set_taken] = useState(last.taken), // { name, position }: a moment to be pasted, here or in another sign
+    [joint, set_joint] = useState(
+      JOINTS.includes(last.joint) ? last.joint : null,
+    ), // of the rig, whose circles are shown; null: none
+    [handles, set_handles] = useState(last.handles),
     [playing, set_playing] = useState(false),
     [again, set_again] = useState(false),
-    [filter, set_filter] = useState({ search: "", weight: "", state: "" }),
+    [filter, set_filter] = useState({ ...PLACE.filter, ...last.filter }),
     [fresh, set_fresh] = useState(""), // the meaning of an entry to come
     [beneath, set_beneath] = useState({}), // what the sign is laid over, ready to play, and `of` what it is
-    [manner, set_manner] = useState(""), // to try how the sign is said so; it is no part of the sign
+    [manner, set_manner] = useState(last.manner), // to try how the sign is said so; it is no part of the sign
     [changed, set_changed] = useState({}), // signs that were judged, by id, and what they are made of that has changed since
     [asked, set_asked] = useState(null), // whether its variants go along: { were, kept, share: true | false | null }
     [leaving, set_leaving] = useState(false), // asked whether it is to go
-    [open, set_open] = useState({ about: true, hand: true });
+    [open, set_open] = useState(last.open),
+    [closed, set_closed] = useState(last.closed),
+    [view, set_view] = useState(() => view_of(last.view, SIGN_VIEWS));
   const sign = history.now,
     pose = sign?.pose ?? null,
     position = pose?.positions.length
       ? Math.min(wanted, pose.positions.length - 1)
       : 0,
     here = pose?.positions[position];
+  useWorkplace(
+    KEY_GAMES_SIGN_WORKPLACE,
+    {
+      id,
+      position,
+      who,
+      side,
+      alike,
+      taken,
+      joint: joint ?? "",
+      handles,
+      filter,
+      manner,
+      open,
+      closed,
+      view,
+    },
+    { ready: !!data, scrolls: { list, panel }, scrolled: last.scrolled },
+  );
   /** An entry, whole, on its way to the project: of a variant only what is different goes there. */
   const save = (name, next) => {
     store.change(name, kept_sign(next, resolve_signs(store.state().shapes)));
@@ -459,26 +510,42 @@ export default function PoseSigns() {
       load_expressions(SPECIES),
       list_movements(SPECIES),
       store.start(),
+      load_open_signs(SPECIES).catch(() => ({ open: [] })),
     ])
-      .then(([kit, population, rest, { shapes }, expressions, listed]) => {
-        if (!current) return;
-        const people = samples(population);
-        set_data({
-          kit,
-          rest,
-          people,
-          expressions,
-          library,
-          // what one only stands, walks or carries in is no manner of signing
-          manners: listed.manners,
-          movements: listed.names.filter(
-            (name) => ![...listed.under, ...listed.postures].includes(name),
-          ),
-          letters: Object.keys(shapes),
-          kit_shapes: Object.keys(kit.hands.shapes),
-          shapes: all_shapes(kit, people[0][1], shapes),
-        });
-      })
+      .then(
+        ([kit, population, rest, { shapes }, expressions, listed, , now]) => {
+          if (!current) return;
+          const people = samples(population),
+            before = resolve_signs(store.state().shapes)[last.id];
+          // back to the entry one was at, if it is still there; what was judged and has changed since is a draft again
+          if (before) {
+            const again_open = now.open.some(
+              ({ id: name, why }) => name === last.id && why === "changed",
+            );
+            set_id(last.id);
+            set_history(
+              begin(again_open ? { ...before, state: "draft" } : before),
+            );
+          } else set_position(0);
+          if (!people.some(([name]) => name === last.who)) set_who(PLACE.who);
+          if (!listed.manners.includes(last.manner)) set_manner("");
+          set_data({
+            kit,
+            rest,
+            people,
+            expressions,
+            library,
+            // what one only stands, walks or carries in is no manner of signing
+            manners: listed.manners,
+            movements: listed.names.filter(
+              (name) => ![...listed.under, ...listed.postures].includes(name),
+            ),
+            letters: Object.keys(shapes),
+            kit_shapes: Object.keys(kit.hands.shapes),
+            shapes: all_shapes(kit, people[0][1], shapes),
+          });
+        },
+      )
       .catch((error) => {
         console.error(error);
         if (current) set_problem("failed");
@@ -487,7 +554,7 @@ export default function PoseSigns() {
       current = false;
       store.close();
     };
-  }, [store]);
+  }, [store, last]);
 
   /**
    * The entry, changed. `coming`: still under the pointer. `by`: the slider it comes from; what one slider does in one go is one
@@ -638,6 +705,8 @@ export default function PoseSigns() {
         file_url: kit_url(SPECIES),
         rest: data.rest,
         label: text("view"),
+        view: view_of(last.view, SIGN_VIEWS),
+        on_view: set_view,
         on_hand: (...all) => heard.current.pulled_hand(...all),
         on_body: (...all) => heard.current.bent(...all),
         on_choose: (what) => {
@@ -657,7 +726,7 @@ export default function PoseSigns() {
       stage.current.dispose();
       stage.current = null;
     };
-  }, [data]);
+  }, [data, last]);
   useEffect(() => {
     if (data)
       stage.current?.set_person(data.people.find(([name]) => name === who)[1]);
@@ -766,7 +835,20 @@ export default function PoseSigns() {
         </Entry>
       ))}
       {group.groups.map((inner) => (
-        <Group key={inner.path} group={inner}>
+        <Group
+          key={inner.path}
+          group={inner}
+          open={!closed.includes(inner.path)}
+          on_toggle={(value) =>
+            set_closed((now) =>
+              now.includes(inner.path) !== value
+                ? now
+                : value
+                  ? now.filter((path) => path !== inner.path)
+                  : [...now, inner.path],
+            )
+          }
+        >
           {entries(inner)}
         </Group>
       ))}
@@ -843,7 +925,7 @@ export default function PoseSigns() {
             </select>
           ))}
         </Row>
-        <Entries>
+        <Entries ref={list}>
           {entries(tree)}
           {!tree.count && (
             <InventoryCaption>
@@ -1000,7 +1082,7 @@ export default function PoseSigns() {
         />
         <InventoryCaption>{text("help")}</InventoryCaption>
       </Stage>
-      <InventoryControls>
+      <InventoryControls ref={panel}>
         {data && (
           <>
             {sign && changed[id] && (

@@ -10,7 +10,12 @@ import {
 import styled from "styled-components";
 import AppSettings from "../../../AppSettings.jsx";
 import AppText from "../../../AppText.jsx";
-import { KEY_GAMES_HAND_DRAFTS } from "../../../settings/GamesSettings.jsx";
+import {
+  KEY_GAMES_HAND_DRAFTS,
+  KEY_GAMES_HAND_WORKPLACE,
+} from "../../../settings/GamesSettings.jsx";
+import { view_of } from "./Workplace.js";
+import { useRemembered, useWorkplace } from "./useWorkplace.js";
 import { HAND_POSE_TEXT } from "../../../text/GamesText.jsx";
 import { PreviewRange } from "../InventoryPreviewControls.jsx";
 import {
@@ -236,6 +241,20 @@ function known_shapes(kit, person) {
   };
 }
 
+/** How the tab is when nobody has worked there yet. */
+const PLACE = {
+  letter: "A",
+  position: 0,
+  who: "typical",
+  side: "r",
+  bones: true,
+  touch: true,
+  finger: "index",
+  taken: null,
+  open: { wrist: true },
+  view: null,
+  scrolled: { panel: 0 },
+};
 /** What this browser has kept until it is in the project. */
 const open_shapes = () =>
   create_hand_shapes({
@@ -260,23 +279,28 @@ export default function PoseHands() {
     from = useRef(null), // the shape before a drag, or a slider's way
     glide = useRef(null), // the slider that is being moved
     latest = useRef(null);
+  const panel = useRef(null),
+    last = useRemembered(KEY_GAMES_HAND_WORKPLACE, PLACE); // where one was before the page was loaded
   const [data, set_data] = useState(null),
     [problem, set_problem] = useState(null),
     [store] = useState(open_shapes),
     [{ shapes: drafts, status, clash }, set_kept] = useState(store.state),
-    [letter, set_letter] = useState("A"),
-    [history, set_history] = useState(() => begin(drafts.A ?? REST)),
-    [who, set_who] = useState("typical"),
-    [side, set_side] = useState("r"),
-    [bones, set_bones] = useState(true),
-    [touch, set_touch] = useState(true),
+    [letter, set_letter] = useState(NAME.test(last.letter) ? last.letter : "A"),
+    [history, set_history] = useState(() => begin(drafts[letter] ?? REST)),
+    [who, set_who] = useState(last.who),
+    [side, set_side] = useState(last.side),
+    [bones, set_bones] = useState(last.bones),
+    [touch, set_touch] = useState(last.touch),
     [chosen, set_chosen] = useState(null),
-    [finger, set_finger] = useState("index"),
-    [wanted, set_position] = useState(0), // of a letter that moves; 0 is where it begins
+    [finger, set_finger] = useState(
+      DIGITS.includes(last.finger) ? last.finger : PLACE.finger,
+    ),
+    [wanted, set_position] = useState(last.position), // of a letter that moves; 0 is where it begins
     [copied, set_copied] = useState(null),
     [fresh, set_fresh] = useState(""), // what a shape to come is called
-    [taken, set_taken] = useState(null), // { letter, shape } to be pasted
-    [open, set_open] = useState({ wrist: true });
+    [taken, set_taken] = useState(last.taken), // { letter, shape } to be pasted
+    [open, set_open] = useState(last.open),
+    [view, set_view] = useState(() => view_of(last.view, VIEWS));
   const fold = (name, value) =>
     set_open((current) =>
       !!current[name] === value ? current : { ...current, [name]: value },
@@ -290,6 +314,22 @@ export default function PoseHands() {
     positions = positions_of(shape),
     position = Math.min(wanted, positions.length - 1),
     here = positions[position];
+  useWorkplace(
+    KEY_GAMES_HAND_WORKPLACE,
+    {
+      letter,
+      position,
+      who,
+      side,
+      bones,
+      touch,
+      finger,
+      taken,
+      open,
+      view,
+    },
+    { ready: !!data, scrolls: { panel }, scrolled: last.scrolled },
+  );
   useEffect(() => {
     latest.current = shape;
   }, [shape]);
@@ -307,14 +347,29 @@ export default function PoseHands() {
     ])
       .then(([kit, population, layer, { signs }]) => {
         if (!current) return;
-        const people = samples(population);
-        set_history(begin(store.shape("A") ?? REST));
+        const people = samples(population),
+          known = known_shapes(kit, people[0][1]),
+          of_game = known.plain[last.letter] ?? known.shapes[last.letter],
+          kept = store.shape(last.letter);
+        // back to the hand one was at, if it is still there
+        if (kept || of_game || LETTERS.includes(last.letter))
+          set_history(
+            begin(
+              kept ?? (of_game ? { ...REST, fingers: of_game.fingers } : REST),
+            ),
+          );
+        else {
+          set_letter("A");
+          set_position(0);
+          set_history(begin(store.shape("A") ?? REST));
+        }
+        if (!people.some(([name]) => name === last.who)) set_who(PLACE.who);
         set_data({
           kit,
           layer,
           people,
           signs: resolve_signs(signs),
-          ...known_shapes(kit, people[0][1]),
+          ...known,
         });
       })
       .catch((error) => {
@@ -325,7 +380,7 @@ export default function PoseHands() {
       current = false;
       store.close();
     };
-  }, [store]);
+  }, [store, last]);
 
   const keep = (next) => store.change(letter, next);
   const signed = data
@@ -384,6 +439,8 @@ export default function PoseHands() {
         file_url: kit_url(SPECIES),
         layer: data.layer,
         label: text("view"),
+        view: view_of(last.view, VIEWS),
+        on_view: set_view,
         known,
         on_shape: (next, when) =>
           heard.current.show_here(next, { coming: when === "during" }),
@@ -404,7 +461,7 @@ export default function PoseHands() {
       stage.current.dispose();
       stage.current = null;
     };
-  }, [data, known]);
+  }, [data, known, last]);
   useEffect(() => {
     if (data)
       stage.current?.set_person(
@@ -652,7 +709,7 @@ export default function PoseHands() {
           </InventoryCaption>
         )}
       </Stage>
-      <InventoryControls>
+      <InventoryControls ref={panel}>
         {data && (
           <>
             <label>
