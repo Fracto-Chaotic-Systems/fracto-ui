@@ -60,12 +60,23 @@ import { VIEWS, create_hand_stage } from "./HandStage.js";
 import { create_hand_shapes } from "./HandShapes.js";
 import { ARM_LIMITS } from "./SigningArm.js";
 import { reached_by, resolve_signs } from "./Cascade.js";
+import { plain_shapes } from "./SignPose.js";
 import { begin, change, redo, settle, undo } from "./History.js";
 
 const SPECIES = "docent";
 const GLIDE_MS = 800;
 const clock = () => performance.now();
 const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const PLAIN = ["flat", "spread", "rest"]; // as the signs have them
+const NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/; // as the asset service has it
+/** What one calls a shape, as it is kept: "three fingers" is three_fingers. Letters stay letters. */
+const name_for = (words) =>
+  words
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "_")
+    .replaceAll(/^[^a-z]+|_+$/g, "")
+    .slice(0, 32);
 const MOVING = ["J", "Z"];
 const MOST_POSITIONS = 16; // as the asset service has it
 const text = (key) => AppText.get(HAND_POSE_TEXT[key]);
@@ -129,6 +140,22 @@ const Letters = styled.div`
   }
   button[aria-pressed="true"] {
     outline: 3px solid #487f9a;
+  }
+`;
+const Library = styled.div`
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  button {
+    padding: 0.3rem 0.5rem;
+  }
+  form {
+    display: flex;
+    gap: 3px;
+  }
+  input {
+    width: 10rem;
   }
 `;
 const Picture = styled.div`
@@ -199,6 +226,7 @@ function known_shapes(kit, person) {
     { r } = hands_of(kit, body, shape.parts.body);
   return {
     hand: r,
+    plain: plain_shapes(r),
     shapes: Object.fromEntries(
       Object.keys(kit.hands.shapes).map((name) => [
         name,
@@ -213,7 +241,7 @@ const open_shapes = () =>
   create_hand_shapes({
     drafts: Object.fromEntries(
       Object.entries(AppSettings.get(KEY_GAMES_HAND_DRAFTS) ?? {}).filter(
-        ([letter]) => LETTERS.includes(letter),
+        ([name]) => NAME.test(name),
       ),
     ),
     load: () => load_hands(SPECIES),
@@ -246,6 +274,7 @@ export default function PoseHands() {
     [finger, set_finger] = useState("index"),
     [wanted, set_position] = useState(0), // of a letter that moves; 0 is where it begins
     [copied, set_copied] = useState(null),
+    [fresh, set_fresh] = useState(""), // what a shape to come is called
     [taken, set_taken] = useState(null), // { letter, shape } to be pasted
     [open, set_open] = useState({ wrist: true });
   const fold = (name, value) =>
@@ -401,13 +430,45 @@ export default function PoseHands() {
     store.settle(letter, own);
     if (own) return;
     from.current = null;
-    set_history(change(history, store.shape(letter) ?? REST));
+    set_history(change(history, store.shape(letter) ?? first_of(letter)));
   };
-  const go_to = (next) => {
+  /** What a shape is as long as nobody has changed it here: one of the game keeps the form it has there. */
+  const first_of = (name) => {
+    const known_one = data?.plain[name] ?? data?.shapes[name];
+    return known_one ? { ...REST, fingers: known_one.fingers } : REST;
+  };
+  const go_to = (next, shape_now = drafts[next] ?? first_of(next)) => {
     from.current = null;
     set_letter(next);
     set_position(0);
-    set_history(begin(drafts[next] ?? REST));
+    set_history(begin(shape_now));
+  };
+  // the library beside the alphabet: plain hands, those of the game, and what was made here
+  const others = [
+    ...new Set([
+      ...PLAIN,
+      ...Object.keys(data?.shapes ?? {}),
+      ...Object.keys(drafts).filter((name) => !LETTERS.includes(name)),
+      ...(LETTERS.includes(letter) ? [] : [letter]),
+    ]),
+  ];
+  const of_game = PLAIN.includes(letter) || !!data?.shapes[letter];
+  const add = (event) => {
+    event.preventDefault();
+    const name = name_for(fresh);
+    if (!name) return;
+    set_fresh("");
+    if (others.includes(name)) return go_to(name);
+    // it begins as the hand that one sees
+    const { fingers } = shape;
+    go_to(name, { ...REST, fingers });
+    store.change(name, { ...REST, fingers });
+  };
+  /** Out of the library; one of the game is then again as it was there. */
+  const take_out = () => {
+    store.change(letter, REST);
+    if (of_game) go_to(letter, first_of(letter));
+    else go_to("A", drafts.A ?? REST);
   };
   /** The hand of another letter, as it stands; whether this one moves, and how, stays its own. */
   const paste = () => {
@@ -492,6 +553,34 @@ export default function PoseHands() {
                 {name}
               </button>
             ))}
+            <Library>
+              {others.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={name === letter}
+                  data-begun={!!drafts[name]}
+                  title={text(
+                    drafts[name] ? "shape_made_here" : "shape_of_game",
+                  )}
+                  onClick={() => go_to(name)}
+                >
+                  {act_label(name)}
+                </button>
+              ))}
+              <form onSubmit={add}>
+                <input
+                  value={fresh}
+                  maxLength={32}
+                  placeholder={text("new_shape")}
+                  aria-label={text("new_shape")}
+                  onChange={(event) => set_fresh(event.target.value)}
+                />
+                <button type="submit" disabled={!data || !name_for(fresh)}>
+                  {text("add_shape")}
+                </button>
+              </form>
+            </Library>
           </Letters>
           <Tools role="toolbar" aria-label={text("tools")}>
             <Tool
@@ -827,7 +916,10 @@ export default function PoseHands() {
               </button>
             </Section>
             <InventoryCaption role="status">
-              {text("drafted").replace("{count}", Object.keys(drafts).length)}
+              {text("drafted").replace(
+                "{count}",
+                LETTERS.filter((name) => drafts[name]).length,
+              )}
               {". "}
               {(copied || !clash.length) && text(copied ?? status)}
             </InventoryCaption>
@@ -846,6 +938,18 @@ export default function PoseHands() {
                 )}
               </div>
             ))}
+            {!LETTERS.includes(letter) && !!drafts[letter] && (
+              <button
+                type="button"
+                disabled={!of_game && signed.length > 0}
+                title={
+                  !of_game && signed.length > 0 ? text("shape_in_use") : ""
+                }
+                onClick={take_out}
+              >
+                {text(of_game ? "shape_as_in_game" : "remove_shape")}
+              </button>
+            )}
             <button type="button" onClick={copy}>
               {text("copy")}
             </button>

@@ -34,6 +34,7 @@ import { draw_wrinkles, wrinkle_places } from "./KitWrinkles.js";
 import { half_way, is_half, lid_shapes, whole_of } from "./KitLids.js";
 import { lash_surface } from "./KitLashes.js";
 import { HAIR_POINTS, smooth } from "./KitMath.js";
+import { cloth_of, create_press, press_cloth } from "./KitTouch.js";
 import { create_hair_mesh } from "./KitHairMaterial.js";
 import {
   draw_mouth,
@@ -449,6 +450,12 @@ function hairs_geometry({ index, moves, ...lists }) {
   return { geometry, names };
 }
 
+function lit_alike(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <normal_fragment_begin>",
+    "#include <normal_fragment_begin>\n  normal = normalize(vNormal);",
+  );
+}
 /** Textures and materials, shared by every individual made from the kit. */
 export function create_kit_materials(kit, file_url, on_load) {
   const loader = new THREE.TextureLoader(),
@@ -488,15 +495,8 @@ export function create_kit_materials(kit, file_url, on_load) {
           ...(rule.clearcoat ? { clearcoat: rule.clearcoat } : {}),
         });
         if (normal) material.normalScale.setScalar(rule.strength ?? 1);
-        if (rule.double)
-          // both faces of a strand are lit like the skin it grows from
-          material.onBeforeCompile = (shader) => {
-            shader.fragmentShader = shader.fragmentShader.replace(
-              "#include <normal_fragment_begin>",
-              "#include <normal_fragment_begin>\n  normal = normalize(vNormal);",
-            );
-            if (name === "cloth") dark_inside(shader);
-          };
+        // both faces of a strand are lit like the skin it grows from
+        if (rule.double) material.onBeforeCompile = lit_alike;
         if (name === "skin")
           material.onBeforeCompile = (shader) => {
             soften_shine(shader);
@@ -513,6 +513,24 @@ export function create_kit_materials(kit, file_url, on_load) {
         materials.set(key, material);
       }
       return materials.get(key);
+    },
+    /** Cloth of one docent, which gives way where a finger touches it (`create_press`); whoever asks for it disposes of it. */
+    cloth(genome, pressed) {
+      const own = this.get("cloth", genome).clone();
+      own.onBeforeCompile = (shader) => {
+        if (own.side === THREE.DoubleSide) {
+          lit_alike(shader);
+          dark_inside(shader);
+        }
+        press_cloth(shader, pressed);
+      };
+      return own;
+    },
+    /** The same cloth for the lights: else it would throw a shadow into its own dimple. */
+    cloth_shade(pressed) {
+      const own = new THREE.MeshDepthMaterial();
+      own.onBeforeCompile = (shader) => press_cloth(shader, pressed);
+      return own;
     },
     /** Teeth or tongue of one docent, whose lip shades them; whoever asks for it disposes of it. */
     in_mouth(name, genome, lips) {
@@ -614,6 +632,8 @@ export function create_character(
   body.hands = hands_of(kit, body, shape.parts.body);
   // what a hand can come to lie on (../pose/SignPose.js)
   body.skin = ["body", "bodice", "skirt"].map((part) => shape.parts[part]);
+  body.cloth = cloth_of(kit, shape.parts); // and what gives way under it (KitTouch.js)
+  const press = create_press(body);
   for (const [side, hand] of Object.entries(body.hands ?? {}))
     hand.known = (name) => known_shape(kit, name, side);
   shape.body_normal = normals_of(
@@ -703,6 +723,7 @@ export function create_character(
     );
   let cloth_normal, skin, eye_material, moist, eyes, lid_edges, lips;
   const in_mouth = [];
+  let cloth_material, cloth_shade;
   const add_mesh = (name, material, { geometry, names }) => {
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = name;
@@ -761,9 +782,15 @@ export function create_character(
         ? eye_material
         : lips && IN_MOUTH.includes(name)
           ? in_mouth[in_mouth.push(materials.in_mouth(name, genome, lips)) - 1]
-          : materials.get(name, genome),
+          : name === "cloth"
+            ? (cloth_material = materials.cloth(genome, press.uniforms))
+            : materials.get(name, genome),
       made,
     );
+    if (name === "cloth")
+      meshes.at(-1).customDepthMaterial = cloth_shade = materials.cloth_shade(
+        press.uniforms,
+      );
     if (surfaces[0]?.name === "body")
       skin = { mesh: meshes.at(-1), source: surfaces[0].source };
     if (skin && !lips) {
@@ -928,6 +955,7 @@ export function create_character(
       });
       hands?.show(pose.holds);
       if (away) return;
+      press.follow(pose);
       // a ball draws back a little as its lid closes over it
       for (const { joint, shut, back } of lids) {
         const by = values[shut] ?? 0;
@@ -1051,6 +1079,8 @@ export function create_character(
         mesh.geometry.dispose();
       }
       eye_material?.dispose();
+      cloth_material?.dispose();
+      cloth_shade?.dispose();
       moist?.dispose();
       for (const material of in_mouth) material.dispose();
       drawn.dispose();

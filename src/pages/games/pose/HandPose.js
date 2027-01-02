@@ -688,6 +688,11 @@ export function slide_to(hand, name, fingers, to) {
   return now;
 }
 
+/**
+ * The middle of what a forearm can turn, in degrees from a palm to the reader: a turn is reckoned from there, so that the skin goes round the way an
+ * arm does and never the long way.
+ */
+const FOREARM = 80;
 /** Puts a shape into a pose of a docent whose arm is raised to sign; `lean`: what `raise_to_sign` answered. Changes its turns. */
 export function pose_hand(
   body,
@@ -717,11 +722,23 @@ export function pose_hand(
     twist = body.joint[`lowerarm_twist_01_${side}`],
     own = wrist_turn(wrist),
     // what the forearm really turns: the hand seen from it
-    turned = wrist_of(multiply(inverse(lean), own), wrist[2])[2];
+    turned = wrist_of(multiply(inverse(lean), own), FOREARM)[2];
   put(joint, to_body(hand, own), turns[joint]);
-  // the skin of the forearm goes half of the way
-  if (twist !== undefined)
-    put(twist, to_body(hand, about([1, 0, 0], turned / 2)), turns[twist]);
+  if (twist === undefined) return;
+  // the turn is shared out between elbow and wrist, half of it at the elbow: all of it at the wrist would wring the skin thin there
+  put(twist, to_body(hand, about([1, 0, 0], turned * 0.75)), turns[twist]);
+  const lower = body.joint[`lowerarm_${side}`],
+    bone = body.head[joint].map((x, k) => x - body.head[lower][k]),
+    long = hypot(...bone),
+    along = rotate(
+      inverse(body.rest[lower]),
+      bone.map((x) => x / long),
+    ),
+    roll = about(along, (side === "r" ? turned : -turned) * 0.5);
+  turns[lower] = multiply(turns[lower], roll);
+  // hand and twist stay as they were
+  for (const child of [joint, twist])
+    turns[child] = multiply(inverse(roll), turns[child]);
 }
 
 const ARM = ["clavicle", "upperarm", "lowerarm", "lowerarm_twist_01", "hand"];

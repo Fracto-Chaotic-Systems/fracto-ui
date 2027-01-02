@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
+  faCopy,
+  faFileCirclePlus,
+  faPaste,
   faPlay,
   faPlus,
   faRepeat,
@@ -55,13 +58,11 @@ import {
 import {
   BLANK_POSE,
   LEFT,
-  SIGN_ARM,
-  SIGN_HEAD,
-  SIGN_TRUNK,
-  SIGN_WRIST,
   SPOTS,
   WAYS,
   add_sign_position,
+  paste_sign_position,
+  everywhere,
   remove_sign_position,
   ways_of,
   with_body,
@@ -73,6 +74,16 @@ import {
   wrist_for,
 } from "./SignPose.js";
 import { all_shapes, beneath_sign } from "./SignMovement.js";
+import { is_arm } from "./ArmRig.js";
+import { DIGITS } from "./HandPose.js";
+import {
+  SIGN_ARM,
+  SIGN_ELBOW,
+  SIGN_HEAD,
+  SIGN_SHOULDER,
+  SIGN_TRUNK,
+  SIGN_WRIST,
+} from "./SignLimits.js";
 import { SIGN_VIEWS, create_sign_stage } from "./SignStage.js";
 
 const SPECIES = "docent";
@@ -80,6 +91,10 @@ const GLIDE_MS = 800;
 const CHANGED = "changed"; // no state of a sign, but what was judged and then changed under it
 const is_judged = (state) => state === "judged" || state === "checked";
 const MOST_POSITIONS = 16; // as the asset service has it
+const moment_name = (i) =>
+  i
+    ? text("moment_number").replace("{number}", i)
+    : `“${hand_text("position_first")}”`;
 const PLAIN = ["flat", "spread", "rest"];
 const clock = () => performance.now();
 const text = (key) => AppText.get(SIGNS_TEXT[key]);
@@ -361,6 +376,9 @@ export default function PoseSigns() {
     [wanted, set_position] = useState(0),
     [who, set_who] = useState("typical"),
     [side, set_side] = useState("r"),
+    [alike, set_alike] = useState(false), // what is changed at one position is changed at all
+    [taken, set_taken] = useState(null), // { name, position }: a moment to be pasted, here or in another sign
+    [joint, set_joint] = useState("wrist"), // of the rig, whose circles are shown; null: none
     [handles, set_handles] = useState(true),
     [playing, set_playing] = useState(false),
     [again, set_again] = useState(false),
@@ -494,7 +512,7 @@ export default function PoseSigns() {
     );
   };
   const about = (values) => show({ ...latest.current, ...values });
-  const move = (next, how) => {
+  const move = (next, { alone = false, ...how } = {}) => {
     // asked while it is easy to answer: with the first change, once for every visit
     if (!asked) {
       const now = store.state().shapes,
@@ -508,7 +526,31 @@ export default function PoseSigns() {
         });
     }
     // whatever is changed is a draft, until somebody has looked at it
-    show({ ...latest.current, state: "draft", pose: next }, how);
+    const before = latest.current.pose;
+    show(
+      {
+        ...latest.current,
+        state: "draft",
+        pose:
+          alike && !alone && before && next
+            ? everywhere(before, next, position)
+            : next,
+      },
+      how,
+    );
+  };
+  const copy = () =>
+    set_taken({
+      name: `“${sign.meaning}” · ${moment_name(position)}`,
+      position: structuredClone(here),
+    });
+  /** What was copied takes the place of this moment, or comes after it as one of its own. */
+  const paste = (after) => {
+    const to = after ? position + 1 : position,
+      into = after ? add_sign_position(pose, position) : pose;
+    from.current = null;
+    move(paste_sign_position(into, to, taken.position), { alone: true });
+    set_position(to);
   };
   const share = (yes) => {
     if (yes)
@@ -580,9 +622,13 @@ export default function PoseSigns() {
       own = which === "l" && now.left === "own" ? "l" : "r";
     move(with_hand(now, position, own, values), { coming: when === "during" });
   };
+  const bent = (values, when) =>
+    move(with_body(latest.current.pose, position, values), {
+      coming: when === "during",
+    });
   const heard = useRef({});
   useEffect(() => {
-    heard.current = { pulled_hand };
+    heard.current = { pulled_hand, bent };
   });
   useEffect(() => {
     if (!data) return undefined;
@@ -593,10 +639,11 @@ export default function PoseSigns() {
         rest: data.rest,
         label: text("view"),
         on_hand: (...all) => heard.current.pulled_hand(...all),
-        on_choose: (which) => {
-          if (!which) return;
-          set_side(which);
-          fold("hand", true);
+        on_body: (...all) => heard.current.bent(...all),
+        on_choose: (what) => {
+          set_joint(what?.joint ?? null);
+          if (what?.side) set_side(what.side);
+          if (what) fold(is_arm(what.joint) ? "hand" : "body", true);
         },
         on_failed: (what) => what === "webgl" && set_problem("failed"),
       });
@@ -651,8 +698,10 @@ export default function PoseSigns() {
   }, [data, pose, face, laid, position]);
   const works = side === "l" && (pose?.left ?? "none") === "none" ? "r" : side;
   useEffect(() => {
-    stage.current?.choose(here ? works : null);
-  }, [data, works, here]);
+    stage.current?.choose(
+      here && joint ? { joint, side: is_arm(joint) ? works : null } : null,
+    );
+  }, [data, works, joint, here]);
   useEffect(() => {
     stage.current?.set_handles(handles);
   }, [data, handles]);
@@ -831,6 +880,45 @@ export default function PoseSigns() {
           <h3>{sign?.meaning ?? text("choose")}</h3>
           <Tools role="toolbar" aria-label={hand_text("tools")}>
             <Tool
+              icon={faCopy}
+              label={
+                here
+                  ? text("copy_moment").replace(
+                      "{moment}",
+                      moment_name(position),
+                    )
+                  : text("copy_none")
+              }
+              disabled={!here}
+              on_click={copy}
+            />
+            <Tool
+              icon={faPaste}
+              label={
+                taken && here
+                  ? text("paste_moment")
+                      .replace("{from}", taken.name)
+                      .replace("{moment}", moment_name(position))
+                  : text("paste_none")
+              }
+              disabled={!taken || !here}
+              on_click={() => paste(false)}
+            />
+            <Tool
+              icon={faFileCirclePlus}
+              label={
+                taken && here
+                  ? text("paste_after")
+                      .replace("{from}", taken.name)
+                      .replace("{moment}", moment_name(position))
+                  : text("paste_none")
+              }
+              disabled={
+                !taken || !here || pose.positions.length >= MOST_POSITIONS
+              }
+              on_click={() => paste(true)}
+            />
+            <Tool
               icon={faRotateLeft}
               label={hand_text("undo")}
               disabled={!history.past.length}
@@ -864,6 +952,33 @@ export default function PoseSigns() {
             </InventoryStatus>
           )}
         </Picture>
+        {pose?.positions.length > 0 && (
+          <Row role="group" aria-label={hand_text("position")}>
+            <span>{text("at_position")}</span>
+            {pose.positions.map(({ at }, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-pressed={i === position}
+                style={i === position ? { fontWeight: "bold" } : undefined}
+                title={`${at.toFixed(2)} s`}
+                onClick={() => set_position(i)}
+              >
+                {i || hand_text("position_first")}
+              </button>
+            ))}
+            {pose.positions.length > 1 && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={alike}
+                  onChange={(event) => set_alike(event.target.checked)}
+                />{" "}
+                {text("alike")}
+              </label>
+            )}
+          </Row>
+        )}
         <Row>
           <span>{hand_text("look")}</span>
           {Object.keys(SIGN_VIEWS).map((view) => (
@@ -1177,8 +1292,22 @@ export default function PoseSigns() {
                     >
                       {[
                         ["shapes_plain", PLAIN],
-                        ["shapes_letters", data.letters],
-                        ["shapes_kit", data.kit_shapes],
+                        [
+                          "shapes_kit",
+                          [
+                            ...data.kit_shapes,
+                            ...data.letters.filter(
+                              (name) =>
+                                name.length > 1 &&
+                                !PLAIN.includes(name) &&
+                                !data.kit_shapes.includes(name),
+                            ),
+                          ],
+                        ],
+                        [
+                          "shapes_letters",
+                          data.letters.filter((name) => name.length === 1),
+                        ],
                       ].map(([name, list]) => (
                         <optgroup key={name} label={text(name)}>
                           {list.map((each) => (
@@ -1232,6 +1361,19 @@ export default function PoseSigns() {
                       on_change={(way) => turn_to({ ...ways, [what]: way })}
                     />
                   ))}
+                  <Choice
+                    label={text("touch")}
+                    value={hand.touch ?? "none"}
+                    values={["none", ...DIGITS]}
+                    name={(each) =>
+                      each === "none"
+                        ? text("touch_none")
+                        : hand_text(`digit_${each}`)
+                    }
+                    on_change={(each) =>
+                      set_hand({ touch: each === "none" ? null : each })
+                    }
+                  />
                   <Triple
                     name="wrist"
                     value={hand.wrist}
@@ -1242,6 +1384,26 @@ export default function PoseSigns() {
                     )}
                     by={by}
                     on_change={(wrist, how) => set_hand({ wrist }, how)}
+                  />
+                  <PreviewRange
+                    label={text("elbow")}
+                    value={Math.round(hand.elbow ?? 0)}
+                    min={SIGN_ELBOW[0]}
+                    max={SIGN_ELBOW[1]}
+                    step={1}
+                    suffix="°"
+                    on_change={(elbow) =>
+                      set_hand({ elbow }, { by: `elbow ${by}` })
+                    }
+                  />
+                  <Triple
+                    name="shoulder"
+                    value={hand.shoulder ?? [0, 0]}
+                    limits={SIGN_SHOULDER}
+                    suffix="°"
+                    labels={["shoulder_up", "shoulder_ahead"].map(text)}
+                    by={by}
+                    on_change={(shoulder, how) => set_hand({ shoulder }, how)}
                   />
                 </Section>
                 <Section {...section("body")}>

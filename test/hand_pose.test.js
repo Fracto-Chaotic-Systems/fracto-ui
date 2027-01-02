@@ -430,16 +430,29 @@ test("a shape is the same on a docent as in the editor, on both hands, and mirro
   places.r.forEach(([x, y, z], i) => close([-x, y, z], places.l[i]));
 });
 
-test("turning the forearm turns the hand, half of it already below the elbow", () => {
-  const one = body(),
-    turns = one.rest_turn.map((q) => [...q]);
-  pose_hand(one, "r", { ...REST, wrist: [0, 0, 80] }, turns);
-  const angle = (name) => {
-    const j = one.joint[name],
-      [, , , w] = multiply(inverse(one.rest_turn[j]), turns[j]);
-    return (2 * Math.acos(Math.min(1, Math.abs(w))) * 180) / Math.PI;
-  };
-  close([angle("hand_r"), angle("lowerarm_twist_01_r")], [80, 40], 1e-6);
+test("a turn of the forearm is shared out from the elbow to the wrist, however it is said", () => {
+  // a palm turned to the signer may be kept as 190 degrees or as -170: nowhere may the skin be wrung by more than half of it
+  for (const side of ["r", "l"])
+    for (const [said, real] of [
+      [80, 80],
+      [190, 190],
+      [-170, 190],
+      [-40, -40],
+    ]) {
+      const one = body(),
+        turns = one.rest_turn.map((q) => [...q]);
+      pose_hand(one, side, { ...REST, wrist: [0, 0, said] }, turns);
+      const angle = (name) => {
+        const j = one.joint[`${name}_${side}`],
+          [, , , w] = multiply(inverse(one.rest_turn[j]), turns[j]);
+        return (2 * Math.acos(Math.min(1, Math.abs(w))) * 180) / Math.PI;
+      };
+      close(
+        [angle("lowerarm"), angle("lowerarm_twist_01"), angle("hand")],
+        [0.5, 0.25, 0.5].map((share) => Math.abs(real) * share),
+        1e-5,
+      );
+    }
 });
 
 test("arms change places as in a mirror, and back", () => {

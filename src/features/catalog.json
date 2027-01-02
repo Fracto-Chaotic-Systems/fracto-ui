@@ -2795,7 +2795,7 @@
         "Character selection, expression intensity, family and the face-shape controls of that family",
         "Save expression weights, create variants and capture thumbnails",
         "Hands: shape a docent's hand for each letter by pulling its fingers, turning joints by rings, or with sliders; bend and turn the wrist; positions in time for letters that move; play them, or a double letter; undo; views; stop at touch",
-        "Signs: a vocabulary of meanings in groups, with search and filters; place both hands of a docent by pulling its wrists, turn them, bend head and body, choose a face or a movement for hair and ears, turn its back, set positions in time and play them, also in a manner such as delight; make variants that keep only what is different, and see what a change reaches"
+        "Signs: a vocabulary of meanings in groups, with search and filters; place both hands of a docent by pulling its wrists and elbows, turn every joint of the upper body by circles that stop where the joint does, at one moment or at all of them, choose a face or a movement for hair and ears, turn its back, set positions in time and play them, also in a manner such as delight; make variants that keep only what is different, and see what a change reaches"
       ],
       "access": "service-api",
       "environment": [],

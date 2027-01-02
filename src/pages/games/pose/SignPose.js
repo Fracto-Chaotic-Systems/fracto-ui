@@ -4,9 +4,10 @@
  *   { left, face, movement, turned, positions: [{ at, stop, r, l, head, trunk }] }
  *
  * `left`: what the left hand does: "none" (it hangs), "mirror" (as the right one, mirrored) or "own" (`l` in every position).
- * A hand: { shape, near, arm, wrist }. `shape`: the name of a shape of the hand, such as a letter. `near`: a spot of the docent's own
+ * A hand: { shape, near, arm, wrist, elbow, shoulder }. `shape`: the name of a shape of the hand, such as a letter. `near`: a spot of the docent's own
  * body from which its place is counted, so that a hand at the chin is at the chin of every docent, whatever its size; `arm`: how far
  * the wrist is from there, [out, up, ahead] in centimetres of an average docent; `wrist`: as in a letter (HandPose.js).
+ * `elbow`: degrees that the elbow is raised from where it hangs, while the hand stays. `shoulder`: [lifted, drawn ahead], in degrees.
  * `head`, `trunk`: degrees [down, to its left, tipped to its left]. `face`: an expression by name. `at`, `stop`: as in a letter that moves.
  * `movement`: a movement of the species by name, or null: hair, ears and bearing come from it, and the hands are laid over it. Without
  * positions the sign is that movement and nothing else. It is named and never copied, so a better movement is a better sign.
@@ -21,7 +22,7 @@ import {
   rotate,
   values_at,
 } from "../population/KitMovement.js";
-import { through } from "./HandMotion.js";
+import { smooth, through } from "./HandMotion.js";
 import {
   DIGITS,
   REST,
@@ -32,6 +33,7 @@ import {
 } from "./HandPose.js";
 import {
   centimetre_of,
+  collar_turn,
   from_character,
   raise_to_sign,
   reachable,
@@ -39,31 +41,20 @@ import {
   to_hand_from_shoulder,
   unit,
 } from "./SigningArm.js";
+import { hand_to_character, turn_in_hand } from "./ArmRig.js";
+import { press_with } from "./SignTouch.js";
+import {
+  SIGN_ARM,
+  SIGN_ELBOW,
+  SIGN_HEAD,
+  SIGN_SHOULDER,
+  SIGN_TRUNK,
+} from "./SignLimits.js";
 
 const { PI, abs, cos, max, min, sin, sqrt } = Math;
 export const SPOTS = ["free", "heart", "chin", "brow", "belly", "palm"];
 export const LEFT = ["none", "mirror", "own"];
-export const SIGN_ARM = [
-  [-40, 40],
-  [-40, 40],
-  [-15, 45],
-];
-export const SIGN_WRIST = [
-  [-180, 180],
-  [-180, 180],
-  [-180, 180],
-];
-export const SIGN_HEAD = [
-  [-25, 35],
-  [-50, 50],
-  [-25, 25],
-];
-export const SIGN_TRUNK = [
-  [-10, 30],
-  [-30, 30],
-  [-15, 15],
-];
-export const LEAD = 0.4; // seconds in which the hands come up, and go down again
+export const LEAD = 0.8; // seconds in which the hands come up, and go down again: never a jerk (user)
 export const HOLD = 0.35; // that it stays at its end
 const BACK = [
   ["spine_01", 0.3],
@@ -82,6 +73,8 @@ export const BLANK_HAND = Object.freeze({
   near: "free",
   arm: Object.freeze([0, 0, 0]),
   wrist: Object.freeze([0, 0, 0]),
+  elbow: 0,
+  shoulder: Object.freeze([0, 0]),
 });
 export const BLANK_POSE = Object.freeze({
   left: "none",
@@ -239,13 +232,6 @@ const hand_of = (pose, position, side) =>
         ? { ...position.r, near: free_of_palm(position.r.near) }
         : null;
 const free_of_palm = (near) => (near === "palm" ? "free" : near);
-/** From the axes of an upright hand, its palm to the reader, to the space of the character. */
-const hand_to_character = (side, [along, palm, thumb]) => [
-  side === "r" ? thumb : -thumb,
-  -palm,
-  along,
-];
-
 /**
  * What a sign makes of one docent: { seconds, at(seconds), play(seconds), long }. `base`: a pose at ease, { turns, places, values,
  * holds }; `shapes`: shapes of the hand by name; `spots`: of `spots_of`; `face`: its expression as [[value, amount]]. `at`: a moment of the
@@ -311,10 +297,17 @@ export function prepare_sign(
   }
   const sides = ["r", "l"].filter((side) => hand_of(pose, positions[0], side)),
     seconds = positions.at(-1).at;
-  const posture = ({ head, trunk }, under) => {
+  const posture = ({ head, trunk, collars }, under) => {
     const now = { ...under, turns: [...under.turns] };
     bend(body, now, BACK, trunk);
     bend(body, now, NECK, head);
+    sides.forEach((side, i) => {
+      now.turns[body.joint[`clavicle_${side}`]] = collar_turn(
+        body,
+        side,
+        collars[i],
+      );
+    });
     return now;
   };
   /** From the shoulder to the wrist of a hand, in the space of the character. */
@@ -355,27 +348,64 @@ export function prepare_sign(
     }),
   );
   const numbers = positions.map((position, i) => {
-    const now = posture(position, beneath(position.at + LEAD));
+    const now = posture(
+      {
+        ...position,
+        collars: sides.map(
+          (side) => hand_of(pose, position, side).shoulder ?? [0, 0],
+        ),
+      },
+      beneath(position.at + LEAD),
+    );
     return [
       ...position.head,
       ...position.trunk,
       ...sides.flatMap((side) => {
-        const { shape, wrist } = hand_of(pose, position, side),
+        const {
+            shape,
+            wrist,
+            elbow = 0,
+            shoulder = [0, 0],
+          } = hand_of(pose, position, side),
           { fingers } = shapes[shape] ?? REST;
         return [
           ...reachable(body, side, way_to(now, position, side)),
           ...wrist,
           ...turned[side][i],
           ...DIGITS.flatMap((name) => fingers[name].flat()),
+          elbow,
+          ...shoulder,
         ];
       }),
     ];
   });
+  // a finger that is to touch does so on every docent: the wrist is tipped a little more, or less, for it
+  positions.forEach((position, i) =>
+    sides.forEach((side, s) => {
+      const { touch, wrist } = hand_of(pose, position, side);
+      if (!touch || !body.cloth) return;
+      const tip = press_with(body, side, touch, at(position.at));
+      if (!tip) return;
+      const from = 6 + s * 58,
+        own = multiply(turn_in_hand(side, tip), turned[side][i]);
+      numbers[i].splice(from + 3, 3, ...wrist_of(own, wrist[2]));
+      numbers[i].splice(from + 6, 4, ...own);
+    }),
+  );
   function at(moment, worn = 1, under = beneath(moment + LEAD)) {
     const n = through(positions, numbers, moment),
-      now = posture({ head: n.slice(0, 3), trunk: n.slice(3, 6) }, under);
+      now = posture(
+        {
+          head: n.slice(0, 3),
+          trunk: n.slice(3, 6),
+          collars: sides.map((_, i) =>
+            n.slice(6 + i * 58 + 56, 6 + i * 58 + 58),
+          ),
+        },
+        under,
+      );
     sides.forEach((side, i) => {
-      const from = 6 + i * 55,
+      const from = 6 + i * 58,
         way = n.slice(from, from + 3),
         turn = n.slice(from + 6, from + 10),
         long = sqrt(dot(turn, turn)) || 1,
@@ -392,9 +422,13 @@ export function prepare_sign(
             ),
           ]),
         );
-      const lean = raise_to_sign(body, side, now, null, way);
+      const lean = raise_to_sign(body, side, now, null, way, {
+        swivel: n[from + 55],
+        collar: n.slice(from + 56, from + 58),
+      });
       pose_hand(body, side, { fingers, wrist }, now.turns, lean);
     });
+    now.signs = sides;
     return wearing(now, worn, moment + LEAD);
   }
   const mine = LEAD + seconds + HOLD + LEAD, // of the hands
@@ -403,6 +437,8 @@ export function prepare_sign(
     seconds,
     long,
     at: (moment) => round(at(moment), 1),
+    /** The same, before the docent turns round: its joints are where the numbers of the hands say. */
+    still: (moment) => at(moment),
     play(moment, alive = moment) {
       const share = smooth(
         min(1, max(0, moment / LEAD), max(0, (mine - moment) / LEAD)),
@@ -429,7 +465,6 @@ export function seconds_of_sign({ positions }, movement = null) {
     ? max(LEAD + positions.at(-1).at + HOLD + LEAD, moves)
     : moves;
 }
-const smooth = (t) => t * t * (3 - 2 * t);
 function between(a, b, t) {
   const same = a.reduce((sum, x, k) => sum + x * b[k], 0) < 0 ? -1 : 1,
     q = a.map((x, k) => x * (1 - t) + same * b[k] * t),
@@ -449,6 +484,63 @@ export const with_hand = (pose, i, side, change) =>
   }));
 export const with_body = (pose, i, change) =>
   at_position(pose, i, (each) => ({ ...each, ...change }));
+/**
+ * What was changed at one position, at all of them: so that an arm that is raised a little is raised all through the sign. `before`, `after`: the
+ * sign without and with the change. A shape, and the spot from which a hand is counted, are taken over as they are.
+ */
+export function everywhere(before, after, i) {
+  const was = before.positions[i],
+    is = after.positions[i];
+  if (!was || !is || before.positions.length !== after.positions.length)
+    return after;
+  // no farther than each can go; what has not changed stays as it is
+  const add = (limits, x, a, b) =>
+    x.map((v, k) => {
+      const [least, most] = limits[k];
+      return a[k] === b[k]
+        ? v
+        : Math.max(least, Math.min(most, v + b[k] - a[k]));
+    });
+  const hand = (own, a, b) => {
+    if (!own || !a || !b) return own;
+    const turn = multiply(wrist_turn(b.wrist), inverse(wrist_turn(a.wrist))),
+      none = [0, 0];
+    return {
+      ...own,
+      ...(a.shape !== b.shape ? { shape: b.shape } : {}),
+      ...(a.near !== b.near
+        ? { near: b.near, arm: b.arm }
+        : { arm: add(SIGN_ARM, own.arm, a.arm, b.arm) }),
+      wrist: wrist_of(multiply(turn, wrist_turn(own.wrist)), own.wrist[2]),
+      elbow: add(
+        [SIGN_ELBOW],
+        [own.elbow ?? 0],
+        [a.elbow ?? 0],
+        [b.elbow ?? 0],
+      )[0],
+      shoulder: add(
+        SIGN_SHOULDER,
+        own.shoulder ?? none,
+        a.shoulder ?? none,
+        b.shoulder ?? none,
+      ),
+    };
+  };
+  return {
+    ...after,
+    positions: after.positions.map((each, k) =>
+      k === i
+        ? each
+        : {
+            ...each,
+            r: hand(each.r, was.r, is.r),
+            ...(each.l ? { l: hand(each.l, was.l, is.l) } : {}),
+            head: add(SIGN_HEAD, each.head, was.head, is.head),
+            trunk: add(SIGN_TRUNK, each.trunk, was.trunk, is.trunk),
+          },
+    ),
+  };
+}
 /** What the left hand does. On its own it begins where it was: as the mirror of the right one, or beside it. */
 export const with_left = (pose, left) => ({
   ...pose,
@@ -481,6 +573,30 @@ export function add_sign_position(pose, i, step = 0.35) {
         .map((each) => ({ ...each, at: each.at + step })),
     ],
   };
+}
+/**
+ * One position becomes as another that was copied, perhaps in another sign: hands, head and trunk; when it comes, and whether the hands rest
+ * there, stays. A left hand of its own is pasted only where the sign has one.
+ */
+export function paste_sign_position(pose, i, copied) {
+  const own = pose.left === "own",
+    hand = (each) => ({
+      shoulder: [0, 0],
+      elbow: 0,
+      touch: null,
+      ...structuredClone(each),
+    });
+  return at_position(pose, i, ({ at, stop, l }) => ({
+    at,
+    stop,
+    r: {
+      ...hand(copied.r),
+      near: own ? copied.r.near : free_of_palm(copied.r.near),
+    },
+    ...(own ? { l: copied.l ? hand(copied.l) : l } : {}),
+    head: [...copied.head],
+    trunk: [...copied.trunk],
+  }));
 }
 export const remove_sign_position = (pose, i) => {
   const left = pose.positions.filter((_, k) => k !== i),

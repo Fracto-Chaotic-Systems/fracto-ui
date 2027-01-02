@@ -10,7 +10,8 @@
 import { REST, place_finger, wrist_turn } from "./HandPose.js";
 import { rotate } from "../population/KitMovement.js";
 
-const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
+/** Eases in and out: speed, and how it changes, are nothing at both ends. */
+export const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
 const flat = ({ wrist, arm }) => [...wrist, ...arm];
 
 export const beginning = ({ wrist, arm = [0, 0, 0] }) => ({

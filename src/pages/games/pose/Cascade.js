@@ -14,17 +14,28 @@ import { BLANK_POSE, with_left } from "./SignPose.js";
 
 const TOP = ["left", "face", "movement", "turned"];
 const BODY = ["head", "trunk"];
-const HAND = ["shape", "near", "arm", "wrist"];
+const HAND = ["shape", "near", "arm", "wrist", "elbow", "shoulder", "touch"];
 const SHORTEST = 0.05; // seconds between two positions
 const round = (x, by = 10) => Math.round(x * by) / by || 0;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const filled = (object) => Object.keys(object).length > 0;
 
-const tidy_hand = ({ shape, near, arm, wrist }) => ({
+const tidy_hand = ({
+  shape,
+  near,
+  arm,
+  wrist,
+  elbow = 0,
+  shoulder = [0, 0],
+  touch = null,
+}) => ({
   shape,
   near,
   arm: arm.map((x) => round(x)),
   wrist: wrist.map((x) => round(x)),
+  elbow: round(elbow),
+  shoulder: shoulder.map((x) => round(x)),
+  touch,
 });
 /** A whole pose, as it is kept. */
 export const tidy_pose = (pose) => ({

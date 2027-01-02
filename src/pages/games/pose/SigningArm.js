@@ -76,12 +76,66 @@ export function to_hand_from_shoulder(body, side, arm = [0, 0, 0]) {
   return within_reach(way, a + b);
 }
 
+/** From the line between shoulder and wrist to the elbow: where it hangs, raised by so many degrees round that line. */
+function where_elbow_hangs(side, ahead, swivel = 0) {
+  const hang = to_character(side, ELBOW),
+    down = unit(
+      minus(
+        hang,
+        ahead.map((x) => x * dot(hang, ahead)),
+      ),
+    ),
+    out = cross(ahead, down).map((x) => (side === "r" ? -x : x)),
+    angle = (swivel * Math.PI) / 180;
+  return down.map((x, k) => x * cos(angle) + out[k] * sin(angle));
+}
+/** How far an elbow is raised; `near`: what is taken if it is on the line, and of ways round the nearest to it. */
+export function swivel_of(side, to_wrist, to_elbow, near = 0) {
+  const ahead = unit(to_wrist),
+    off = minus(
+      to_elbow,
+      ahead.map((x) => x * dot(to_elbow, ahead)),
+    );
+  if (hypot(...off) < 1e-4) return near;
+  const angle =
+    (atan2(
+      dot(off, where_elbow_hangs(side, ahead, 90)),
+      dot(off, where_elbow_hangs(side, ahead)),
+    ) *
+      180) /
+    Math.PI;
+  // kept between -180 and 180
+  return angle;
+}
+/** The collarbone lifted and drawn ahead by so many degrees: the turn of its joint. The shoulder goes along with the chest. */
+export function collar_turn(body, side, [up, ahead]) {
+  const joint = body.joint[`clavicle_${side}`];
+  if (!up && !ahead) return body.rest_turn[joint];
+  const above = body.rest[body.parent[joint]],
+    half = (x) => (x * Math.PI) / 360,
+    sign = side === "r" ? 1 : -1,
+    lift = [0, sin(half(up)) * sign, 0, cos(half(up))],
+    draw = [0, 0, sin(half(ahead)) * sign, cos(half(ahead))];
+  return multiply(
+    inverse(above),
+    multiply(multiply(draw, lift), body.rest[joint]),
+  );
+}
+
 /**
  * Raises the arm of one side to sign. Changes the turns; what the letter does with the hand comes after it (`pose_hand`), which
  * needs the answer: how the forearm leans, as a turn in the axes of the upright hand. `to`: where the hand is, from the shoulder, in the
- * space of the character, if it is not in the place for spelling.
+ * space of the character, if it is not in the place for spelling. `swivel`: degrees that the elbow is raised, round the line from
+ * shoulder to wrist; `collar`: of `collar_turn`, else the shoulder is let down.
  */
-export function raise_to_sign(body, side, { turns, places }, arm, to = null) {
+export function raise_to_sign(
+  body,
+  side,
+  { turns, places },
+  arm,
+  to = null,
+  { swivel = 0, collar = [0, 0] } = {},
+) {
   const [upper, lower, hand, shoulder] = [
       "upperarm",
       "lowerarm",
@@ -115,19 +169,13 @@ export function raise_to_sign(body, side, { turns, places }, arm, to = null) {
       angle = atan2(dot(cross(a, b), about), dot(a, b));
     turn(joint, [...about.map((x) => x * sin(angle / 2)), cos(angle / 2)]);
   };
-  turns[shoulder] = body.rest_turn[shoulder]; // let down
+  turns[shoulder] = collar_turn(body, side, collar);
   const [a, b] = lengths_of(body, side),
     way = to ? within_reach(to, a + b) : to_hand_from_shoulder(body, side, arm),
     far = hypot(...way),
     ahead = unit(way),
     // the elbow is off the line from shoulder to wrist, to where it hangs
-    hang = to_character(side, ELBOW),
-    down = unit(
-      minus(
-        hang,
-        ahead.map((x) => x * dot(hang, ahead)),
-      ),
-    ),
+    down = where_elbow_hangs(side, ahead, swivel),
     angle = acos(max(-1, min(1, (a * a + far * far - b * b) / (2 * a * far)))),
     elbow = ahead.map((x, k) => a * (x * cos(angle) + down[k] * sin(angle))),
     forearm = unit(minus(way, elbow));

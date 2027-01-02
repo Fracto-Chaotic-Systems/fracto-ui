@@ -33,6 +33,7 @@ import {
   wrist_axes,
   wrist_turn,
 } from "./HandPose.js";
+import { degrees_along, ring_material } from "./Rings.js";
 import {
   ARM_LIMITS,
   centimetre_of,
@@ -44,7 +45,6 @@ import {
 const RAISED = 43 / 30; // seconds into "raise_hand": the hand is up, its palm to whoever looks
 const GRAB = 15; // pixels round a point
 const FINE = 0.2; // of the way of the pointer, with Shift
-const TURN = 0.45; // degrees for each pixel along a ring that is seen from its edge
 const RING = 0.017; // metres
 const WRIST_RING = 0.045;
 const WRIST = "wrist"; // as the name of a finger, with one joint, 0
@@ -198,32 +198,12 @@ export function create_hand_stage(
   dots.count = 0;
   dots.frustumCulled = false;
   scene.add(dots);
-  /** Of a ring the far half is pale: otherwise two that stand square to each other can look the same. */
-  const far_half_pale = (material) => {
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace("void main() {", "varying float nearer;\nvoid main() {")
-        .replace(
-          "#include <project_vertex>",
-          `#include <project_vertex>
-          nearer = (mvPosition.z - modelViewMatrix[3].z) / length(modelMatrix[0].xyz);`,
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace("void main() {", "varying float nearer;\nvoid main() {")
-        .replace(
-          "#include <opaque_fragment>",
-          `#include <opaque_fragment>
-          gl_FragColor.a *= mix(0.16, 1.0, smoothstep(-0.12, 0.04, nearer));`,
-        );
-    };
-    return material;
-  };
   const torus = new THREE.TorusGeometry(1, 0.025, 10, 96),
     slim = new THREE.TorusGeometry(1, 0.065, 10, 72),
     rings = ["bend", "aside", "turn"].map((name, angle) => {
       const mesh = new THREE.Mesh(
         slim,
-        far_half_pale(plain(COLOURS[name], 0.9)),
+        ring_material(plain(COLOURS[name], 0.9)),
       );
       mesh.renderOrder = 13;
       mesh.visible = false;
@@ -558,31 +538,16 @@ export function create_hand_stage(
   function wheel(at, was) {
     const { finger, joint } = chosen,
       { mesh } = rings[held.ring],
-      { axis } = mesh.userData,
-      sight = mesh.position.clone().sub(camera.position).normalize(),
-      facing = axis.dot(sight),
-      [cx, cy] = on_screen(mesh.position);
-    let by;
-    if (Math.abs(facing) > 0.35) {
-      const angle = ([x, y]) => Math.atan2(y - cy, x - cx);
-      by = angle(at) - angle(was);
-      if (by > Math.PI) by -= 2 * Math.PI;
-      if (by < -Math.PI) by += 2 * Math.PI;
-      by = THREE.MathUtils.radToDeg(by) * Math.sign(facing);
-    } else {
-      // seen from its edge: the way its near side goes
-      const near_side = mesh.position
-          .clone()
-          .addScaledVector(sight, -ring_size()),
-        going = axis.clone().cross(sight).negate().multiplyScalar(ring_size()),
-        [ax, ay] = on_screen(near_side),
-        [bx, by_] = on_screen(near_side.clone().add(going)),
-        long = Math.hypot(bx - ax, by_ - ay) || 1;
-      by =
-        (TURN *
-          ((at[0] - was[0]) * (bx - ax) + (at[1] - was[1]) * (by_ - ay))) /
-        long;
-    }
+      { axis } = mesh.userData;
+    let by = degrees_along({
+      at,
+      was,
+      middle: mesh.position,
+      axis,
+      size: ring_size(),
+      camera,
+      on_screen,
+    });
     // a hand seen in a mirror turns the other way
     if (to_room.determinant() < 0) by = -by;
     held.angle = held.angle + by * held.fine;

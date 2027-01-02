@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { REST } from "../src/pages/games/pose/HandPose.js";
+import { plain_body } from "./support/plain_body.js";
 import {
   BLANK_POSE,
   HOLD,
   LEAD,
   WAYS,
   add_sign_position,
+  paste_sign_position,
   prepare_sign,
   pulled,
   remove_sign_position,
@@ -40,80 +42,6 @@ import {
 
 const NONE = [0, 0, 0, 1];
 const UP = wrist_for(WAYS.reader, WAYS.up);
-/** A plain docent in the axes of a character: z up, -y ahead, its right side at -x; every joint without a turn of its own. */
-function plain_body(size = 1) {
-  const names = [],
-    joint = {},
-    parent = [],
-    head = [];
-  const add = (name, up, at) => {
-    joint[name] = names.push(name) - 1;
-    parent.push(up === null ? -1 : joint[up]);
-    head.push(at.map((x) => x * size));
-  };
-  add("Root", null, [0, 0, 0]);
-  add("pelvis", "Root", [0, 0, 0.6]);
-  add("spine_01", "pelvis", [0, 0, 0.66]);
-  add("spine_02", "spine_01", [0, 0, 0.72]);
-  add("spine_03", "spine_02", [0, 0, 0.78]);
-  add("neck_01", "spine_03", [0, 0, 0.94]);
-  add("head", "neck_01", [0, 0, 1]);
-  add("eye_l", "head", [0.03, -0.1, 1.1]);
-  const hands = {};
-  for (const [side, x] of [
-    ["r", -1],
-    ["l", 1],
-  ]) {
-    add(`clavicle_${side}`, "spine_03", [0.02 * x, 0, 0.9]);
-    add(`upperarm_${side}`, `clavicle_${side}`, [0.12 * x, 0, 0.88]);
-    add(`lowerarm_${side}`, `upperarm_${side}`, [0.3 * x, 0, 0.88]);
-    add(`hand_${side}`, `lowerarm_${side}`, [0.481 * x, 0, 0.88]);
-    const fingers = {};
-    ["thumb", "index", "middle", "ring", "pinky"].forEach((name) => {
-      const joints = [1, 2, 3].map((i) => {
-        add(
-          `${name}_0${i}_${side}`,
-          i === 1 ? `hand_${side}` : `${name}_0${i - 1}_${side}`,
-          [(0.5 + 0.03 * i) * x, 0, 0.88],
-        );
-        return joint[`${name}_0${i}_${side}`];
-      });
-      fingers[name] = {
-        joints,
-        places: [0.1, 0.13, 0.16, 0.19].map((along) => [along, 0, 0]),
-        parts: joints.map(() => ({
-          long: 0.03,
-          way: [1, 0, 0],
-          side: [0, 0, 1],
-          wide: 0.009,
-          thick: 0.009,
-        })),
-      };
-    });
-    // along the hand, where the palm faces, to the thumb
-    hands[side] = {
-      axes: [
-        [x, 0, 0],
-        [0, 0, -1],
-        [0, -1, 0],
-      ],
-      palm: [],
-      fingers,
-    };
-  }
-  const rest = head.map(() => NONE);
-  return {
-    joint,
-    parent,
-    head,
-    rest,
-    rest_turn: rest,
-    rest_place: head.map((p, i) =>
-      parent[i] < 0 ? p : p.map((v, k) => v - head[parent[i]][k]),
-    ),
-    hands,
-  };
-}
 const skin = (size = 1) =>
   // a front that is a flat wall, 10 cm before the middle
   Float32Array.from(
@@ -270,6 +198,37 @@ test("positions are added, taken away and moved in time, and the first is always
   assert.equal(less.positions[0].at, 0);
   assert.equal(less.positions.at(-1).r.shape, "S");
   assert.equal(BLANK_POSE.positions.length, 1);
+});
+
+test("a copied position is pasted over another one or as a new one, also into another sign", () => {
+  const begin = with_hand(BLANK_POSE, 0, "r", {
+      shape: "S",
+      elbow: 30,
+      touch: "index",
+    }),
+    tap = with_hand(add_sign_position(begin, 0, 0.3), 1, "r", { elbow: 5 }),
+    copied = tap.positions[0];
+  // step two is as the beginning again
+  const three = paste_sign_position(add_sign_position(tap, 1), 2, copied);
+  assert.deepEqual(three.positions[2].r, copied.r);
+  assert.deepEqual(
+    three.positions.map(({ at }) => Math.round(at * 100) / 100),
+    [0, 0.3, 0.65],
+  );
+  assert.equal(three.positions[1].r.elbow, 5);
+  // what is pasted is its own from then on
+  assert.notEqual(three.positions[2].r.arm, copied.r.arm);
+  const over = paste_sign_position(tap, 1, copied);
+  assert.equal(over.positions[1].at, 0.3);
+  assert.deepEqual(over.positions[1].r, copied.r);
+  // a left hand only where the sign has one, and none lies in a palm that is not there
+  const both = with_left(begin, "own"),
+    left = both.positions[0].l;
+  assert.deepEqual(paste_sign_position(both, 0, copied).positions[0].l, left);
+  const palm = with_hand(both, 0, "r", { near: "palm" }).positions[0],
+    plain = paste_sign_position(tap, 0, palm).positions[0];
+  assert.equal(plain.l, undefined);
+  assert.equal(plain.r.near, "free");
 });
 
 test("a left hand with a part of its own begins where it was; without one nothing lies in its palm", () => {
