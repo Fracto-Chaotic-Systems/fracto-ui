@@ -2788,7 +2788,12 @@
         "text": "all expressions",
         "source": "src/text/GamesText.jsx"
       },
-      "settings": [],
+      "settings": [
+        {
+          "key": "games/expressions_tab",
+          "source": "src/settings/GamesSettings.jsx"
+        }
+      ],
       "availability": "implemented",
       "purpose": "Browse facial expression recipes and preview ARKit face-shape weights on a catalog character; save edited expressions and variants.",
       "inputs": [
