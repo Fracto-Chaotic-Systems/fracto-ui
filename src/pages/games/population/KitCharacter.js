@@ -612,6 +612,8 @@ export function create_character(
     shape = shape_of(kit, genome, id),
     body = body_of(kit, shape.joints);
   body.hands = hands_of(kit, body, shape.parts.body);
+  // what a hand can come to lie on (../pose/SignPose.js)
+  body.skin = ["body", "bodice", "skirt"].map((part) => shape.parts[part]);
   for (const [side, hand] of Object.entries(body.hands ?? {}))
     hand.known = (name) => known_shape(kit, name, side);
   shape.body_normal = normals_of(

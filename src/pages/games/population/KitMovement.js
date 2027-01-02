@@ -181,7 +181,7 @@ function lay(body, layer, seconds, pose) {
 /**
  * The pose of one individual at a moment of a movement:
  * local rotation per joint, local position per joint, named values, and what the hands hold.
- * `alive`: seconds that run on past its end, for what lies under a layer.
+ * `alive`: seconds that run on past its end, for what lies under a layer. A movement can be worked out instead of read (`made`): a sign.
  */
 export function pose_at(
   body,
@@ -190,6 +190,7 @@ export function pose_at(
   alive = seconds,
   whole = whole_of(movement, seconds),
 ) {
+  if (movement.made) return movement.made.pose(body, seconds, alive);
   if (movement.base)
     return lay(
       body,
@@ -238,6 +239,7 @@ export function values_at(
   alive = seconds,
   whole = whole_of(movement, seconds),
 ) {
+  if (movement.made) return movement.made.values(seconds, alive);
   const f = max(0, min(movement.frames - 1, seconds * movement.fps)),
     under = movement.base
       ? values_at(

@@ -2747,7 +2747,7 @@
         }
       ],
       "availability": "implemented",
-      "purpose": "Review and refine every docent of the game, assembled in the browser from one shared kit and a genome: look, play movements and scripts (movements in a row), change characteristics, see a torch's or world's docents together, and record a verdict and a note.",
+      "purpose": "Review and refine every docent of the game, assembled in the browser from one shared kit and a genome: look, play signs of the vocabulary, movements and scripts (movements and signs in a row), change characteristics, see a torch's or world's docents together, and record a verdict and a note.",
       "inputs": [
         "Selection in the tree Torch / World / docent, and a filter by verdict",
         "Motion, script, effects and design tabs with saved lighting settings, movement and script playback, and whole-figure or head view",
@@ -2794,7 +2794,8 @@
       "inputs": [
         "Character selection, expression intensity, family and the face-shape controls of that family",
         "Save expression weights, create variants and capture thumbnails",
-        "Hands: shape a docent's hand for each letter by pulling its fingers, turning joints by rings, or with sliders; bend and turn the wrist; positions in time for letters that move; play them, or a double letter; undo; views; stop at touch"
+        "Hands: shape a docent's hand for each letter by pulling its fingers, turning joints by rings, or with sliders; bend and turn the wrist; positions in time for letters that move; play them, or a double letter; undo; views; stop at touch",
+        "Signs: a vocabulary of meanings in groups, with search and filters; place both hands of a docent by pulling its wrists, turn them, bend head and body, choose a face or a movement for hair and ears, turn its back, set positions in time and play them, also in a manner such as delight; make variants that keep only what is different, and see what a change reaches"
       ],
       "access": "service-api",
       "environment": [],

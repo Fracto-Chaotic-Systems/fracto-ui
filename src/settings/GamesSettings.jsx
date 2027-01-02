@@ -23,6 +23,7 @@ export const KEY_GAMES_LAYOUTS_SELECTION = `${GAMES_FOLDER}/layouts_selection`;
 export const KEY_GAMES_POPULATION_SELECTION = `${GAMES_FOLDER}/population_selection`;
 export const KEY_GAMES_POPULATION_DETAIL = `${GAMES_FOLDER}/population_detail`;
 export const KEY_GAMES_HAND_DRAFTS = `${GAMES_FOLDER}/hand_drafts`;
+export const KEY_GAMES_SIGN_DRAFTS = `${GAMES_FOLDER}/sign_drafts`;
 export const KEY_GAMES_TORCH_ROOM_DETAIL = `${GAMES_FOLDER}/torch_room_detail`;
 export const KEY_GAMES_POPULATION_EFFECTS = `${GAMES_FOLDER}/population_effects`;
 export const KEY_GAMES_POPULATION_TREE_STATE = `${GAMES_FOLDER}/population_tree_state`;
@@ -81,6 +82,14 @@ export const APP_GAMES_SETTINGS = {
       "hand shapes made on the expressions page that are not saved to the project yet, by letter: { fingers, wrist } in degrees",
     persist: true,
     max_persist_length: 40000, // all 26 letters need about 10000; the usual 1000 would drop them without a word
+  },
+  [KEY_GAMES_SIGN_DRAFTS]: {
+    data_type: TYPE_OBJECT,
+    default_value: {},
+    description:
+      "entries of the docents' vocabulary of signs, made on the expressions page, that are not saved to the project yet, by id",
+    persist: true,
+    max_persist_length: 200000, // one entry can have several thousand characters
   },
   [KEY_GAMES_TORCH_ROOM_DETAIL]: {
     data_type: TYPE_STRING,
@@ -202,7 +211,8 @@ export const APP_GAMES_SETTINGS = {
   [KEY_GAMES_FLIGHT_MESH_SERVER]: {
     data_type: TYPE_STRING,
     default_value: "local",
-    description: "Flight plans mesh server on the development UI (local, 98 or 182)",
+    description:
+      "Flight plans mesh server on the development UI (local, 98 or 182)",
     persist: true,
   },
   [KEY_GAMES_PLAY_FULL_SCREEN]: {

@@ -25,9 +25,16 @@ import {
   list_scripts,
   load_population,
   load_script,
+  load_vocabulary,
   save_review,
 } from "./population/PopulationApi.js";
-import { act_label } from "./population/PopulationActs.js";
+import {
+  SIGN,
+  act_label,
+  sign_groups,
+  without_signs,
+} from "./population/PopulationActs.js";
+import { create_sign_library } from "./pose/SignMovement.js";
 import {
   ActControls,
   EffectControls,
@@ -104,6 +111,7 @@ export default function GamesPopulation() {
     [script, set_script] = useState(null), // the one that plays
     [step, set_step] = useState(null),
     [under, set_under] = useState("idle"), // what a layer, such as a greeting, lies on
+    [manner, set_manner] = useState(""), // how a sign is meant, such as with delight
     [posture, set_posture] = useState(""), // what lies between the two, such as a turned torso
     [lies_on, set_lies_on] = useState(null), // and what the one that plays does; null: it is none
     [status, set_status] = useState("loading"),
@@ -124,14 +132,30 @@ export default function GamesPopulation() {
       list_scripts(SPECIES),
       library(ARRIVAL_MOVEMENT).catch(() => null), // how a docent lands
       library("idle").catch(() => null), // and stands
+      load_vocabulary(SPECIES),
     ]).then(
-      ([kit, population, movements, scripts, landing, resting]) => {
+      ([kit, population, movements, scripts, landing, resting, vocabulary]) => {
         if (!current) return;
         const before = resolve_population_selection(
           population,
           AppSettings.get(KEY_GAMES_POPULATION_SELECTION),
         );
-        set_data({ kit, population, movements, scripts, landing, resting });
+        const signs = vocabulary?.signs ?? {};
+        set_data({
+          kit,
+          population,
+          movements: without_signs(movements, signs),
+          signs: sign_groups(signs, text("signs")),
+          sign: create_sign_library({
+            kit,
+            person: population.individuals[0],
+            library,
+            vocabulary,
+          }),
+          scripts,
+          landing,
+          resting,
+        });
         set_selected(before.key);
         set_expanded_keys((open) => [
           ...new Set([...open, ...population_ancestors(before)]),
@@ -156,7 +180,7 @@ export default function GamesPopulation() {
     });
   };
 
-  const { kit, population, landing, resting } = data ?? {};
+  const { kit, population, landing, resting, sign } = data ?? {};
   useEffect(() => {
     if (!kit || !host.current) return undefined;
     try {
@@ -230,7 +254,10 @@ export default function GamesPopulation() {
     const { movement } = act;
     if (!movement) scene.current?.play(null);
     else if (movement.startsWith(SCRIPT))
-      load_script(SPECIES, movement.slice(SCRIPT.length), library).then(
+      load_script(SPECIES, movement.slice(SCRIPT.length), {
+        movement: library,
+        sign,
+      }).then(
         (item) => {
           if (!current) return;
           set_script(item);
@@ -242,16 +269,28 @@ export default function GamesPopulation() {
         },
       );
     else
-      library(
-        movement,
-        posture && !postures.includes(movement) ? [under, posture] : under,
+      (movement.startsWith(SIGN)
+        ? sign(movement.slice(SIGN.length), { under, manner: manner || null })
+        : library(
+            movement,
+            posture && !postures.includes(movement) ? [under, posture] : under,
+          )
       ).then(
         (item) => {
           if (!current) return;
-          set_lies_on(item.base ? ground_of(item).name : null);
+          set_lies_on(
+            movement.startsWith(SIGN) && manner
+              ? null // the manner has a body of its own
+              : item.base
+                ? ground_of(item).name
+                : (item.stands ?? null),
+          );
           scene.current?.play(item);
         },
-        () => current && set_status("movement_failed"),
+        (error) => {
+          console.error(error);
+          if (current) set_status("movement_failed");
+        },
       );
     return () => {
       current = false;
@@ -259,7 +298,7 @@ export default function GamesPopulation() {
       set_step(null);
       set_lies_on(null);
     };
-  }, [kit, act, under, posture, postures, library]);
+  }, [kit, act, under, manner, posture, postures, library, sign]);
   useEffect(() => {
     scene.current?.set_playing(playing);
   }, [kit, playing]);
@@ -389,7 +428,8 @@ export default function GamesPopulation() {
               <span role="status">
                 {fill("now", {
                   name: movement
-                    ? act_label(movement.replace(SCRIPT, ""))
+                    ? (data?.signs?.labels[movement] ??
+                      act_label(movement.replace(SCRIPT, "")))
                     : text("rest"),
                 })}
               </span>
@@ -401,6 +441,24 @@ export default function GamesPopulation() {
                 />{" "}
                 {text("play")}
               </label>
+              {movement.startsWith(SIGN) &&
+                data?.movements.manners.length > 0 && (
+                  <label>
+                    {text("manner")}{" "}
+                    <select
+                      value={manner}
+                      onChange={(event) => set_manner(event.target.value)}
+                    >
+                      <option value="">{text("manner_none")}</option>
+                      {data?.movements.manners.map((name) => (
+                        <option key={name} value={name}>
+                          {act_label(name)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
               <label>
                 {text("look")}{" "}
                 <select
@@ -454,7 +512,9 @@ export default function GamesPopulation() {
                       onClick={() => scene.current?.go_to_step(i)}
                     >
                       {/* which script a step comes from, where one calls another */}
-                      {[...part.path.slice(1), part.name].join(" / ")}
+                      {[...part.path.slice(1), part.name]
+                        .map(act_label)
+                        .join(" / ")}
                     </button>
                   </li>
                 ))}
@@ -515,6 +575,7 @@ export default function GamesPopulation() {
                         chosen={movement}
                         on_choose={choose}
                         lead={[["", text("rest")]]}
+                        first={data.signs ? [data.signs] : []}
                       />
                       {lies_on && data.movements.under.length > 0 && (
                         <label>
@@ -533,6 +594,7 @@ export default function GamesPopulation() {
                       )}
                       {lies_on &&
                         postures.length > 0 &&
+                        !movement.startsWith(SIGN) &&
                         !postures.includes(movement) && (
                           <label>
                             {text("posture")}{" "}

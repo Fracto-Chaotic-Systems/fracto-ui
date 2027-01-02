@@ -1,6 +1,7 @@
 import { open_expressions } from "./KitExpressions.js";
 import { stack_movements } from "./KitLayers.js";
 import { open_movement } from "./KitMovement.js";
+import { resolve_signs } from "../pose/Cascade.js";
 import { prepare_script } from "./KitScript.js";
 
 // Character populations on the asset service, through the UI's catalog proxy.
@@ -36,7 +37,7 @@ const listed = (kind, { [kind]: names, groups = [] }) => ({
   groups: groups.map(({ title, [kind]: own }) => ({ title, names: own })),
 });
 
-/** With `under`: what a movement that is a layer can be laid over; `postures`: what can lie between the two. */
+/** With `under`: what a movement that is a layer can be laid over; `postures`: what can lie between the two; `manners`: what says how a sign is meant. */
 export const list_movements = async (species, request = fetch, base) => {
   const index = await send(
     request,
@@ -46,6 +47,7 @@ export const list_movements = async (species, request = fetch, base) => {
     ...listed("movements", index),
     under: index.under ?? [],
     postures: index.postures ?? [],
+    manners: index.manners ?? [],
   };
 };
 
@@ -56,10 +58,10 @@ export const list_scripts = (species, request = fetch, base) =>
     () => null,
   );
 
-/** A script ready to play, with the movements and scripts it names. */
-export const load_script = (species, name, movement, request = fetch, base) =>
+/** A script ready to play, with the movements, signs and scripts it names. `libraries`: { movement, sign }. */
+export const load_script = (species, name, libraries, request = fetch, base) =>
   prepare_script(name, {
-    movement,
+    ...libraries,
     script: (each) =>
       send(
         request,
@@ -91,6 +93,33 @@ export function create_movement_library(species, request = fetch, base) {
     ),
   );
 }
+
+/** Every expression of the face by name, each as [[value, amount]]. */
+export const load_expressions = (species, request = fetch, base) =>
+  send(request, `${root(species, base)}/movements/expressions.json`).then(
+    open_expressions,
+  );
+
+/** The vocabulary of signs, by id: { signs }. */
+export const load_signs = (species, request = fetch, base) =>
+  send(request, `${root(species, base)}/signs`, { cache: "no-store" });
+
+/** What is still open among them: { open: [{ id, why: "idea" | "draft" | "changed", parts }] }. */
+export const load_open_signs = (species, request = fetch, base) =>
+  send(request, `${root(species, base)}/open-signs`, { cache: "no-store" });
+
+export const save_sign = (
+  species,
+  id,
+  { revision, shape },
+  request = fetch,
+  base,
+) =>
+  send(request, `${root(species, base)}/signs/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision, shape }),
+  });
 
 /** Shapes of the hand that were made in the app, by name: { shapes }. */
 export const load_hands = (species, request = fetch, base) =>
@@ -124,4 +153,22 @@ export const save_review = (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ revision, genes, verdict, note }),
     },
+  );
+
+/**
+ * The signs that docents can play, and what they are made of: { signs, letters, expressions }; null where the service does not serve
+ * them, and then a page does without signs.
+ */
+export const load_vocabulary = (species, request = fetch, base) =>
+  Promise.all([
+    load_signs(species, request, base),
+    load_hands(species, request, base),
+    load_expressions(species, request, base),
+  ]).then(
+    ([{ signs }, { shapes }, expressions]) => ({
+      signs: resolve_signs(signs),
+      letters: shapes,
+      expressions,
+    }),
+    () => null,
   );

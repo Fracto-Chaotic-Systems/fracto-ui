@@ -165,6 +165,10 @@ export const ActList = styled.ul`
     padding: 0 0 0.35rem 1rem;
   }
 `;
+/** Groups inside a group; no div, which in the panel is a row of a slider and its button. */
+export const ActInner = styled.section`
+  padding-left: 1rem;
+`;
 export const ActButton = styled.button`
   display: block;
   width: 100%;

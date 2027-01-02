@@ -24,7 +24,7 @@ export const ARM_LIMITS = [
   [-12, 16],
 ];
 const { acos, atan2, cos, hypot, max, min, sin } = Math;
-const unit = (v) => v.map((x) => x / (hypot(...v) || 1));
+export const unit = (v) => v.map((x) => x / (hypot(...v) || 1));
 const minus = (a, b) => a.map((x, k) => x - b[k]);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [
@@ -33,7 +33,7 @@ const cross = (a, b) => [
   a[0] * b[1] - a[1] * b[0],
 ];
 /** [out, up, ahead] of one side as [x, y, z] of the character, and back. */
-const to_character = (side, [out, up, ahead]) => [
+export const to_character = (side, [out, up, ahead]) => [
   side === "r" ? -out : out,
   -ahead,
   up,
@@ -55,23 +55,33 @@ export const centimetre_of = (body, side) => {
   const [a, b] = lengths_of(body, side);
   return (a + b) / AVERAGE;
 };
+/** As far as an arm of that length can go that way. */
+function within_reach(way, long) {
+  const far = hypot(...way),
+    can = min(REACH[1] * long, max(REACH[0] * long, far));
+  return way.map((x) => (x * can) / (far || 1));
+}
+/** The same way, as far as this docent's arm can go. */
+export function reachable(body, side, way) {
+  const [a, b] = lengths_of(body, side);
+  return within_reach(way, a + b);
+}
 /** The way from the shoulder to the wrist while signing, in the space of the character. */
 export function to_hand_from_shoulder(body, side, arm = [0, 0, 0]) {
   const [a, b] = lengths_of(body, side),
     way = to_character(
       side,
       PLACE.map((x, k) => (x + arm[k]) * centimetre_of(body, side)),
-    ),
-    far = hypot(...way),
-    can = min(REACH[1] * (a + b), max(REACH[0] * (a + b), far));
-  return way.map((x) => (x * can) / (far || 1));
+    );
+  return within_reach(way, a + b);
 }
 
 /**
  * Raises the arm of one side to sign. Changes the turns; what the letter does with the hand comes after it (`pose_hand`), which
- * needs the answer: how the forearm leans, as a turn in the axes of the upright hand.
+ * needs the answer: how the forearm leans, as a turn in the axes of the upright hand. `to`: where the hand is, from the shoulder, in the
+ * space of the character, if it is not in the place for spelling.
  */
-export function raise_to_sign(body, side, { turns, places }, arm) {
+export function raise_to_sign(body, side, { turns, places }, arm, to = null) {
   const [upper, lower, hand, shoulder] = [
       "upperarm",
       "lowerarm",
@@ -107,7 +117,7 @@ export function raise_to_sign(body, side, { turns, places }, arm) {
   };
   turns[shoulder] = body.rest_turn[shoulder]; // let down
   const [a, b] = lengths_of(body, side),
-    way = to_hand_from_shoulder(body, side, arm),
+    way = to ? within_reach(to, a + b) : to_hand_from_shoulder(body, side, arm),
     far = hypot(...way),
     ahead = unit(way),
     // the elbow is off the line from shoulder to wrist, to where it hangs

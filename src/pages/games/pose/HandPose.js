@@ -95,14 +95,11 @@ export function wrist_turn([bend, aside, turned]) {
 export function wrist_of(turn, near = 0) {
   const [x, y, z, w] = turn,
     size = hypot(x, w);
-  if (size < 1e-9) return [0, 180, near];
-  let turned = (2 * atan2(x, w)) / DEGREE;
-  const [, ty, tz, tw] = multiply(inverse([x / size, 0, 0, w / size]), [
-      x,
-      y,
-      z,
-      w,
-    ]),
+  // tipped right over, there is no telling the forearm's turn: it stays as it was
+  const over = size < 1e-9,
+    twist = over ? about([1, 0, 0], near) : [x / size, 0, 0, w / size];
+  let turned = over ? near : (2 * atan2(x, w)) / DEGREE;
+  const [, ty, tz, tw] = multiply(inverse(twist), [x, y, z, w]),
     half = hypot(ty, tz),
     tip = (2 * atan2(half, tw)) / DEGREE,
     by = half < 1e-9 ? 0 : tip / half;
@@ -119,11 +116,11 @@ export const wrist_axes = ([, , turned]) => {
   return [rotate(round, [0, 0, 1]), rotate(round, [0, -1, 0]), [1, 0, 0]];
 };
 /** The wrist, turned by one of its rings by so many degrees. */
-export const turn_wrist = (wrist, ring, degrees) =>
+export const turn_wrist = (wrist, ring, degrees, limits = WRIST_LIMITS) =>
   wrist_of(
     multiply(about(wrist_axes(wrist)[ring], degrees), wrist_turn(wrist)),
     wrist[2],
-  ).map((x, k) => clamp(x, WRIST_LIMITS[k]));
+  ).map((x, k) => clamp(x, limits[k]));
 
 /**
  * Two angles that bring something under the pointer. `off(angles)`: how far it is from there; `moved(angles, by)`: the angles

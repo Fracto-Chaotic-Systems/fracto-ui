@@ -9,8 +9,9 @@ import {
 import CoolTabs from "../../utils/ui/CoolTabs.jsx";
 import GamesInventory from "./GamesInventory.jsx";
 import PoseHands from "./pose/PoseHands.jsx";
+import PoseSigns from "./pose/PoseSigns.jsx";
 
-const TABS = ["face", "hands"];
+const TABS = ["face", "hands", "signs"];
 const Page = styled.div`
   height: 100%;
   min-height: 0;
@@ -30,7 +31,8 @@ const TabButton = styled.button`
 /**
  * What docents and other characters say without words. "Face": expressions in the shared catalog, recipes of ARKit
  * face-shape weights, previewed on a character from the characters catalog, with variants. "Hands": shapes of the hand,
- * made on a docent by pulling its fingers (root docs/pose-editor-plan.md).
+ * made on a docent by pulling its fingers (root docs/pose-editor-plan.md). "Signs": the vocabulary of the docents, made on one that is
+ * seen from the hips up (root ADR-0043).
  */
 export default function GamesExpressions() {
   const [tab, set_tab] = useState(0);
@@ -57,8 +59,10 @@ export default function GamesExpressions() {
                 {AppText.get(KEY_GAMES_EXPRESSIONS_TITLE)}
               </styles.SectionTitle>
             </GamesInventory>
-          ) : (
+          ) : TABS[tab] === "hands" ? (
             <PoseHands />
+          ) : (
+            <PoseSigns />
           )
         }
       />

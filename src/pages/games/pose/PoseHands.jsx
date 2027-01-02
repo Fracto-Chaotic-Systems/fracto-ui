@@ -23,6 +23,7 @@ import {
   create_movement_library,
   kit_url,
   load_hands,
+  load_signs,
   load_population,
   save_hand,
 } from "../population/PopulationApi.js";
@@ -58,6 +59,7 @@ import {
 import { VIEWS, create_hand_stage } from "./HandStage.js";
 import { create_hand_shapes } from "./HandShapes.js";
 import { ARM_LIMITS } from "./SigningArm.js";
+import { reached_by, resolve_signs } from "./Cascade.js";
 import { begin, change, redo, settle, undo } from "./History.js";
 
 const SPECIES = "docent";
@@ -271,9 +273,10 @@ export default function PoseHands() {
       load_kit(kit_url(SPECIES)),
       load_population(SPECIES),
       library("raise_hand"),
+      load_signs(SPECIES).catch(() => ({ signs: {} })), // in which letters are used
       store.start(),
     ])
-      .then(([kit, population, layer]) => {
+      .then(([kit, population, layer, { signs }]) => {
         if (!current) return;
         const people = samples(population);
         set_history(begin(store.shape("A") ?? REST));
@@ -281,6 +284,7 @@ export default function PoseHands() {
           kit,
           layer,
           people,
+          signs: resolve_signs(signs),
           ...known_shapes(kit, people[0][1]),
         });
       })
@@ -295,6 +299,11 @@ export default function PoseHands() {
   }, [store]);
 
   const keep = (next) => store.change(letter, next);
+  const signed = data
+    ? reached_by(data.signs, "shape", letter).map(
+        (id) => data.signs[id].meaning,
+      )
+    : [];
   /**
    * Another shape. `coming`: still on its way, under the pointer. `by`: the slider it comes from; what one slider does in
    * one go is one step to undo.
@@ -548,6 +557,11 @@ export default function PoseHands() {
             `${text("moves")} `}
           {text("help")}
         </InventoryCaption>
+        {signed.length > 0 && (
+          <InventoryCaption>
+            {text("in_signs").replace("{signs}", signed.join("; "))}
+          </InventoryCaption>
+        )}
       </Stage>
       <InventoryControls>
         {data && (

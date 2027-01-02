@@ -29,8 +29,17 @@ import {
   kit_url,
   list_movements,
   load_population,
+  load_vocabulary,
 } from "../population/PopulationApi.js";
-import { act_label } from "../population/PopulationActs.js";
+import {
+  SIGN,
+  act_groups,
+  act_label,
+  flat_groups,
+  sign_groups,
+  without_signs,
+} from "../population/PopulationActs.js";
+import { create_sign_library } from "../pose/SignMovement.js";
 import {
   pattern_hue,
   review_of,
@@ -121,9 +130,26 @@ export default function TorchRoomDesign({
       list_movements(SPECIES),
       library(ARRIVAL_MOVEMENT).catch(() => null),
       library("idle").catch(() => null),
+      load_vocabulary(SPECIES),
     ]).then(
-      ([kit, population, movements, landing, resting]) =>
-        current && set_data({ kit, population, movements, landing, resting }),
+      ([kit, population, movements, landing, resting, vocabulary]) => {
+        if (!current) return;
+        const signs = vocabulary?.signs ?? {};
+        set_data({
+          kit,
+          population,
+          movements: without_signs(movements, signs),
+          signs: sign_groups(signs, AppText.get(POPULATION_TEXT.signs)),
+          sign: create_sign_library({
+            kit,
+            person: population.individuals[0],
+            library,
+            vocabulary,
+          }),
+          landing,
+          resting,
+        });
+      },
       () => current && on_status("error"),
     );
     return () => {
@@ -201,14 +227,17 @@ export default function TorchRoomDesign({
   useEffect(() => {
     if (!there) return undefined;
     let current = true;
-    library(movement, "idle").then(
+    (movement.startsWith(SIGN)
+      ? data.sign(movement.slice(SIGN.length))
+      : library(movement, "idle")
+    ).then(
       (item) => current && scene.current?.play(item),
       () => current && set_doing("movement_failed"),
     );
     return () => {
       current = false;
     };
-  }, [there, movement, library]);
+  }, [there, movement, library, data]);
 
   useEffect(() => {
     if (!there || !walking) return undefined;
@@ -276,9 +305,10 @@ export default function TorchRoomDesign({
   }, [there, walking, data, pad]);
 
   const acts = data?.movements,
-    groups = acts?.groups.length
-      ? acts.groups
-      : [{ title: "", names: acts?.names ?? [] }];
+    groups = [
+      ...(data?.signs ? flat_groups(data.signs) : []),
+      ...act_groups(acts ?? { names: [] }),
+    ];
   // Sections as in the settings of the game; there they begin closed, in the page's panel open.
   const controls = (
     <>
@@ -375,10 +405,10 @@ export default function TorchRoomDesign({
             onChange={(event) => set_movement(event.target.value)}
           >
             {groups.map(({ title, names }) => (
-              <optgroup key={title} label={title || text("movement")}>
+              <optgroup key={title ?? ""} label={title || text("movement")}>
                 {names.map((name) => (
                   <option key={name} value={name}>
-                    {act_label(name)}
+                    {data?.signs?.labels[name] ?? act_label(name)}
                   </option>
                 ))}
               </optgroup>

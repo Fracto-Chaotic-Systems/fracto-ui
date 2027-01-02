@@ -25,14 +25,14 @@ export const positions_of = (shape) => [
 ];
 export const seconds_of = (shape) => positions_of(shape).at(-1).at;
 
-/** Where wrist and arm are at a moment. */
-export function motion_at(shape, seconds) {
-  const all = positions_of(shape),
-    last = all.length - 1;
-  if (seconds <= 0 || !last) return { wrist: all[0].wrist, arm: all[0].arm };
-  if (seconds >= all[last].at)
-    return { wrist: all[last].wrist, arm: all[last].arm };
-  // from one rest to the next it goes in one stroke
+/**
+ * What a row of positions [{ at, stop }] is at a moment, `values` the numbers of each. From one rest to the next it goes in one
+ * stroke, and in a curve through what lies between.
+ */
+export function through(all, values, seconds) {
+  const last = all.length - 1;
+  if (seconds <= 0 || !last) return values[0];
+  if (seconds >= all[last].at) return values[last];
   let first = 0;
   let end = last;
   all.forEach(({ at, stop }, i) => {
@@ -46,22 +46,28 @@ export function motion_at(shape, seconds) {
   while (i < end - 1 && all[i + 1].at <= now) i++;
   const long = all[i + 1].at - all[i].at,
     t = (now - all[i].at) / long,
-    [p, q] = [flat(all[i]), flat(all[i + 1])];
+    [p, q] = [values[i], values[i + 1]];
   // how fast it goes through a position: from the one before to the one after it
   const speed = (k) => {
     const [a, b] = [Math.max(first, k - 1), Math.min(end, k + 1)];
-    const [x, y] = [flat(all[a]), flat(all[b])];
-    return x.map((v, n) => (y[n] - v) / (all[b].at - all[a].at));
+    return values[a].map(
+      (v, n) => (values[b][n] - v) / (all[b].at - all[a].at),
+    );
   };
   const [u, v] = [speed(i), speed(i + 1)];
-  const value = p.map(
+  return p.map(
     (x, n) =>
       x * (2 * t ** 3 - 3 * t ** 2 + 1) +
       u[n] * long * (t ** 3 - 2 * t ** 2 + t) +
       q[n] * (3 * t ** 2 - 2 * t ** 3) +
       v[n] * long * (t ** 3 - t ** 2),
   );
-  return { wrist: value.slice(0, 3), arm: value.slice(3) };
+}
+/** Where wrist and arm are at a moment. */
+export function motion_at(shape, seconds) {
+  const all = positions_of(shape),
+    now = through(all, all.map(flat), seconds);
+  return { wrist: now.slice(0, 3), arm: now.slice(3) };
 }
 
 /** The same letter twice: a quick shake ahead, of the arm, with a small one after it. [seconds, centimetres ahead] */

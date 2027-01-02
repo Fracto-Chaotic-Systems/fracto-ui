@@ -3,6 +3,9 @@ import test from "node:test";
 import {
   act_groups,
   act_label,
+  flat_groups,
+  sign_groups,
+  without_signs,
 } from "../src/pages/games/population/PopulationActs.js";
 import {
   list_movements,
@@ -45,6 +48,7 @@ test("the lists are read with their groups, or without", async () => {
         groups: [{ title: "Eyes", movements: ["eye_roll"] }],
         under: ["idle"],
         postures: ["torso_left"],
+        manners: ["delight"],
       }),
       "/",
     ),
@@ -53,6 +57,7 @@ test("the lists are read with their groups, or without", async () => {
       groups: [{ title: "Eyes", names: ["eye_roll"] }],
       under: ["idle"],
       postures: ["torso_left"],
+      manners: ["delight"],
     },
   );
   assert.deepEqual(
@@ -60,4 +65,50 @@ test("the lists are read with their groups, or without", async () => {
     { names: ["intro"], groups: [] },
   );
   assert.equal(await list_scripts("docent", answer({}, false), "/"), null);
+});
+
+test("signs that are made are listed as in the vocabulary, and take the place of the movements they are", () => {
+  const sign = (meaning, group, pose) => ({
+    meaning,
+    group,
+    why: "",
+    reads: "",
+    context: "",
+    note: "",
+    pose,
+  });
+  const signs = {
+    "whats-up": sign("what's up?", "talk", {
+      movement: "confront",
+      positions: [],
+    }),
+    glad: sign("glad", "talk/more", { movement: "delight", positions: [{}] }),
+    later: sign("later", "talk", null),
+  };
+  const listed = sign_groups(signs, "Signs");
+  assert.deepEqual(
+    [listed.title, listed.names, listed.groups],
+    [
+      "Signs",
+      [],
+      [
+        {
+          title: "talk",
+          names: ["sign:whats-up"],
+          groups: [{ title: "more", names: ["sign:glad"], groups: [] }],
+        },
+      ],
+    ],
+  );
+  assert.equal(listed.labels["sign:whats-up"], "what's up?");
+  assert.deepEqual(flat_groups(listed), [
+    { title: "Signs / talk", names: ["sign:whats-up"] },
+    { title: "Signs / talk / more", names: ["sign:glad"] },
+  ]);
+  // hands over a movement do not make the movement a sign
+  assert.deepEqual(
+    without_signs({ names: ["hop", "confront", "delight"], under: [] }, signs),
+    { names: ["hop", "delight"], under: [] },
+  );
+  assert.equal(sign_groups({}, "Signs"), null);
 });

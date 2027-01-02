@@ -107,6 +107,29 @@ test("a script calls others, and place and direction are carried through", async
   near(place(who, script, script.seconds), [1, 0, -0.1]);
 });
 
+test("a step can be a sign of the vocabulary", async () => {
+  const script = await prepare_script("s", {
+    ...libraries({ s: [move("hop"), { sign: "to-attend" }] }),
+    sign: async (name) => ({ ...MOVEMENTS.bow, name }),
+  });
+  assert.equal(script.parts[1].name, "to-attend");
+  const how = [];
+  const flirty = await prepare_script("s", {
+    ...libraries({ s: [{ sign: "hello-afar", manner: "flirt" }] }),
+    sign: async (name, { manner }) => {
+      how.push(manner);
+      return MOVEMENTS.bow;
+    },
+  });
+  assert.deepEqual(how, ["flirt"]);
+  assert.equal(flirty.parts[0].name, "hello-afar (flirt)");
+  await assert.rejects(
+    prepare_script("s", libraries({ s: [{ movement: "hop", manner: "shy" }] })),
+    /script_direction_unknown/,
+  );
+  near(place(body(), script, script.seconds), [0, -1, -0.1]);
+});
+
 test("a second drop comes down on the pedestal again", async () => {
   const script = await prepare_script(
     "twice",

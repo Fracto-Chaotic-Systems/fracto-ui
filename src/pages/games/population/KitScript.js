@@ -16,6 +16,8 @@ import {
  * (fracto-script/1, ADR-0031). A step names exactly one direction:
  *
  *   { "movement": "hop" }   one of the species' movements, from beginning to end
+ *   { "sign": "to-attend" } a sign of the vocabulary (root ADR-0043), from standing at ease to standing at ease
+ *   { "sign": "hello-afar", "manner": "flirt" } the same, and how it is meant: a movement that qualifies it
  *   { "script": "intro" }   all steps of another script, as if a function were called
  *
  * Every step begins where the one before it ended, in place and in direction, so a
@@ -31,6 +33,13 @@ const DIRECTIONS = {
   movement: async (name, { movement }, path) => [
     { name, path, movement: await movement(name) },
   ],
+  sign: async (name, { sign }, path, manner) => [
+    {
+      name: manner ? `${name} (${manner})` : name,
+      path,
+      movement: await sign(name, { manner }),
+    },
+  ],
   script: (name, libraries, path) => read_script(name, libraries, path),
 };
 
@@ -41,10 +50,15 @@ export function open_script(doc) {
   return {
     name,
     steps: steps.map((step) => {
-      const kinds = Object.keys(step ?? {});
-      if (kinds.length !== 1 || !Object.hasOwn(DIRECTIONS, kinds[0]))
+      const { manner = null, ...one } = step ?? {},
+        kinds = Object.keys(one);
+      if (
+        kinds.length !== 1 ||
+        !Object.hasOwn(DIRECTIONS, kinds[0]) ||
+        (manner && kinds[0] !== "sign")
+      )
         throw new Error("script_direction_unknown");
-      return { kind: kinds[0], given: step[kinds[0]] };
+      return { kind: kinds[0], given: one[kinds[0]], manner };
     }),
   };
 }
@@ -53,15 +67,17 @@ async function read_script(name, libraries, above) {
   if (above.includes(name)) throw new Error("script_calls_itself");
   const { steps } = open_script(await libraries.script(name)),
     parts = [];
-  for (const { kind, given } of steps) {
-    parts.push(...(await DIRECTIONS[kind](given, libraries, [...above, name])));
+  for (const { kind, given, manner } of steps) {
+    parts.push(
+      ...(await DIRECTIONS[kind](given, libraries, [...above, name], manner)),
+    );
     if (parts.length > MOST_PARTS) throw new Error("script_too_long");
   }
   return parts;
 }
 
 /**
- * A script made ready to play: `libraries.script(name)` and `libraries.movement(name)`
+ * A script made ready to play: `libraries.script(name)`, `libraries.movement(name)` and `libraries.sign(name)`
  * give what it names. Its parts are movements in a row, with the seconds they begin.
  */
 export async function prepare_script(name, libraries) {
